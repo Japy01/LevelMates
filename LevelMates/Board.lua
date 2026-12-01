@@ -21,6 +21,7 @@ B.WCOLS = { 100, 1, 320, 105, 74 }   -- wishes and gifts: who, -, item, wants/gi
 B.CCOLS = { 150, 1, 289, 60, 100 }   -- professions: who, -, progress bar, rank, online or last seen (same total as B.COLS)
 B.BAR_W = 160
 B.ACOLS = { 110, 1, 243, 151, 95 }
+B.WARCOLS = { 150, 40, 260, 80, 70 }   -- war: name, kills, guild · victims · note, where seen, when (same total as B.COLS)
 B.FCOLS = { 110, 1, 393, 1, 95 }   -- wall: who, -, what, -, when (same total as B.COLS)
 B.KCOLS = { 150, 1, 339, 50, 60 }   -- class: who or macro, -, points or macro text, level, action (same total as B.COLS)
 B.HCOLS = { 170, 1, 279, 80, 70 }   -- home: who or what, -, details, numbers, action (same total as B.COLS)
@@ -29,11 +30,11 @@ B.CARD_COLS, B.CARD_GAP, B.CARD_H, B.ART_H = 5, 8, 104, 50   -- dungeon cards (r
 B.GRID_PAGE = 15   -- cards per page: three rows, the book's own height; more turn pages
 -- Tabs, in order; each key's label is L[TAB_LABELS[key]].
 B.TAB_KEYS = { "home", "mates", "lfg", "guild", "journal" }   -- the five main tabs
-B.GUILD_KEYS = { "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "recruit" }   -- the Guild tab's sub-sections
-B.CONTENT_KEYS = { "home", "mates", "lfg", "journal", "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "recruit" }   -- what a page shows
-local TAB_LABELS = { announcements = "TAB_ANNOUNCEMENTS", home = "TAB_HOME", guild = "TAB_GUILD", mates = "TAB_MATES", lfg = "TAB_LFG", journal = "TAB_JOURNAL", goals = "TAB_GOALS", wishes = "TAB_WISHES", crafts = "TAB_CRAFTS", class = "TAB_CLASS", feed = "TAB_FEED", recruit = "TAB_RECRUIT", members = "TAB_MEMBERS", bank = "TAB_BANK", loot = "TAB_LOOT" }
+B.GUILD_KEYS = { "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "war", "recruit" }   -- the Guild tab's sub-sections
+B.CONTENT_KEYS = { "home", "mates", "lfg", "journal", "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "war", "recruit" }   -- what a page shows
+local TAB_LABELS = { announcements = "TAB_ANNOUNCEMENTS", home = "TAB_HOME", guild = "TAB_GUILD", mates = "TAB_MATES", lfg = "TAB_LFG", journal = "TAB_JOURNAL", goals = "TAB_GOALS", wishes = "TAB_WISHES", crafts = "TAB_CRAFTS", class = "TAB_CLASS", feed = "TAB_FEED", recruit = "TAB_RECRUIT", members = "TAB_MEMBERS", bank = "TAB_BANK", loot = "TAB_LOOT", war = "TAB_WAR" }
 B.TAB_LABELS = TAB_LABELS
-local HEAD_KEY = { announcements = "ANNOUNCEMENTS", home = "HOME", mates = "MATES", lfg = "LFG", journal = "JOURNAL", goals = "GOALS", wishes = "WISHES", crafts = "CRAFTS", class = "CLASS", feed = "FEED", recruit = "RECRUIT", members = "MEMBERS", bank = "BANK", loot = "LOOT" }
+local HEAD_KEY = { announcements = "ANNOUNCEMENTS", home = "HOME", mates = "MATES", lfg = "LFG", journal = "JOURNAL", goals = "GOALS", wishes = "WISHES", crafts = "CRAFTS", class = "CLASS", feed = "FEED", recruit = "RECRUIT", members = "MEMBERS", bank = "BANK", loot = "LOOT", war = "WAR" }
 local TAB_ICON = { home = "Interface\\Icons\\INV_Misc_Book_09", mates = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
 	lfg = "Interface\\Icons\\INV_Misc_Key_03", guild = "banner", journal = "Interface\\Icons\\INV_Misc_Note_01" }
 local function KnownTab(key) for _, k in ipairs(B.CONTENT_KEYS) do if k == key then return key end end; return "home" end
@@ -496,7 +497,7 @@ local function Build()
 	local prevSub
 	for _, key in ipairs(B.GUILD_KEYS) do
 		local b = ns.Skin.Button(f)
-		b:SetSize(72, 20); b:SetText(L[TAB_LABELS[key]])   -- nine of them on one line
+		b:SetSize(72, 20); b:SetText(L[TAB_LABELS[key]])   -- eleven of them on one line
 		if prevSub then b:SetPoint("LEFT", prevSub, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", B.MARGIN, -(insetTop + 36)) end
 		b:SetScript("OnClick", function() B.SetTab(key) end)
 		B.subs[key], prevSub = b, b
@@ -665,6 +666,7 @@ local function Build()
 	announcements:SetText(L.ANNOUNCEMENTS_NEW)
 	announcements:SetScript("OnClick", function() ns.GuildAnnouncements.Compose() end)
 	B.feedAnnouncements = announcements
+	ns.WarView.Build(f)   -- Guild > War: its view, "My list" and add / declare buttons
 
 	-- Class tab: "Share macro" (bottom left) lists my macros; a click shares or withdraws one.
 	local classShare = ns.Skin.Button(f)
@@ -1029,6 +1031,10 @@ local function SetHeaders()
 		for i, text in ipairs({ L.COL_NAME, "", L.TAB_ANNOUNCEMENTS, L.ANNOUNCEMENTS_VISIBILITY, L.ANNOUNCEMENTS_DATE }) do B.headText[i]:SetText(text) end
 		return
 	end
+	if B.tab == "war" then
+		for i, text in ipairs(ns.WarView.Headers()) do B.headText[i]:SetText(text); B.headText[i]:SetTextColor(1, 0.82, 0) end
+		return
+	end
 	if B.tab == "members" then
 		if B.membersView == "list" then
 			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_LEVEL); B.headText[3]:SetText(L.COL_NOTE)
@@ -1139,6 +1145,7 @@ local function RowBg(r, i, tint)
 	elseif ns.Skin.On() then r.bg:SetColorTexture(0, 0, 0, 0); if r.stripe then r.stripe:Show() end   -- a thin line under each row, as the spellbook's lists
 	else r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.06 or 0) end
 end
+B.ClearRow, B.RowBg, B.SetClassIcon, B.ClassColor = ClearRow, RowBg, SetClassIcon, ClassColor   -- for views kept in their own files (WarView)
 
 -- A section header row: in this style the character sheet's plaque with the text centred in white.
 local function SectionHeader(r)
@@ -2452,7 +2459,7 @@ function B.OpenShareMacroMenu(owner)
 end
 
 -- Pages of ROWS for the long tabs (journal, goals, wishes, a long Mates list…); the pager sits in the help-rows area.
-local PAGE_KEY = { announcements = "announcementPage", journal = "journalPage", goals = "goalPage", wishes = "wishPage", crafts = "craftPage", class = "classPage", recruit = "recruitPage", home = "homePage", feed = "feedPage", mates = "matePage", members = "memberPage", bank = "bankPage", loot = "lootPage" }
+local PAGE_KEY = { announcements = "announcementPage", journal = "journalPage", goals = "goalPage", wishes = "wishPage", crafts = "craftPage", class = "classPage", recruit = "recruitPage", home = "homePage", feed = "feedPage", mates = "matePage", members = "memberPage", bank = "bankPage", loot = "lootPage", war = "warPage" }
 local function PageKey() if B.tab == "lfg" then return B.lfgCalendar and "calendarPage" or B.lfgTogether and "togetherPage" or B.lfgQuests and "questsPage" or nil end; return PAGE_KEY[B.tab] end
 local function Page(all)
 	local key = PageKey()
@@ -2601,6 +2608,7 @@ local function RefreshTabs()
 	B.recruitViewButton:SetText(B.recruitView == "inactive" and L.BTN_TEMPLATES or L.BTN_INACTIVE)
 	B.recruitDaysButton:SetShown(recruit and B.recruitView == "inactive")
 	B.recruitDaysButton:SetText(string.format(L.INACTIVE_DAYS, ns.char.inactiveDays or 14))
+	ns.WarView.RefreshButtons(B.tab == "war")
 end
 
 function B.Refresh()
@@ -2625,6 +2633,8 @@ function B.Refresh()
 		if B.recruitView == "inactive" then list, pages = Page(ns.Inactive.List(ns.char.inactiveDays or 14, B.search)) end
 	elseif B.tab == "announcements" then
 		list, pages = Page(ns.GuildAnnouncements.List(B.search))
+	elseif B.tab == "war" then
+		list, pages = Page(ns.WarView.Visible(B.search))
 	elseif feed then
 		local all = ns.Feed.List(B.search, B.feedDeaths)
 		B.feedDeathCount = #ns.Feed.List(nil, true)   -- the week's deaths, whatever the search
@@ -2653,7 +2663,7 @@ function B.Refresh()
 		elseif lfg and B.lfgCalendar then list = {}   -- the runs view draws it
 		else list, pages = Page(lfg and (B.lfgTogether and TogetherVisible() or B.lfgQuests and QuestsVisible() or CalendarVisible()) or EveryoneVisible()) end
 	end
-	SetColumns(journal and B.JCOLS or goals and B.GCOLS or wishes and B.WCOLS or crafts and B.CCOLS or B.tab == "announcements" and B.ACOLS or feed and B.FCOLS or class and B.KCOLS or home and B.HCOLS or recruit and B.recruitView == "inactive" and B.ICOLS or B.COLS)
+	SetColumns(journal and B.JCOLS or goals and B.GCOLS or wishes and B.WCOLS or crafts and B.CCOLS or B.tab == "announcements" and B.ACOLS or B.tab == "war" and B.WARCOLS or feed and B.FCOLS or class and B.KCOLS or home and B.HCOLS or recruit and B.recruitView == "inactive" and B.ICOLS or B.COLS)
 	SetHeaders()
 	local hk = HEAD_KEY[B.tab] or "MATES"
 	B.heading:SetText(L["HEAD_" .. hk])
@@ -2713,6 +2723,7 @@ function B.Refresh()
 				r.button:Show(); RowBg(r, i, false)
 			end
 		end
+	elseif B.tab == "war" then ns.WarView.Fill(B.rows, list)
 	elseif feed then FillFeed(list) elseif crafts then FillCrafts(list) elseif B.tab == "members" then FillMembers(list) elseif B.tab == "bank" then FillBank(list) elseif B.tab == "loot" then FillLoot(list) elseif wishes then FillWishes(list) elseif goals then FillGoals(list) elseif lfg then if B.lfgCalendar then FillCalendar(list) elseif B.lfgTogether then FillTogether(list) elseif B.lfgQuests then FillQuests(list) else FillGrid(list) end else FillMates(list) end
 	if not lfg or B.lfgCalendar or B.lfgTogether or B.lfgQuests then for _, c in ipairs(B.cards) do c:Hide() end end
 	local catalogShown = lfg and not B.lfgCalendar and not B.lfgTogether and not B.lfgQuests
@@ -2737,6 +2748,7 @@ function B.Refresh()
 		if journal then emptyText = ns.Journal.Count() == 0 and L.J_EMPTY or L.EMPTY_FILTERED
 		elseif goals then emptyText = L.GOAL_EMPTY
 		elseif B.tab == "announcements" then emptyText = L.ANNOUNCEMENTS_EMPTY
+		elseif B.tab == "war" then emptyText = ns.WarView.EmptyText()
 		elseif feed then emptyText = L.FEED_EMPTY
 		elseif crafts then emptyText = #ns.Professions.List() > 0 and L.EMPTY_FILTERED or L.CRAFTS_EMPTY
 		elseif B.tab == "loot" and B.lootView == "rules" then emptyText = ""
@@ -2762,10 +2774,10 @@ function B.Refresh()
 	RefreshTabs()
 	ns.Skin.InkPass()   -- what this page wrote, in ink
 	local paged = pages and pages > 1
-	if (goals or wishes or crafts or feed or class or recruit or home or B.tab == "mates" or lfg or B.tab == "members" or B.tab == "bank" or B.tab == "loot") and paged then   -- the pager only when there is more than one page
+	if (goals or wishes or crafts or feed or class or recruit or home or B.tab == "mates" or lfg or B.tab == "members" or B.tab == "bank" or B.tab == "loot" or B.tab == "war") and paged then   -- the pager only when there is more than one page
 		B.journalPrev:Show(); B.journalNext:Show(); B.journalPageText:Show()
 	end
-	if journal or goals or wishes or crafts or feed or recruit or class or home or B.tab == "members" or B.tab == "bank" or B.tab == "loot" then
+	if journal or goals or wishes or crafts or feed or recruit or class or home or B.tab == "members" or B.tab == "bank" or B.tab == "loot" or B.tab == "war" then
 		for _, hr in ipairs(B.helpRows) do hr.text:Hide(); hr.button:Hide() end   -- the pager uses this area
 	else
 		RefreshHelp(paged and 1 or 0)   -- a long list: its pager at the foot, the requests above it

@@ -1,0 +1,121 @@
+-- WarView.lua: Guild > War (spec 2026-12-01-levelmates-war-list-design, decision 10). Two views: the guild's killers
+-- (with "My list" for my own) and the guilds at war. Board.lua draws the rows through WV.Visible, WV.Headers, WV.Fill
+-- and WV.EmptyText, builds WV's buttons (WV.Build) and shows them from its RefreshTabs (WV.RefreshButtons).
+local _, ns = ...
+local WV = {}
+ns.WarView = WV
+local L, War = ns.L, ns.War
+WV.view, WV.mine = "killers", false   -- "killers" | "guilds"; my own list in place of the guild's killers
+WV.SKULL_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+WV.GUILD_ICON = "Interface\\Icons\\Ability_DualWield"
+
+local function found(q, ...)
+	if q == "" then return true end
+	for i = 1, select("#", ...) do
+		local v = select(i, ...)
+		if type(v) == "string" and v:lower():find(q, 1, true) then return true end
+	end
+	return false
+end
+-- The current view's rows, searched: { kind = "killer" | "personal" | "guild", e = the list's entry }.
+function WV.Visible(search)
+	local q, out = (search or ""):lower(), {}
+	if WV.view == "guilds" then
+		for _, g in ipairs(War.Guilds()) do if found(q, g.n, g.nt, g.by) then out[#out + 1] = { kind = "guild", e = g } end end
+	elseif WV.mine then
+		for _, p in ipairs(War.Personal()) do if found(q, p.n, p.g, p.nt) then out[#out + 1] = { kind = "personal", e = p } end end
+	else
+		for _, k in ipairs(War.Killers()) do if found(q, k.n, k.g, k.nt, War.Victims(k)) then out[#out + 1] = { kind = "killer", e = k } end end
+	end
+	return out
+end
+function WV.Headers()
+	if WV.view == "guilds" then return { L.WAR_COL_GUILD, "", L.COL_NOTE, L.WAR_COL_BY, L.WAR_COL_SINCE } end
+	if WV.mine then return { L.COL_NAME, L.WAR_COL_KILLS, L.WAR_COL_DETAILS, "", L.WAR_COL_SINCE } end
+	return { L.COL_NAME, L.WAR_COL_KILLS, L.WAR_COL_DETAILS, L.WAR_COL_SEEN_WHERE, L.WAR_COL_SEEN }
+end
+function WV.EmptyText()
+	if (ns.Board.search or "") ~= "" then return L.EMPTY_FILTERED end
+	if WV.view == "guilds" then return L.WAR_GUILDS_EMPTY end
+	return WV.mine and L.WAR_MINE_EMPTY or L.WAR_KILLERS_EMPTY
+end
+
+local function joined(...)   -- the parts that say something, " · " between them
+	local out = {}
+	for i = 1, select("#", ...) do local v = select(i, ...); if type(v) == "string" and v ~= "" then out[#out + 1] = v end end
+	return table.concat(out, " · ")
+end
+local function guildTag(g) return g and ("<" .. g .. ">") or nil end
+local function setIcon(r, tex, trim)
+	r.icon:SetTexture(tex)
+	if trim then r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) else r.icon:SetTexCoord(0, 1, 0, 1) end
+	r.icon:SetDesaturated(false); r.icon:Show()
+end
+-- The page's rows, on Board's row widgets (icon, name, level, zone, group, xph).
+function WV.Fill(rows, list)
+	local B = ns.Board
+	for i, r in ipairs(rows) do
+		B.ClearRow(r)
+		local item = list[i]
+		r.button.warEntry = item
+		if item then
+			local e = item.e
+			for _, col in ipairs({ r.name, r.level, r.zone, r.group, r.xph }) do col:SetTextColor(ns.Skin.Ink(1, 1, 1)) end
+			if item.kind == "guild" then
+				setIcon(r, WV.GUILD_ICON, true)
+				r.name:SetText(e.n); r.name:SetTextColor(1, 0.35, 0.3)
+				r.zone:SetText(e.nt or "")
+				r.group:SetText(e.by or "")
+				r.xph:SetText(date("%d/%m/%Y", e.v))
+			else
+				if e.c then B.SetClassIcon(r.icon, e.c); r.icon:SetDesaturated(false) else setIcon(r, WV.SKULL_ICON, false) end
+				r.name:SetText(e.n)
+				if e.c then r.name:SetTextColor(B.ClassColor(e.c)) end
+				r.level:SetText(string.format("%d", e.k)); r.level:SetTextColor(1, 0.35, 0.3)
+				if item.kind == "killer" then
+					r.zone:SetText(joined(guildTag(e.g), string.format(L.WAR_BY, War.Victims(e)), e.nt))
+					local at, zone = War.LastSeen(e.n)
+					r.group:SetText(zone or e.z or "")
+					r.xph:SetText(at and ns.Journal.Short(math.max(0, time() - at)) or date("%d/%m", e.v))
+				else
+					r.zone:SetText(joined(guildTag(e.g), e.nt))
+					r.xph:SetText(e.at and date("%d/%m/%Y", e.at) or "")
+				end
+			end
+			r.button:Show(); B.RowBg(r, i, false)
+		end
+	end
+end
+
+-- The tab's buttons, on the book's bottom strip: the view (right), "My list" (left of it), add / declare (left).
+function WV.Build(f)
+	local W = ns.Widgets
+	local view = ns.Skin.Button(f)
+	view:SetSize(170, 20); view:SetPoint("BOTTOMRIGHT", -12, 3)
+	view:SetScript("OnClick", function(self)
+		W.PickMenu(self, L.BTN_VIEW_TITLE, { { value = "killers", label = L.WAR_VIEW_KILLERS }, { value = "guilds", label = L.WAR_VIEW_GUILDS } }, WV.view,
+			function(v) WV.view = v; ns.Board.warPage = 1; ns.Board.Refresh() end)
+	end)
+	local mine = ns.Skin.Button(f)
+	mine:SetSize(130, 20); mine:SetPoint("RIGHT", view, "LEFT", -6, 0)
+	mine:SetScript("OnClick", function() WV.mine = not WV.mine; ns.Board.warPage = 1; ns.Board.Refresh() end)
+	local add = ns.Skin.Button(f)
+	add:SetSize(140, 20); add:SetPoint("BOTTOMLEFT", 12, 3)
+	add:SetScript("OnClick", function() if WV.view == "guilds" then WV.AskDeclare() else WV.AskAdd() end end)
+	view:Hide(); mine:Hide(); add:Hide()
+	WV.viewButton, WV.mineButton, WV.addButton = view, mine, add
+end
+function WV.RefreshButtons(shown)
+	if not WV.viewButton then return end
+	local guilds = WV.view == "guilds"
+	WV.viewButton:SetShown(shown)
+	WV.viewButton:SetText(string.format(L.BTN_VIEW_FMT, guilds and L.WAR_VIEW_GUILDS or L.WAR_VIEW_KILLERS))
+	WV.mineButton:SetShown(shown and not guilds)
+	WV.mineButton:SetText(WV.mine and L.WAR_GUILD_LIST or L.WAR_MY_LIST)
+	WV.addButton:SetShown(shown and (not guilds or War.CanDeclare()))
+	WV.addButton:SetText(guilds and L.WAR_DECLARE or L.WAR_ADD)
+end
+
+-- A change in the lists (or a sighting) redraws the tab while it is open, once per half second at most.
+ns.OnRedraw("war", function() local B = ns.Board; return B.frame ~= nil and B.frame:IsShown() and B.tab == "war" end, function() ns.Board.Refresh() end)
+ns.On("LM_WAR_CHANGED", function() ns.Dirty("war") end)
