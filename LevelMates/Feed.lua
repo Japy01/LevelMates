@@ -47,6 +47,8 @@ function F.Text(e)
 	elseif e.k == "join" then return L.FEED_JOIN
 	elseif e.k == "leave" then return L.FEED_LEAVE
 	elseif e.k == "r60" then return string.format(L.FEED_R60, e.a)
+	elseif e.k == "bty" then return string.format(L.FEED_BTY, e.b or "?")   -- the war list's bounties (phase 2): older versions drop these
+	elseif e.k == "bhd" then return string.format(L.FEED_BHD, e.b or "?")
 	elseif e.k == "ach" then local a = ns.Achievements and ns.Achievements.LIST[e.a]; return string.format(L.FEED_ACH, a and ns.Achievements.Link(a.id) or "?") end
 	return ""
 end
@@ -69,7 +71,7 @@ local function recordId(who, k, a, t)
 	return string.format("%s%x%s%x", (tostring(who):gsub("[^%w]", "")):sub(1, 8), t, k, math.min(a or 0, 1048575))
 end
 S.Define("fe", { class = "board", life = F.DAYS * 86400,
-	fields = { k = C.V.oneOf("lvl", "dun", "itm", "pgl", "dth", "ach"), a = C.V.int(0, 999999), b = C.V.text(60), t = C.V.int(0, 100000000) },
+	fields = { k = C.V.oneOf("lvl", "dun", "itm", "pgl", "dth", "ach", "bty", "bhd"), a = C.V.int(0, 999999), b = C.V.text(60), t = C.V.int(0, 100000000) },
 	required = { "k", "a", "t" },
 	relayKeep = function(r)
 		if r.o == me() and ((r.d.k == "dth" and not ns.db.settings.shareDeaths) or (r.d.k == "ach" and not ns.db.settings.shareAchievements) or not ns.db.settings.shareFeed) then return false end   -- switched off since: not handed on
