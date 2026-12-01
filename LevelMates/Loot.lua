@@ -210,7 +210,7 @@ function LT.Post(who, points, kind, reason, opts)
 	opts = opts or {}
 	local id
 	if opts.operation then
-		if kind ~= "att" and kind ~= "boss" then return false, "bad" end
+		if kind ~= "att" and kind ~= "boss" and kind ~= "adj" then return false, "bad" end   -- adj: a bounty's DKP, once per claim
 		id = "ka" .. S.OwnerRecordId(opts.operation .. ":" .. who)
 		local existing = S.Store("lk")[id]
 		if existing then
