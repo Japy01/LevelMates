@@ -274,6 +274,10 @@ local function Build()
 				if self.announcement then ns.GuildAnnouncements.Detail(self.announcement) end
 				return
 			end
+			if B.tab == "war" then
+				if self.warEntry then ns.WarView.Click(self.warEntry, self) end
+				return
+			end
 			if B.tab == "feed" then return end
 			if B.tab == "lfg" then   -- the run calendar, or a suggestion of Together
 				if self.calEvent then ns.Calendar.Open()
@@ -360,6 +364,8 @@ local function Build()
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink("item:" .. self.feedItem); GameTooltip:Show()
 			elseif B.tab == "journal" and self.entry and self.entry.link then   -- journal: the item card
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.entry.link); GameTooltip:Show()
+			elseif B.tab == "war" and self.warEntry then   -- war: each victim's deaths, the guild, the whole note
+				ns.WarView.Tooltip(self, self.warEntry)
 			elseif B.tab == "mates" and self.mate then   -- partner match and shared rested XP
 				local lines = {}
 				if ns.Partner and ns.Partner.Matches(self.mate) then lines[#lines + 1] = { L.PAL_TOOLTIP, 0.4, 1, 0.4 } end

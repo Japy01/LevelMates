@@ -116,6 +116,89 @@ function WV.RefreshButtons(shown)
 	WV.addButton:SetText(guilds and L.WAR_DECLARE or L.WAR_ADD)
 end
 
+-- A row's tooltip: each victim's deaths, the guild, the whole note.
+function WV.Tooltip(owner, item)
+	local e = item.e
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(e.n, 1, 0.82, 0)
+	for _, b in ipairs(item.kind == "killer" and e.by or {}) do GameTooltip:AddLine(string.format(L.WAR_TT_VICTIM, b.name, b.k), 1, 1, 1) end
+	if e.g then GameTooltip:AddLine(guildTag(e.g), 0.8, 0.8, 0.8) end
+	if e.nt then GameTooltip:AddLine(e.nt, 1, 1, 1, true) end
+	GameTooltip:Show()
+end
+
+-- A row's click: what can be done with it (each entry from a click).
+function WV.Click(item, owner)
+	local e = item.e
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(e.n)
+		if item.kind == "killer" then
+			root:CreateButton(L.WAR_MENU_TO_MINE, function() if War.AddPersonal(e.n, { c = e.c, g = e.g, nt = e.nt }) then ns.Say(L.WAR_ADDED_MINE, e.n) end end)
+			if War.MayRemove(e) then root:CreateButton(L.WAR_MENU_REMOVE, function() ns.Say(L.WAR_REMOVED, e.n, War.RemoveKiller(e.n)) end) end
+		elseif item.kind == "personal" then
+			root:CreateButton(L.WAR_MENU_TO_GUILD, function() if War.AddKiller(e.n, { c = e.c, g = e.g, nt = e.nt, k = e.k }) then ns.Say(L.WAR_ADDED_GUILD, e.n) end end)
+			root:CreateButton(L.WAR_MENU_REMOVE_MINE, function() if War.RemovePersonal(e.n) then ns.Say(L.WAR_REMOVED_MINE, e.n) end end)
+		elseif War.CanDeclare() then
+			root:CreateButton(L.WAR_MENU_RETIRE, function() if War.Retire(e.n) then ns.Say(L.WAR_RETIRED, e.n) end end)
+		end
+	end)
+end
+
+-- "Name, note": the text before the first comma, and what follows it (raw: each caller cleans its own way).
+function WV.SplitNote(text)
+	text = tostring(text or "")
+	local name, note = text:match("^([^,]*),(.*)$")
+	return name or text, note
+end
+local function boxText(dialog)
+	local eb = dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.EditBox)
+	return eb and eb:GetText() or ""
+end
+-- My target, when it is a player who could be an enemy: { n, c, g }, or nil.
+function WV.Target()
+	if not War.UnitIsPlayer("target") then return nil end
+	local name = War.UnitName("target")
+	if not name or ns.Same(name, ns.Me()) or ns.Roster.IsGuildmate(name) then return nil end
+	return { n = name, c = War.UnitClass("target"), g = War.UnitGuild("target") }
+end
+
+-- "Add killer": a name and a note, to my list (first button) or the guild's (third), my target written in already
+-- (its class and guild come along while the name is still its name).
+local function addFromBox(dialog, guild)
+	local raw, note = WV.SplitNote(boxText(dialog))
+	local name, info, t = War.CleanName(raw), { nt = note }, WV.addTarget
+	if t and name == t.n then info.c, info.g = t.c, t.g end
+	if guild then
+		if War.AddKiller(name, info) then ns.Say(L.WAR_ADDED_GUILD, name) end
+	elseif War.AddPersonal(name, info) then ns.Say(L.WAR_ADDED_MINE, name) end
+end
+function WV.AskAdd()
+	StaticPopupDialogs.LEVELMATES_WAR_ADD = StaticPopupDialogs.LEVELMATES_WAR_ADD or {
+		text = L.WAR_ADD_PROMPT, button1 = L.WAR_TO_MINE, button2 = CANCEL, button3 = L.WAR_TO_GUILD,
+		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) addFromBox(self, false) end,
+		OnAlt = function(self) addFromBox(self, true) end,
+	}
+	WV.addTarget = WV.Target()
+	local dialog = StaticPopup_Show("LEVELMATES_WAR_ADD")
+	local eb = dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.EditBox)
+	if eb and WV.addTarget then eb:SetText(WV.addTarget.n) end
+end
+
+-- "Declare war" (officers): a guild and a note.
+function WV.AskDeclare()
+	if not War.CanDeclare() then ns.Say(L.WAR_NOT_OFFICER); return end
+	StaticPopupDialogs.LEVELMATES_WAR_DECLARE = StaticPopupDialogs.LEVELMATES_WAR_DECLARE or {
+		text = L.WAR_DECLARE_PROMPT, button1 = L.WAR_DECLARE, button2 = CANCEL,
+		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self)
+			local name, note = WV.SplitNote(boxText(self))
+			if War.Declare(name, note) then ns.Say(L.WAR_DECLARED, War.Clean(name, War.NAME)) end
+		end,
+	}
+	StaticPopup_Show("LEVELMATES_WAR_DECLARE")
+end
+
 -- A change in the lists (or a sighting) redraws the tab while it is open, once per half second at most.
 ns.OnRedraw("war", function() local B = ns.Board; return B.frame ~= nil and B.frame:IsShown() and B.tab == "war" end, function() ns.Board.Refresh() end)
 ns.On("LM_WAR_CHANGED", function() ns.Dirty("war") end)
