@@ -290,3 +290,101 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 ev:SetScript("OnEvent", function() if ns.db then BT.Watch() end end)
+------------------------------------------------------------------ decisions
+-- From an officer's click: the claim is accepted. DKP goes to the loot book with the claim's id as the entry's
+-- operation (never twice, whoever accepts again); gold is owed to the hunter until an officer marks it paid. A "once"
+-- bounty ends with it. True, or false and why ("officer", "gone", "paid", "cap", "dkp"); true and "done" when it was
+-- accepted already.
+function BT.Accept(claimId)
+	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false, "officer" end
+	local c = claimId and S.Get("wc", claimId)
+	if not c then return false, "gone" end
+	local old = BT.Decision(claimId)
+	if old and old.s == "ok" then return true, "done" end
+	local b = BT.Get(c.d.b)
+	if not b then ns.Say(L.BTY_GONE); return false, "gone" end
+	local at = amount(c.d.at)
+	if b.rp == "once" and BT.Accepted(b.id, nil, nil, claimId) > 0 then ns.Say(L.BTY_BLOCKED_PAID); return false, "paid" end
+	if b.rp == "each" and BT.Accepted(b.id, c.o, at - BT.DAY + 1, claimId) >= b.cap then ns.Say(L.BTY_BLOCKED_CAP); return false, "cap" end
+	local lk
+	if b.dk > 0 then
+		lk = ns.Loot.Post(c.o, b.dk, "adj", ns.CutUtf8(string.format(L.BTY_DKP_REASON, c.d.n), 80), { operation = claimId })
+		if not lk then return false, "dkp" end
+	end
+	S.Put("wa", claimId, { s = "ok", pd = b.go > 0 and 0 or nil, lk = lk, k = c.o, n = c.d.n, go = b.go > 0 and b.go or nil, dk = b.dk > 0 and b.dk or nil, at = at })
+	if b.rp == "once" and S.Remove("wb", b.id) then ended[b.id] = b end
+	return true
+end
+-- From an officer's click: the claim is rejected (an accepted one stays: its DKP is refunded in the loot book).
+function BT.Reject(claimId)
+	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false, "officer" end
+	local c = claimId and S.Get("wc", claimId)
+	if not c then return false, "gone" end
+	local old = BT.Decision(claimId)
+	if old and old.s == "ok" then ns.Say(L.BTY_ALREADY_OK); return false, "done" end
+	return S.Put("wa", claimId, { s = "no", k = c.o, n = c.d.n, at = amount(c.d.at) }) and true or false
+end
+-- From an officer's click: the gold of an accepted claim was handed over (by trade or mail, by hand).
+function BT.MarkPaid(claimId)
+	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false end
+	local d = BT.Decision(claimId)
+	if not d or d.s ~= "ok" or amount(d.go) <= 0 or amount(d.pd) == 1 then return false end
+	local nd = {}
+	for k, v in pairs(d) do nd[k] = v end
+	nd.pd = 1
+	return S.Put("wa", claimId, nd) and true or false
+end
+-- Accepted gold not handed over yet, oldest first: { id, k (the hunter), n, go, at, by (who accepted) }.
+function BT.Owed()
+	local out = {}
+	for _, r in ipairs(S.List("wa")) do
+		if r.d.s == "ok" and amount(r.d.go) > 0 and amount(r.d.pd) ~= 1 then
+			out[#out + 1] = { id = r.id, k = r.d.k, n = r.d.n, go = amount(r.d.go), at = amount(r.d.at), by = r.o }
+		end
+	end
+	table.sort(out, function(a, b) if a.at ~= b.at then return a.at < b.at end; return a.id < b.id end)
+	return out
+end
+-- Monday 00:00 of this week (local time).
+function BT.WeekStart(now)
+	now = now or time()
+	local t = date("*t", now)
+	return now - ((t.wday + 5) % 7) * 86400 - t.hour * 3600 - t.min * 60 - t.sec
+end
+-- The hunters: accepted heads this week (since Monday) and in all (what the decisions keep: a year), most first.
+function BT.Hunters()
+	local by, out, week = {}, {}, BT.WeekStart()
+	for _, r in ipairs(S.List("wa")) do
+		if r.d.s == "ok" then
+			local h = by[r.d.k]
+			if not h then h = { name = r.d.k, week = 0, total = 0 }; by[r.d.k] = h; out[#out + 1] = h end
+			h.total = h.total + 1
+			if amount(r.d.at) >= week then h.week = h.week + 1 end
+		end
+	end
+	table.sort(out, function(a, b) if a.total ~= b.total then return a.total > b.total end; if a.week ~= b.week then return a.week > b.week end; return a.name < b.name end)
+	return out
+end
+
+-- A decision on my claim reaches me: said once, and an accepted head goes on the guild wall ("cobró la cabeza de X")
+-- when it is at most two days old (a decision met at a later login is said, not put on the wall).
+BT.WALL_WITHIN = 2 * 86400
+function BT.OnDecision(rec, how)
+	if rec.dead or how == "expired" or how == "mine" or rec.d.k ~= me() then return end
+	ns.char.bountySeen = ns.char.bountySeen or {}
+	local key = rec.id .. ":" .. rec.d.s
+	if ns.char.bountySeen[key] then return end
+	ns.char.bountySeen[key] = time()
+	if rec.d.s == "ok" then
+		ns.NoticeAt("war", L.BTY_YOURS_OK, rec.d.n, BT.RewardText(rec.d))
+		if time() - amount(rec.d.at) <= BT.WALL_WITHIN then ns.Feed.Share("bhd", 0, ns.CutUtf8(rec.d.n, 60)) end
+	else
+		ns.NoticeAt("war", L.BTY_YOURS_NO, rec.d.n)
+	end
+end
+-- What OnDecision remembers goes with the decisions (a year).
+function BT.Prune()
+	local seen, old = ns.char and ns.char.bountySeen, time() - BT.DECISION_LIFE
+	for k, at in pairs(seen or {}) do if at < old then seen[k] = nil end end
+end
+ns.Every("bountySeen", 3600, BT.Prune)
