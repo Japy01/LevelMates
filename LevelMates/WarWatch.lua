@@ -82,8 +82,13 @@ end
 -- ws: "Fulano seen in <zone>" to the guild, for the guild's lists only, never from inside an instance (the guild
 -- channel refuses it there). At most one per enemy every 5 minutes from me, none when a guildmate told it in the last
 -- 2; a guildmate's is shown once per enemy every 5 minutes, with a [Waypoint] link as the rares' (Rares.lua opens it).
+-- No floods (25 enemies seen by 8 guildmates at once): each waits 0-3 s and is dropped if a guildmate tells it
+-- meanwhile; at most 5 of mine every 30 s; a guild at war's members not listed themselves, once per guild and zone
+-- every 5 minutes (mine or a guildmate's).
 WW.SEND_GAP, WW.HEARD_GAP, WW.SHOW_GAP = 300, 120, 300
+WW.SEND_WAIT, WW.CAP, WW.CAP_WINDOW, WW.GUILD_ZONE_GAP = 3, 5, 30, 300
 local sentAt, heardAt, shownAt = {}, {}, {}
+local waiting, recent, guildZoneAt = {}, {}, {}   -- [enemy] = a send waits; GetTime() of my last sends; [guild|zone] = when told
 C.SCHEMA.ws = { n = C.V.text(War.NAME), z = C.V.text(War.ZONE), x = C.V.int(0, 1000), y = C.V.int(0, 1000), m = C.V.int(1, 100000), g = C.V.text(War.NAME) }
 C.REQUIRED.ws = { "n", "z" }
 
@@ -101,16 +106,50 @@ local function position()
 	return mapId, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
 end
 
-function WW.Send(match)
-	if IsInInstance and IsInInstance() then return false end
-	local now, key = GetTime(), match.n
+local function inInstance() local ok, yes = pcall(IsInInstance); return ok and ns.Plain(yes) == true end
+-- Sends of mine in the last 30 s (older ones forgotten).
+local function recentSends(now)
+	for i = #recent, 1, -1 do if now - recent[i] >= WW.CAP_WINDOW then table.remove(recent, i) end end
+	return #recent
+end
+-- A guild at war's member who is not listed themselves: their guild and zone, as a key.
+local function guildZone(match, zone)
+	if match.killer or not match.guild then return nil end
+	return match.guild.n:lower() .. "|" .. tostring(zone):lower()
+end
+local function quiet(key, now)   -- nothing of mine lately, and nobody told it
 	if sentAt[key] and now - sentAt[key] < WW.SEND_GAP then return false end
 	if heardAt[key] and now - heardAt[key] < WW.HEARD_GAP then return false end   -- the guild heard it already
-	local f = { n = match.n, z = War.Zone(), g = match.g }
-	local mapId, x, y = position()
-	if mapId then f.m, f.x, f.y = mapId, x, y end
-	if C.Send("ws", f) then sentAt[key] = now; return true end
-	return false
+	return true
+end
+-- True when a sighting is on its way (it goes after the wait, unless a guildmate tells it first).
+function WW.Send(match)
+	if inInstance() then return false end
+	local now, key = GetTime(), match.n
+	if waiting[key] or not quiet(key, now) or recentSends(now) >= WW.CAP then return false end
+	local gz = guildZone(match, War.Zone())
+	if gz and (waiting[gz] or (guildZoneAt[gz] and now - guildZoneAt[gz] < WW.GUILD_ZONE_GAP)) then return false end
+	waiting[key] = true
+	if gz then waiting[gz] = true end
+	local name, guild = match.sent or match.n, match.g
+	C_Timer.After(math.random() * WW.SEND_WAIT, function()
+		waiting[key] = nil
+		if gz then waiting[gz] = nil end
+		local at = GetTime()
+		if inInstance() or not quiet(key, at) or recentSends(at) >= WW.CAP then return end
+		local zone = War.Zone()
+		local gzNow = guildZone(match, zone)
+		if gzNow and guildZoneAt[gzNow] and at - guildZoneAt[gzNow] < WW.GUILD_ZONE_GAP then return end
+		local f = { n = name, z = zone, g = guild }
+		local mapId, x, y = position()
+		if mapId then f.m, f.x, f.y = mapId, x, y end
+		if C.Send("ws", f) then
+			sentAt[key] = at
+			recent[#recent + 1] = at
+			if gzNow then guildZoneAt[gzNow] = at end
+		end
+	end)
+	return true
 end
 
 -- "killer of Ana, Mario" or "Los Rojos, at war".
@@ -125,6 +164,8 @@ C.OnMessage("ws", function(f, sender)
 	if not (match and match.shared) then return end
 	local now, key = GetTime(), match.n
 	heardAt[key] = now
+	local gz = guildZone(match, f.z)
+	if gz then guildZoneAt[gz] = now end
 	War.Seen(match.n, f.z)
 	if shownAt[key] and now - shownAt[key] < WW.SHOW_GAP then return end
 	shownAt[key] = now

@@ -9,6 +9,9 @@ STUB.guildRoles = { Luis = 2 }; ns.Roster.InvalidateGuildRoster()
 local function last(kind) for i = #STUB.sent, 1, -1 do local k, f = C.Decode(STUB.sent[i].msg); if k == kind then return f end end end
 local function count(kind, from) local n = 0; for i = (from or 0) + 1, #STUB.sent do if (C.Decode(STUB.sent[i].msg)) == kind then n = n + 1 end end; return n end
 local function said(from, text) for i = from + 1, #STUB.printed do if STUB.printed[i]:find(text, 1, true) then return STUB.printed[i] end end end
+-- no wait before a sighting here (tests/war_flood.test.lua has the wait): each goes as soon as the clock moves
+ns.WarWatch.SEND_WAIT = 0
+local function fire(...) STUB.Fire(...); STUB.Advance(0) end
 local function ws(by, f) STUB.Receive("LVLM2", C.Encode("ws", f), "GUILD", by .. "-Testrealm") end
 assert(C.Validate("ws", { n = "Malo Feo", z = "Mulgore", x = 425, y = 610, m = 1412, g = "Los Rojos" }) and C.Validate("ws", { n = "Malo Feo", z = "Mulgore" }), "ws format")
 assert(not C.Validate("ws", { n = "Malo Feo" }) and not C.Validate("ws", { n = "Malo Feo", z = "Mulgore", x = 1001 }), "zone required, thousandths")
@@ -21,30 +24,30 @@ STUB.Advance(1)
 STUB.pos = { 0.425, 0.61 }
 STUB.units.nameplate1 = { name = "Malo", surname = "Feo", player = true }
 local n = #STUB.sent
-STUB.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
 local f = last("ws")
 assert(count("ws", n) == 1 and f.n == "Malo Feo" and f.z == "Mulgore" and f.m == 1412 and f.x == 425 and f.y == 610 and f.g == nil, "the sighting")
 n = #STUB.sent
-STUB.units.target = STUB.units.nameplate1; STUB.Fire("PLAYER_TARGET_CHANGED"); STUB.Advance(299); STUB.Fire("PLAYER_TARGET_CHANGED")
+STUB.units.target = STUB.units.nameplate1; fire("PLAYER_TARGET_CHANGED"); STUB.Advance(299); fire("PLAYER_TARGET_CHANGED")
 assert(count("ws", n) == 0, "not again within 5 minutes")
-STUB.Advance(2); STUB.Fire("PLAYER_TARGET_CHANGED")
+STUB.Advance(2); fire("PLAYER_TARGET_CHANGED")
 assert(count("ws", n) == 1, "again after 5 minutes")
 -- a guild at war's member: with the guild; my own list, instances: never
 n = #STUB.sent
 STUB.units.nameplate2 = { name = "Rojo", surname = "Cualquiera", player = true, guild = "Los Rojos" }
-STUB.Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
 assert(count("ws", n) == 1 and last("ws").n == "Rojo Cualquiera" and last("ws").g == "Los Rojos", "a guild at war, with its guild")
 n = #STUB.sent
 STUB.units.nameplate3 = { name = "Pesado", player = true }
-STUB.Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
 assert(count("ws", n) == 0, "my own list never goes out")
 STUB.Advance(301); STUB.inInstance = true
-STUB.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
 STUB.inInstance = false
 assert(count("ws", n) == 0, "never from inside an instance")
 -- not sharing my position: the zone only
 STUB.Advance(1); ns.db.settings.sharePos = false
-STUB.Fire("PLAYER_TARGET_CHANGED")
+fire("PLAYER_TARGET_CHANGED")
 f = last("ws")
 assert(count("ws", n) == 1 and f.z == "Mulgore" and f.m == nil and f.x == nil and f.y == nil, "the zone only")
 ns.db.settings.sharePos = true
@@ -63,9 +66,9 @@ assert(not said(p, "Bosque de Argénteos"), "once in 5 minutes")
 STUB.Advance(301)
 n = #STUB.sent
 ws("Ana", { n = "Malo Feo", z = "Durotar" })
-STUB.Fire("PLAYER_TARGET_CHANGED")
+fire("PLAYER_TARGET_CHANGED")
 assert(count("ws", n) == 0, "the guild heard it already")
-STUB.Advance(121); STUB.Fire("PLAYER_TARGET_CHANGED")
+STUB.Advance(121); fire("PLAYER_TARGET_CHANGED")
 assert(count("ws", n) == 1, "after 2 minutes, mine goes")
 -- strangers, names off the guild's lists, my own list: nothing; a guild at war's member, by their guild
 STUB.Advance(301); p = #STUB.printed

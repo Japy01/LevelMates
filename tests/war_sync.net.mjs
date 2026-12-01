@@ -21,7 +21,7 @@ got = net.run('Cris', 'local _, ns = ...; local k, g = ns.War.Killers()[1], ns.W
 if (got !== 'Malo Feo|Ben|Los Rojos') fail('Cris sees:', got);
 // Cris meets the killer: Ana hears where, with a waypoint
 net.run('Cris', 'STUB.units.target = { name = "Malo", surname = "Feo", player = true, guild = "Los Rojos" }; STUB.Fire("PLAYER_TARGET_CHANGED")');
-net.advance(2);
+net.advance(5);   // a sighting waits 0-3 s first
 got = net.run('Ana', 'for i = #STUB.printed, 1, -1 do local l = STUB.printed[i]; if l:find("Malo Feo", 1, true) and l:find("Cris", 1, true) then return l end end; return ""');
 if (!got.includes('Mulgore') || !got.includes('|Haddon:LevelMates:way:1412:50.0:50.0|h')) fail('Ana heard:', got);
 console.log('ok tests/war_sync.net.mjs');
