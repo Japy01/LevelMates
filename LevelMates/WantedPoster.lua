@@ -132,3 +132,91 @@ function WP.WithdrawToDiscord(id)
 	if not BT.Withdraw(id) then return false end
 	return WP.SendDiscord(line)
 end
+------------------------------------------------------------------ the poster
+-- A parchment window whatever the book's theme: dark ink, a red title, the target's class icon (crossed swords for a
+-- guild at war, a skull when the class is unknown). Officers get the two announce buttons.
+WP.W, WP.H = 300, 420
+WP.INK, WP.RED = { 0.22, 0.13, 0.05 }, { 0.50, 0.08, 0.04 }
+WP.SKULL, WP.SWORDS = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "Interface\\Icons\\Ability_DualWield"
+local function text(f, font, y, size, color)
+	local fs = f:CreateFontString(nil, "OVERLAY", font)
+	fs:SetPoint("TOP", 0, y); fs:SetWidth(size); fs:SetJustifyH("CENTER"); fs:SetWordWrap(true)
+	fs:SetTextColor((color or WP.INK)[1], (color or WP.INK)[2], (color or WP.INK)[3])
+	fs.lmKeep = true   -- the book's ink pass leaves the poster's ink alone
+	return fs
+end
+local function build()
+	local SK = ns.Skin
+	local f = SK.Window("LevelMatesWantedPoster", UIParent)
+	WP.frame = f
+	f:SetSize(WP.W, WP.H); f:SetFrameStrata("DIALOG")
+	SK.Remember(f, "wantedPoster", "CENTER", -260, 40)
+	tinsert(UISpecialFrames, "LevelMatesWantedPoster")
+	if f.page then
+		local paper = SK.THEMES.parchment.page
+		f.page:SetColorTexture(paper[1], paper[2], paper[3], paper[4])
+		if SK.HasAtlas(SK.PAGE) then f.page:SetAtlas(SK.PAGE) end
+	end
+	f.title = text(f, "GameFontNormalHuge", -30, WP.W - 24, WP.RED)
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(64, 64); f.icon:SetPoint("TOP", 0, -62)
+	f.name = text(f, "GameFontNormalLarge", -134, WP.W - 24)
+	f.guild = text(f, "GameFontHighlight", -158, WP.W - 24)
+	f.kills = text(f, "GameFontHighlight", -180, WP.W - 24)
+	f.reward = text(f, "GameFontNormalLarge", -210, WP.W - 24, WP.RED)
+	f.terms = text(f, "GameFontHighlightSmall", -236, WP.W - 24)
+	f.note = text(f, "GameFontHighlight", -262, WP.W - 40)
+	f.seen = text(f, "GameFontHighlightSmall", -318, WP.W - 24)
+	f.by = text(f, "GameFontHighlightSmall", -338, WP.W - 24)
+	local function button(label, x, fn)
+		local b = SK.Button(f)
+		b:SetSize(130, 22); b:SetPoint("BOTTOM", x, 14); b:SetText(label)
+		b:SetScript("OnClick", fn)
+		return b
+	end
+	f.chat = button(L.BTY_TO_CHAT, -68, function() WP.AnnounceBounty(WP.id, "chat") end)
+	f.discord = button(L.BTY_TO_DISCORD, 68, function() WP.AnnounceBounty(WP.id, "discord") end)
+	f:Hide()
+end
+-- The poster's texts for a bounty, in order (also what the tests read).
+function WP.Fill(b)
+	local f, facts = WP.frame, WP.Facts(b)
+	if f.TitleText then f.TitleText:SetText(L.BTY_POSTER) end
+	f.title:SetText(L.BTY_WANTED)
+	if b.t == "g" then
+		f.icon:SetTexture(WP.SWORDS); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	else
+		f.icon:SetTexture(WP.SKULL); f.icon:SetTexCoord(0, 1, 0, 1)
+		if facts.class then ns.Board.SetClassIcon(f.icon, facts.class) end
+	end
+	f.icon:Show()
+	f.name:SetText(b.t == "g" and string.format(L.BTY_ANY_OF, b.n) or b.n)
+	f.guild:SetText(b.t == "p" and facts.guild and ("<" .. facts.guild .. ">") or "")
+	f.kills:SetText(facts.kills and string.format(L.BTY_KILLS, facts.kills) or "")
+	f.reward:SetText(string.format(L.BTY_REWARD, BT.RewardText(b)))
+	f.terms:SetText(BT.TermsText(b) .. " · " .. BT.UntilText(b))
+	f.note:SetText(b.nt and ("\"" .. b.nt .. "\"") or "")
+	f.seen:SetText(facts.seenAt and string.format(L.BTY_SEEN_AGO, facts.seenZone or "?", ns.Journal.Short(math.max(0, time() - facts.seenAt))) or "")
+	f.by:SetText(string.format(L.BTY_POSTED_BY, b.by))
+	local boss = BT.CanPost()
+	f.chat:SetShown(boss); f.discord:SetShown(boss)
+end
+-- Opened from the tab, or by itself when a bounty is posted. False when the bounty is gone.
+function WP.Show(id)
+	local b = BT.Get(id)
+	if not b then return false end
+	if not WP.frame then build() end
+	WP.id = id
+	WP.Fill(b)
+	WP.frame:Show()
+	return true
+end
+-- A new bounty: the poster for everyone online ("Show wanted posters" in Options > Notices), and always for the officer
+-- who posted it (its announce buttons are there). A bounty met at login is not shown by itself.
+ns.On("LM_BOUNTY_NEW", function(id, how) if how == "mine" or ns.db.settings.warPoster then WP.Show(id) end end)
+-- The poster shown follows its bounty (withdrawn: it closes).
+ns.On("LM_BOUNTY_CHANGED", function()
+	if not (WP.frame and WP.frame:IsShown()) then return end
+	local b = BT.Get(WP.id)
+	if b then WP.Fill(b) else WP.frame:Hide() end
+end)
