@@ -529,6 +529,7 @@ L.WAR_DEATH_ASK = "%s killed you. Where do you add them?\n(A note below, optiona
 L.WAR_DEATH_AGAIN = "%s killed you again: %d deaths to the guild."
 L.WAR_ADDED_MINE = "%s is on your list."; L.WAR_ADDED_GUILD = "%s is on the guild's list."; L.WAR_REMOVED = "%s removed (%d)."; L.WAR_REMOVED_MINE = "%s is off your list."
 L.WAR_DECLARED = "War declared on %s."; L.WAR_RETIRED = "The war with %s is over."; L.WAR_NOT_FOUND = "%s is not on the lists."
+L.WAR_WHICH = "%s could be %s: write the full name."
 L.WAR_BAD_NAME = "Write a player's name, or target them."; L.WAR_IS_MATE = "%s is in your guild, not an enemy."
 L.WAR_NOT_OFFICER = "Only the guild master and officers declare or end wars."; L.WAR_OWN_GUILD = "That is your own guild."
 L.WAR_CMD_USAGE = "/lm war  ·  /lm war add [guild] [name][, note]  ·  /lm war remove <name>"

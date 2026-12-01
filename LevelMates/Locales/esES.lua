@@ -530,6 +530,7 @@ L.WAR_DEATH_ASK = "Te ha matado %s. ¿Dónde lo apuntas?\n(Debajo, una nota opci
 L.WAR_DEATH_AGAIN = "%s te ha vuelto a matar: %d muertes a la hermandad."
 L.WAR_ADDED_MINE = "%s está en tu lista."; L.WAR_ADDED_GUILD = "%s está en la lista de la hermandad."; L.WAR_REMOVED = "%s quitado (%d)."; L.WAR_REMOVED_MINE = "%s ya no está en tu lista."
 L.WAR_DECLARED = "Guerra declarada a %s."; L.WAR_RETIRED = "Se acabó la guerra con %s."; L.WAR_NOT_FOUND = "%s no está en las listas."
+L.WAR_WHICH = "%s puede ser %s: escribe el nombre completo."
 L.WAR_BAD_NAME = "Escribe el nombre de un jugador, o ponlo en tu objetivo."; L.WAR_IS_MATE = "%s es de tu hermandad, no un enemigo."
 L.WAR_NOT_OFFICER = "Solo el maestro y los oficiales declaran o terminan guerras."; L.WAR_OWN_GUILD = "Es tu propia hermandad."
 L.WAR_CMD_USAGE = "/lm guerra  ·  /lm guerra apuntar [hermandad] [nombre][, nota]  ·  /lm guerra quitar <nombre>"

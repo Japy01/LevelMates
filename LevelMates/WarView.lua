@@ -252,6 +252,10 @@ function WV.Slash(rest)
 	if verb == "quitar" or verb == "remove" then
 		local name = War.CleanName(args)
 		if not name then ns.Say(L.WAR_CMD_USAGE); return end
+		local names = War.Matches(name)   -- a first name only when it names one player
+		if #names > 1 then ns.Say(L.WAR_WHICH, name, table.concat(names, ", ")); return end
+		if #names == 0 then ns.Say(L.WAR_NOT_FOUND, name); return end
+		name = names[1]
 		local mine = War.RemovePersonal(name)
 		local n = War.RemoveKiller(name) + (mine and 1 or 0)
 		if n > 0 then ns.Say(L.WAR_REMOVED, name, n) else ns.Say(L.WAR_NOT_FOUND, name) end

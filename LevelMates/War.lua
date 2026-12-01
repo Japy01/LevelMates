@@ -161,13 +161,21 @@ local function idx()   -- built for one guild's store: another guild key (or "?"
 	if War.dirty or not index or index.guild ~= guild then index = build(); index.guild = guild; War.dirty = false end
 	return index
 end
-local function lookup(byName, byFirst, name)
+-- A list's entries a name may mean: the exact name (any case), else those with its first word ("Juan" for "Juan Perez",
+-- "Juan Perez" for "Juan"), never another surname.
+local function candidates(byName, byFirst, name)
 	local low = name:lower()
-	if byName[low] then return byName[low] end
-	local spaced = low:find(" ", 1, true) ~= nil
+	if byName[low] then return { byName[low] }, true end
+	local spaced, out = low:find(" ", 1, true) ~= nil, {}
 	for _, e in ipairs(byFirst[firstWord(low)] or {}) do
-		if not spaced or not e.n:find(" ", 1, true) then return e end
+		if not spaced or not e.n:find(" ", 1, true) then out[#out + 1] = e end
 	end
+	return out, false
+end
+-- The one entry a name means, or nil (none, or a first name shared by several: "I don't know").
+local function lookup(byName, byFirst, name)
+	local list = candidates(byName, byFirst, name)
+	if #list == 1 then return list[1] end
 	return nil
 end
 
@@ -185,6 +193,25 @@ function War.Find(name, guild)
 	if not (killer or atWar or mine) then return nil end
 	return { n = (killer and killer.n) or (mine and mine.n) or name, kind = killer and "wk" or atWar and "wg" or "personal",
 		killer = killer, guild = atWar, personal = mine, shared = (killer or atWar) ~= nil }
+end
+-- The list spellings a typed name may mean, on the guild's killers and my own list: the exact name (any case) when
+-- listed, else every entry with its first word. One name: that player; several: ask which.
+function War.Matches(name)
+	name = War.CleanName(name)
+	if not name then return {} end
+	local x = idx()
+	local k, kExact = candidates(x.kByName, x.kByFirst, name)
+	local p, pExact = candidates(x.pByName, x.pByFirst, name)
+	if kExact or pExact then return { (kExact and k[1] or p[1]).n } end
+	local out, have = {}, {}
+	for _, list in ipairs({ k, p }) do
+		for _, e in ipairs(list) do
+			local low = e.n:lower()
+			if not have[low] then have[low] = true; out[#out + 1] = e.n end
+		end
+	end
+	table.sort(out)
+	return out
 end
 -- The guild's killers, most deaths first: { key, n, c, g, z, nt, k (all victims), v, by = { { name, k } }, recs, mine }.
 function War.Killers() return idx().killers end

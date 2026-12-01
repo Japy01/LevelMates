@@ -45,3 +45,17 @@ assert(said(p, string.format(L.WAR_NOT_FOUND, "Nadie")), "not on the lists")
 p = #STUB.printed
 lm("guerra bailar")
 assert(said(p, L.WAR_CMD_USAGE), "anything else: the usage")
+-- quitar by first name: only when it names one player; with several, they are listed and nothing goes
+War.AddPersonal("Juan Perez"); War.AddPersonal("Juan Garcia")
+assert(War.Find("Juan") == nil, "a first name shared by two on a list: nobody")
+War.AddKiller("Juan Garcia")
+p = #STUB.printed
+lm("guerra quitar juan")
+local which = said(p, "Juan Perez")
+assert(which and which:find("Juan Garcia", 1, true) and War.Find("Juan Perez") and War.Find("Juan Garcia"), "both listed, nothing removed")
+p = #STUB.printed
+lm("guerra quitar JUAN PEREZ")
+assert(not War.Find("Juan Perez") and War.Find("Juan Garcia") and said(p, string.format(L.WAR_REMOVED, "Juan Perez", 1)), "the full name, any case: that one")
+p = #STUB.printed
+lm("guerra quitar juan")
+assert(not War.Find("Juan Garcia") and said(p, string.format(L.WAR_REMOVED, "Juan Garcia", 2)), "the only Juan left: by first name, said with the list's spelling")
