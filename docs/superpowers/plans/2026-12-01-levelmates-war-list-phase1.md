@@ -3271,7 +3271,7 @@ Fuera de esta fase (spec, fase 2): `Bounty.lua`, `WantedPoster.lua`, recompensas
 
 Antes de dar la fase 1 por buena (spec, «Pruebas en el juego», puntos de la fase 1):
 
-1. Morir a manos de otro jugador en mundo abierto: sale la pregunta con su nombre; en un campo de batalla, no. *(Comprueba aquí que `C_DeathRecap.GetRecapIDs`, `C_DeathRecap.GetRecapEvents` y los campos `sourceName`, `sourceGUID`, `timestamp` existen en Forever y que el nombre llega como «Nombre» o «Nombre Apellido»; si cambian, solo se toca `WD.KillerOf`/`latest` en `WarDeath.lua`.)*
+1. Morir dos veces seguidas a manos de otro jugador fuera de campos de batalla y arenas: sale la pregunta con su nombre las dos veces (la segunda muerte no se salta); en un campo de batalla, no. *(Comprueba aquí que `C_DeathRecap.GetRecapIDs`, `C_DeathRecap.GetRecapEvents` y los campos `sourceName`, `sourceGUID`, `timestamp` existen en Forever y que el nombre llega como «Nombre» o «Nombre Apellido»; si cambian, solo se toca `WD.KillerOf`/`latest` en `WarDeath.lua`.)*
 2. Ver a un enemigo apuntado: calavera, aviso, sonido y línea; no se repite antes de 5 minutos. *(Comprueba también una zona de placas protegidas: el aviso sale sin calavera y sin errores de Lua.)*
 3. Un enemigo de una hermandad en guerra sin apuntar: espadas y aviso. *(Comprueba que el icono `Ability_DualWield` se lee bien sobre la placa.)*
 4. Otro miembro conectado recibe el avistamiento con su zona. *(Y el enlace [Ruta] pone el punto de ruta.)*

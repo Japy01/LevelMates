@@ -17,15 +17,24 @@ local function inBattleground()
 	return ok and WD.SKIP[ns.Plain(kind) or ""] == true
 end
 
--- The newest recap: its id and its events (a list, maybe empty), or nil.
+-- Why no recap was read, in the debug log once per reason (the client may lack the API, or keep no recap).
+local told = {}
+local function tell(why) if not told[why] then told[why] = true; ns.Log("war list: no death recap (%s)", why) end end
+-- The newest recap (the largest id: the client may list them newest first): its id and its events (a list, maybe
+-- empty), or nil.
 local function latest()
-	if not (C_DeathRecap and C_DeathRecap.GetRecapIDs and C_DeathRecap.GetRecapEvents) then return nil end
+	if not (C_DeathRecap and C_DeathRecap.GetRecapIDs and C_DeathRecap.GetRecapEvents) then tell("no C_DeathRecap"); return nil end
 	local ok, ids = pcall(C_DeathRecap.GetRecapIDs)
-	ids = ok and ns.List(ids) or {}
-	local id = ns.Plain(ids[#ids])
-	if type(id) ~= "number" then return nil end
+	local id
+	for _, v in ipairs(ok and ns.List(ids) or {}) do
+		v = ns.Plain(v)
+		if type(v) == "number" and (not id or v > id) then id = v end
+	end
+	if not id then tell("no recap ids"); return nil end
 	local okEvents, events = pcall(C_DeathRecap.GetRecapEvents, id)
-	return id, okEvents and ns.List(events) or {}
+	events = okEvents and ns.List(events) or {}
+	if #events == 0 then tell("empty recap") end
+	return id, events
 end
 
 local function playerGuid(guid) guid = ns.Plain(guid); return type(guid) == "string" and guid:find("^Player%-") ~= nil end

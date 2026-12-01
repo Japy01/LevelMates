@@ -104,7 +104,7 @@ Comandos: `/lm guerra` (abre la pestaña), `/lm guerra apuntar [nombre][, nota]`
 
 ## Pruebas en el juego (antes de dar cada fase por buena)
 
-1. Morir a manos de otro jugador en mundo abierto: sale la pregunta con su nombre; en un campo de batalla, no.
+1. Morir dos veces seguidas a manos de otro jugador fuera de campos de batalla y arenas: sale la pregunta con su nombre las dos veces (la segunda muerte no se salta); en un campo de batalla, no.
 2. Ver a un enemigo apuntado: calavera, aviso, sonido y línea; no se repite antes de 5 minutos.
 3. Un enemigo de una hermandad en guerra sin apuntar: espadas y aviso.
 4. Otro miembro conectado recibe el avistamiento con su zona.

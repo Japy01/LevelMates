@@ -66,3 +66,21 @@ assert(#asked == 2 and f.id == War.KillerId("Malo Feo", "Tester") and f.k == 1, 
 assert(said(p, string.format(L.WAR_DEATH_AGAIN, "Malo Feo", 4)), "said in chat")
 die({ hit("Malo Feo", "Player-1-A", 9000) })
 assert(last("wk").k == 2 and War.Find("Malo Feo").killer.k == 5, "and again")
+-- the client may list the recaps newest first: the newest (largest id) is read, and a second death is not skipped
+STUB.recaps = { { id = 105, events = { hit("Primero Uno", "Player-1-P1", 10000) } } }
+die()
+assert(asked[3] and asked[3].n == "Primero Uno", "the first death")
+STUB.recaps = { { id = 107, events = { hit("Segundo Dos", "Player-1-S2", 11000) } }, { id = 105, events = { hit("Primero Uno", "Player-1-P1", 10000) } } }
+die()
+assert(asked[4] and asked[4].n == "Segundo Dos", "newest first: the newest read, the second death not skipped")
+-- no death recap in the client, or an empty one: said once in the debug log
+ns.db.settings.debug = true
+local p0 = #STUB.printed
+local realRecap = C_DeathRecap
+C_DeathRecap = nil
+die(); die()
+C_DeathRecap = realRecap
+local logged = 0
+for i = p0 + 1, #STUB.printed do if STUB.printed[i]:find("death recap", 1, true) then logged = logged + 1 end end
+assert(logged == 1, "no recap API: logged once, got " .. logged)
+ns.db.settings.debug = false
