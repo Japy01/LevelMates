@@ -212,3 +212,83 @@ function BV.AskClaim(kill, b)
 	StaticPopup_Show("LEVELMATES_BOUNTY_CLAIM", kill.n, BT.RewardText(b), kill)
 end
 ns.On("LM_BOUNTY_KILL", BV.AskClaim)
+------------------------------------------------------------------ the bounty form
+-- Officers: "Put a price on their head". The target (a guild killer or a guild at war, written in when it comes from
+-- their row), gold and DKP, once or each head (with the daily cap), when it ends and a note.
+BV.EXPIRY_LABELS = { [86400] = "BTY_EX_1D", [3 * 86400] = "BTY_EX_3D", [7 * 86400] = "BTY_EX_1W", [14 * 86400] = "BTY_EX_2W", [28 * 86400] = "BTY_EX_4W", [0] = "BTY_EX_NONE" }
+local form
+local function box(f, label, x, y, w, max)
+	local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("TOPLEFT", x, y); fs:SetText(label)
+	local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+	eb:SetSize(w, 22); eb:SetPoint("TOPLEFT", x + 4, y - 16); eb:SetAutoFocus(false); eb:SetMaxLetters(max)
+	eb.label = fs
+	return eb
+end
+local function picker(f, label, x, y, w)
+	local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("TOPLEFT", x, y); fs:SetText(label)
+	local b = ns.Skin.Button(f)
+	b:SetSize(w, 22); b:SetPoint("TOPLEFT", x, y - 16)
+	return b
+end
+function BV.FormRefresh()
+	form.kind:SetText(form.t == "g" and L.BTY_KIND_GUILD or L.BTY_KIND_PLAYER)
+	form.repeats:SetText(form.rp == "each" and L.BTY_RP_EACH or L.BTY_RP_ONCE)
+	form.cap:SetShown(form.rp == "each"); form.cap.label:SetShown(form.rp == "each")
+	form.expiry:SetText(L[BV.EXPIRY_LABELS[form.ex]])
+end
+local function buildForm()
+	local f = ns.Skin.Window("LevelMatesBountyForm", UIParent)
+	form = f
+	f:SetSize(360, 300); f:SetFrameStrata("DIALOG")
+	ns.Skin.Remember(f, "bountyForm", "CENTER", 0, 80)
+	tinsert(UISpecialFrames, "LevelMatesBountyForm")
+	if f.TitleText then f.TitleText:SetText(L.BTY_FORM_TITLE) end
+	f.kind = picker(f, L.BTY_FORM_KIND, 16, -32, 110)
+	f.kind:SetScript("OnClick", function(self)
+		ns.Widgets.PickMenu(self, L.BTY_FORM_KIND, { { value = "p", label = L.BTY_KIND_PLAYER }, { value = "g", label = L.BTY_KIND_GUILD } }, f.t,
+			function(v) f.t = v; BV.FormRefresh() end)
+	end)
+	f.name = box(f, L.BTY_FORM_NAME, 136, -32, 200, War.NAME)
+	f.gold = box(f, L.BTY_FORM_GOLD, 16, -80, 90, 6)
+	f.dkp = box(f, L.BTY_FORM_DKP, 126, -80, 70, 5)
+	f.repeats = picker(f, L.BTY_FORM_REPEAT, 16, -128, 150)
+	f.repeats:SetScript("OnClick", function(self)
+		ns.Widgets.PickMenu(self, L.BTY_FORM_REPEAT, { { value = "once", label = L.BTY_RP_ONCE }, { value = "each", label = L.BTY_RP_EACH } }, f.rp,
+			function(v) f.rp = v; BV.FormRefresh() end)
+	end)
+	f.cap = box(f, L.BTY_FORM_CAP, 186, -128, 50, 2)
+	f.expiry = picker(f, L.BTY_FORM_EXPIRY, 16, -176, 150)
+	f.expiry:SetScript("OnClick", function(self)
+		local options = {}
+		for _, ex in ipairs(BT.EXPIRY) do options[#options + 1] = { value = ex, label = L[BV.EXPIRY_LABELS[ex]] } end
+		ns.Widgets.PickMenu(self, L.BTY_FORM_EXPIRY, options, f.ex, function(v) f.ex = v; BV.FormRefresh() end)
+	end)
+	f.note = box(f, L.BTY_FORM_NOTE, 16, -224, 320, War.NOTE)
+	local post = ns.Skin.Button(f)
+	post:SetSize(120, 22); post:SetPoint("BOTTOM", -66, 12); post:SetText(L.BTY_POST)
+	post:SetScript("OnClick", function() BV.PostFromForm() end)
+	f.post = post
+	local cancel = ns.Skin.Button(f)
+	cancel:SetSize(120, 22); cancel:SetPoint("BOTTOM", 66, 12); cancel:SetText(CANCEL)
+	cancel:SetScript("OnClick", function() f:Hide() end)
+	f:Hide()
+end
+-- The form, empty or with a target: { t = "p" | "g", n }.
+function BV.AskPost(target)
+	if not BT.CanPost() then ns.Say(L.BTY_NOT_OFFICER); return end
+	if not form then buildForm() end
+	target = target or {}
+	form.t, form.rp, form.ex = target.t == "g" and "g" or "p", "once", BT.EXPIRY_DEFAULT
+	form.name:SetText(target.n or ""); form.gold:SetText(""); form.dkp:SetText(""); form.cap:SetText(tostring(BT.CAP)); form.note:SetText("")
+	BV.FormRefresh()
+	form:Show()
+end
+-- The form's "Post": the bounty goes out (its poster opens) and the form closes; a refusal says why and stays.
+function BV.PostFromForm()
+	local id = BT.Post({ t = form.t, n = form.name:GetText(), go = form.gold:GetText(), dk = form.dkp:GetText(), rp = form.rp,
+		cap = form.cap:GetText(), ex = form.ex, nt = form.note:GetText() })
+	if id then form:Hide() end
+	return id
+end
