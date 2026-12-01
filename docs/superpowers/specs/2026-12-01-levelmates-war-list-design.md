@@ -95,6 +95,8 @@ Comandos: `/lm guerra` (abre la pestaña), `/lm guerra apuntar [nombre][, nota]`
 - **Un miembro no oficial intenta declarar guerra, poner recompensas o aprobar:** se rechaza al recibir (`accept`/`may`), como los anuncios.
 - **Dos oficiales aprueban la misma reclamación:** gana la última decisión (rev), y el apunte DKP usa el id de la reclamación como operación: nunca se paga dos veces.
 - **El chat o el canal de Discord bloqueados:** el botón avisa de que no se pudo; nunca se reintenta solo.
+- **Un cazador que se finge muerto (Fingir muerte):** cuenta como muerto para ofrecer la reclamación; la prueba es el oficial que la aprueba.
+- **Dos oficiales aceptan a la vez dos reclamaciones distintas de una recompensa `once`:** las dos pueden cobrar (cada una con su apunte DKP y su oro pendiente) antes de que llegue la retirada; es un riesgo aceptado.
 
 ## Pruebas
 

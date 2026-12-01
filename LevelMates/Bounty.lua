@@ -188,7 +188,8 @@ local function targetDead() local ok, yes = pcall(UnitIsDead, "target"); return 
 local function stop() if ticker then ticker:Cancel(); ticker = nil end; watching = nil end
 
 -- Claims as the views want them, newest kill first: { id, b, n, z, at, hunter, v, s = nil (waiting) | "ok" | "no",
--- pd, go, dk, by (who accepted it; a rejection: who rejected) }.
+-- pd, go, dk, by (who accepted it; a rejection: who rejected) }. An accepted claim whose record is gone (a claim lives
+-- 30 days, its decision a year) is listed from its decision (no zone).
 local function decidedBy(dr) return dr.d.s == "ok" and dr.d.ab or dr.o end   -- marked paid: the payer owns it, ab stays
 function BT.Claims()
 	local out = {}
@@ -197,6 +198,12 @@ function BT.Claims()
 		local dr = S.Get("wa", r.id)
 		if dr then c.s, c.pd, c.go, c.dk, c.by = dr.d.s, amount(dr.d.pd), amount(dr.d.go), amount(dr.d.dk), decidedBy(dr) end
 		out[#out + 1] = c
+	end
+	for _, dr in ipairs(S.List("wa")) do
+		if dr.d.s == "ok" and not S.Get("wc", dr.id) then
+			out[#out + 1] = { id = dr.id, b = idBounty(dr.id), n = dr.d.n, at = amount(dr.d.at), hunter = dr.d.k, v = dr.v,
+				s = "ok", pd = amount(dr.d.pd), go = amount(dr.d.go), dk = amount(dr.d.dk), by = decidedBy(dr) }
+		end
 	end
 	table.sort(out, function(a, b) if a.at ~= b.at then return a.at > b.at end; return a.id < b.id end)
 	return out
@@ -335,13 +342,15 @@ function BT.Accept(claimId)
 	if b.rp == "once" and S.Remove("wb", b.id) then ended[b.id] = b end
 	return true
 end
--- From an officer's click: the claim is rejected (an accepted one stays: its DKP is refunded in the loot book).
+-- From an officer's click: the claim is rejected (an accepted one stays: its DKP is refunded in the loot book). Its DKP
+-- entry already here means an officer accepted it (their decision may still be on its way): not rejected either.
 function BT.Reject(claimId)
 	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false, "officer" end
 	local c = claimId and S.Get("wc", claimId)
 	if not c then return false, "gone" end
 	local old = BT.Decision(claimId)
 	if old and old.s == "ok" then ns.Say(L.BTY_ALREADY_OK); return false, "done" end
+	if S.Get("lk", ns.Loot.OperationId(claimId, c.o)) then ns.Say(L.BTY_ALREADY_DKP); return false, "dkp" end
 	local b = BT.Get(c.d.b)
 	local t = b and b.t or (old and old.t)
 	return S.Put("wa", claimId, { s = "no", k = c.o, n = c.d.n, at = amount(c.d.at), t = t,

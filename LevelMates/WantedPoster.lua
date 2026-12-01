@@ -46,11 +46,26 @@ end
 function WP.ClaimLines(d)
 	return { ns.CutUtf8(plain("[" .. ns.TITLE .. "] " .. string.format(L.BTY_CHAT_CLAIM, d.k, d.n, BT.RewardText(d))), WP.CHAT_MAX) }
 end
+local sending, refused = false, false   -- a line going out, and the game blocked it (ADDON_ACTION_BLOCKED)
+-- One line said, or false: refused (a lockdown) or blocked as a protected action. policy: click paths only (called
+-- only by WP.SayGuild and WP.SendDiscord, below).
+local function say(line, kind)
+	sending, refused = true, false
+	local ok = ns.SendChat(line, kind) and not refused
+	sending = false
+	return ok, refused
+end
 -- policy: click paths only (the poster's buttons, the tab's menus and the accept box). Line by line; the first one
--- refused stops the rest, and says so.
+-- refused stops the rest, and says so; blocked by the game, the lines open in the copy window to paste by hand.
 function WP.SayGuild(lines)
 	for i, line in ipairs(lines) do
-		if not ns.SendChat(line, "GUILD") then ns.Say(i == 1 and L.BTY_CHAT_FAILED or L.BTY_CHAT_CUT); return false end
+		local ok, blocked = say(line, "GUILD")
+		if blocked then
+			ns.Say(L.BTY_CHAT_BLOCKED)
+			ns.DiscordCopy.OpenText(table.concat(lines, "\n"), L.BTY_CHAT_TITLE, L.BTY_CHAT_COPY)
+			return false
+		end
+		if not ok then ns.Say(i == 1 and L.BTY_CHAT_FAILED or L.BTY_CHAT_CUT); return false end
 	end
 	ns.Say(L.BTY_CHAT_SENT)
 	return true
@@ -87,16 +102,11 @@ function WP.DiscordLine(ev, b, d, claimId, by)
 	if #line > WP.MAX then line = ns.CutUtf8(line, WP.MAX) end
 	return line
 end
-local sending, refused = false, false
 -- policy: click paths only (the poster's buttons, the tab's menus, the accept and withdraw boxes). Not linked, refused
 -- or blocked: said, and the line opens in "Copy for Discord"; never sent again on its own.
 function WP.SendDiscord(line)
 	local ok = ns.Discord.Available()
-	if ok then
-		sending, refused = true, false
-		ok = ns.SendChat(line, "GUILD_DISCORD") and not refused
-		sending = false
-	end
+	if ok then ok = say(line, "GUILD_DISCORD") end
 	if not ok then
 		ns.Say(L.BTY_DC_FAILED)
 		ns.DiscordCopy.OpenText(line, L.BTY_DC_TITLE, L.BTY_DC_COPY)
@@ -109,14 +119,17 @@ local blocked = CreateFrame("Frame")
 blocked:RegisterEvent("ADDON_ACTION_BLOCKED")
 blocked:SetScript("OnEvent", function(_, _, addon) if addon == "LevelMates" and sending then refused = true end end)
 
--- The buttons' work. where = "chat" | "discord".
+-- The buttons' work, officers only (a button or a box may outlive the rank). where = "chat" | "discord".
+local function boss() if BT.CanPost() then return true end; ns.Say(L.BTY_NOT_OFFICER); return false end
 function WP.AnnounceBounty(id, where)
+	if not boss() then return false end
 	local b = BT.Get(id)
 	if not b then ns.Say(L.BTY_GONE); return false end
 	if where == "discord" then return WP.SendDiscord(WP.DiscordLine("new", b)) end
 	return WP.SayGuild(WP.ChatLines(b))
 end
 function WP.AnnounceClaim(claimId, where)
+	if not boss() then return false end
 	local d, r = BT.Decision(claimId)
 	if not d or d.s ~= "ok" then return false end
 	if where ~= "discord" then return WP.SayGuild(WP.ClaimLines(d)) end

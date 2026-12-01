@@ -199,6 +199,8 @@ function LT.Ledger(name)
 	table.sort(out, function(a, b) if a.v ~= b.v then return a.v > b.v end; return a.id > b.id end)
 	return out
 end
+-- The id of the one entry an operation (a boss kill, a bounty's claim) writes for someone: the same on every client.
+function LT.OperationId(operation, who) return "ka" .. S.OwnerRecordId(operation .. ":" .. who) end
 -- An entry (a click of an officer). opts: item, raid, ref. Nobody goes below zero. Returns the entry's id, or
 -- false and why ("officer", "bad", "low").
 function LT.Post(who, points, kind, reason, opts)
@@ -211,7 +213,7 @@ function LT.Post(who, points, kind, reason, opts)
 	local id
 	if opts.operation then
 		if kind ~= "att" and kind ~= "boss" and kind ~= "adj" then return false, "bad" end   -- adj: a bounty's DKP, once per claim
-		id = "ka" .. S.OwnerRecordId(opts.operation .. ":" .. who)
+		id = LT.OperationId(opts.operation, who)
 		local existing = S.Store("lk")[id]
 		if existing then
 			local d = existing.d
