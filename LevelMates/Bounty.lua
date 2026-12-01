@@ -15,7 +15,7 @@ BT.EXPIRY_DEFAULT = 7 * 86400
 BT.CLAIM_LIFE, BT.DECISION_LIFE = 30 * 86400, 365 * 86400
 -- Kept at most: bounties, claims (30 days) and decisions (a year); live claims per hunter, so one member cannot fill
 -- the store; a catch-up hands over the newest claims and decisions only.
-BT.MAX, BT.MAX_CLAIMS, BT.MAX_DECISIONS, BT.HUNTER_CLAIMS = 50, 1000, 5000, 20
+BT.MAX, BT.MAX_CLAIMS, BT.MAX_DECISIONS, BT.HUNTER_CLAIMS = 50, 1000, 5000, 60
 BT.RELAY_CLAIMS, BT.RELAY_DECISIONS = 300, 500
 
 local function me() return ns.Me() end
@@ -292,7 +292,7 @@ function BT.Watch()
 	ticker = C_Timer.NewTicker(BT.POLL, BT.Poll)
 end
 -- From a click (the box after the kill, or the tab's menu): the claim of a kill. Its id, or false and why ("done",
--- "late", one of BT.Blocked's, "full": 20 live claims already, "bad").
+-- "late", one of BT.Blocked's, "full": BT.HUNTER_CLAIMS live claims already, "bad").
 function BT.Claim(kill)
 	if type(kill) ~= "table" or kill.claimed then return false, "done" end
 	if time() - kill.at > BT.CLAIM_WINDOW then ns.Say(L.BTY_CLAIM_LATE); return false, "late" end
