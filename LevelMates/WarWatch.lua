@@ -5,7 +5,7 @@
 local _, ns = ...
 local WW = {}
 ns.WarWatch = WW
-local L, R, War = ns.L, ns.Roster, ns.War
+local L, C, R, War = ns.L, ns.Comm, ns.Roster, ns.War
 WW.ALERT_GAP = 300
 WW.SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 WW.SWORDS = "Interface\\Icons\\Ability_DualWield"
@@ -74,8 +74,68 @@ function WW.Seen(unit)
 	lastSeen[key] = now
 	War.Seen(match.n, War.Zone())
 	if fresh then WW.Alert(match) end
+	if match.shared then WW.Send(match) end   -- the guild's lists only: my own list is never told
 	return fresh
 end
+
+------------------------------------------------------------------ sightings
+-- ws: "Fulano seen in <zone>" to the guild, for the guild's lists only, never from inside an instance (the guild
+-- channel refuses it there). At most one per enemy every 5 minutes from me, none when a guildmate told it in the last
+-- 2; a guildmate's is shown once per enemy every 5 minutes, with a [Waypoint] link as the rares' (Rares.lua opens it).
+WW.SEND_GAP, WW.HEARD_GAP, WW.SHOW_GAP = 300, 120, 300
+local sentAt, heardAt, shownAt = {}, {}, {}
+C.SCHEMA.ws = { n = C.V.text(War.NAME), z = C.V.text(War.ZONE), x = C.V.int(0, 1000), y = C.V.int(0, 1000), m = C.V.int(1, 100000), g = C.V.text(War.NAME) }
+C.REQUIRED.ws = { "n", "z" }
+
+-- My map and position in thousandths, only while I share my position; nil otherwise.
+local function position()
+	if not ns.db.settings.sharePos then return nil end
+	local ok, mapId = pcall(C_Map.GetBestMapForUnit, "player")
+	mapId = ok and ns.Plain(mapId) or nil
+	if type(mapId) ~= "number" or mapId < 1 or mapId > 100000 then return nil end
+	local okPos, pos = pcall(C_Map.GetPlayerMapPosition, mapId, "player")
+	if not okPos or not pos then return nil end
+	local okXY, x, y = pcall(function() return pos:GetXY() end)
+	x, y = okXY and ns.Plain(x) or nil, okXY and ns.Plain(y) or nil
+	if type(x) ~= "number" or type(y) ~= "number" or x < 0 or x > 1 or y < 0 or y > 1 then return nil end
+	return mapId, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
+end
+
+function WW.Send(match)
+	if IsInInstance and IsInInstance() then return false end
+	local now, key = GetTime(), match.n
+	if sentAt[key] and now - sentAt[key] < WW.SEND_GAP then return false end
+	if heardAt[key] and now - heardAt[key] < WW.HEARD_GAP then return false end   -- the guild heard it already
+	local f = { n = match.n, z = War.Zone(), g = match.g }
+	local mapId, x, y = position()
+	if mapId then f.m, f.x, f.y = mapId, x, y end
+	if C.Send("ws", f) then sentAt[key] = now; return true end
+	return false
+end
+
+-- "killer of Ana, Mario" or "Los Rojos, at war".
+function WW.Who(match)
+	if match.killer then return string.format(L.WAR_WHO_KILLER, War.Victims(match.killer)) end
+	return string.format(L.WAR_WHO_GUILD, match.guild.n)
+end
+
+C.OnMessage("ws", function(f, sender)
+	if not R.IsGuildmate(sender) then return end
+	local match = War.Find(f.n, f.g)
+	if not (match and match.shared) then return end
+	local now, key = GetTime(), match.n
+	heardAt[key] = now
+	War.Seen(match.n, f.z)
+	if shownAt[key] and now - shownAt[key] < WW.SHOW_GAP then return end
+	shownAt[key] = now
+	local st = ns.db.settings
+	local text = string.format(L.WAR_SIGHTED, match.n, WW.Who(match), f.z, sender)
+	if st.warChat then
+		local link = f.m and f.x and f.y and ns.Rares.Link(f.m, f.x / 10, f.y / 10) or nil
+		ns.Chat("%s", link and (text .. " " .. link) or text)
+	end
+	if st.warSightScreen and UIErrorsFrame then UIErrorsFrame:AddMessage(text, 1, 0.25, 0.2) end
+end)
 
 -- The lists changed: the marks on the plates now shown follow (no notice: the list changed, nobody new is near).
 function WW.Remark()
