@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 - **War list** (Guild > War): the guild's killers and the guilds at war, plus your own list (this account only, never sent). Anyone adds a player who killed them, one record per victim, summed for the guild; whoever added it removes their own and officers remove any. Only the guild master and officers declare and end wars; any member of that guild counts.
 - **Who killed you**: after a death to a player outside battlegrounds and arenas, a box asks where to add the killer (your list, the guild's, or no) with an optional note; a killer already on the guild's list just counts one more death, sent to the guild only while "My deaths on the wall" is on (off: a chat line and your own list's count, if they are on it). It reads the game's death recap once after you die, the one written exception to "no combat data" (README, Privacy). By hand: `/lm guerra apuntar [hermandad] [name][, note]` and `/lm guerra quitar <name>`.
