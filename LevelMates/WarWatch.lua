@@ -52,6 +52,12 @@ function WW.Mark(unit, match)
 	end) == true
 end
 
+-- A notice or a sighting of an enemy with a bounty says the reward (looked up here: nothing about it goes in ws).
+function WW.WithBounty(text, name, guild)
+	local b = ns.Bounty and ns.Bounty.For(name, guild)
+	if not b then return text end
+	return text .. " · " .. string.format(L.BTY_ROW, ns.Bounty.RewardText(b))
+end
 -- The notice's text and the list's note.
 function WW.Describe(match)
 	local text
@@ -59,7 +65,7 @@ function WW.Describe(match)
 	elseif match.kind == "wg" then text = string.format(L.WAR_ALERT_GUILD, match.n, match.guild.n)
 	else text = string.format(L.WAR_ALERT_MINE, match.n, match.personal.k) end
 	local note = (match.killer and match.killer.nt) or (match.guild and match.guild.nt) or (match.personal and match.personal.nt)
-	return text, note
+	return WW.WithBounty(text, match.n, match.g or (match.killer and match.killer.g)), note
 end
 function WW.Alert(match)
 	local st = ns.db.settings
@@ -178,7 +184,7 @@ C.OnMessage("ws", function(f, sender)
 	if shownAt[key] and now - shownAt[key] < WW.SHOW_GAP then return end
 	shownAt[key] = now
 	local st = ns.db.settings
-	local text = string.format(L.WAR_SIGHTED, key, WW.Who(match), f.z, sender)
+	local text = WW.WithBounty(string.format(L.WAR_SIGHTED, key, WW.Who(match), f.z, sender), key, f.g)
 	if st.warChat then
 		local link = f.m and f.x and f.y and ns.Rares.Link(f.m, f.x / 10, f.y / 10) or nil
 		ns.Chat("%s", link and (text .. " " .. link) or text)
