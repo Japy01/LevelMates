@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - **Bounties** (Guild > War > Bounties): the guild master and officers put a price on a listed killer's head or on a guild at war: gold and/or DKP, once or each head (with a daily cap per hunter), ending in 1 day to 4 weeks or with no date. A **wanted poster** shows to everyone online (Options > Notices > "Show wanted posters"); notices and sightings of that enemy say the reward.
 - **Claim bounty**: kill an enemy with a bounty while they are your target and you were fighting in the last 10 seconds (only your target's death and your combat flag are looked at, never the combat log), and claim it then or from the tab for 15 minutes. Officers accept or reject (a claim accepted by the hunter himself shows as "self-approved"): accepted DKP goes to the loot book once, accepted gold is owed until marked paid (the addon never moves gold). The tab lists the claims, the gold owed and the hunters; the wall says who put a price on a head and who claimed it.
