@@ -8,6 +8,7 @@ local DEFAULTS = {
 	matchNotices = true, helpNotices = true, lfgNotices = true, palNotices = true, restedNotices = true, goalNotices = true, wishNotices = true, screenNotices = true, levelNotices = true, shareProfessions = true, shareFeed = true, feedLoot = true, rareNotices = true, mapPins = true, mapNames = true, shareBank = true, shareGear = true, readChatAds = true, shareBuild = true, shareDeaths = true, trainerNotices = true, groupXp = true, askNotices = true, shareAlts = true, sharePoints = true, shareAchievements = true, ink = 4, theme = "dark", sound = true, minimap = true, stripNotices = true, dingBanner = true, levelBar = true, boardScale = 100, discordTag = true, discordTagOff = false,
 	transport = "auto", debug = false, language = "auto",
 	wishRollAlerts = true, wishLootAlerts = true,
+	warSkull = true, warScreen = true, warSound = true, warChat = true, warSightScreen = false, warAsk = true,   -- the war list's notices (spec 2026-12-01)
 }
 
 ns.DEFAULTS = DEFAULTS
@@ -102,10 +103,9 @@ function ns.Notice(fmt, ...) notice(nil, string.format(fmt, ...)) end
 -- A notice that points to a tab of the book: the tray offers "Go" there.
 function ns.NoticeAt(where, fmt, ...) notice(where, string.format(fmt, ...)) end
 
--- My name as the guild sees it. On Forever a character can be "Name Surname", and UnitName("player") then gives the
+-- A name as the guild sees it. On Forever a character can be "Name Surname", and UnitName(unit) then gives the
 -- surname where the realm would go: put them back together (a realm there, from other clients, is no surname).
-function ns.Me()
-	local name, second = UnitName("player")
+function ns.JoinName(name, second)
 	if second and second ~= "" then
 		local function norm(s) return (tostring(s or ""):lower():gsub("[^%w]", "")) end
 		local realm = norm(GetRealmName())
@@ -115,6 +115,7 @@ function ns.Me()
 	end
 	return name
 end
+function ns.Me() return ns.JoinName(UnitName("player")) end
 
 -- A name as an id part: 8 hex digits of a hash of the whole name (accents and spaces included), so "Élia" and
 -- "Ëlia" never share one and a name with no plain letters still has one.
