@@ -579,6 +579,7 @@ L.BTY_BAD_AMOUNT = "Escribe oro (0-%d) y/o DKP (0-%d), algo más que nada."; L.B
 L.BTY_GONE = "Esa recompensa ya terminó (retirada o caducada)."; L.BTY_ALREADY_OK = "Esa reclamación ya estaba aceptada."
 L.BTY_BLOCKED_GONE = L.BTY_GONE; L.BTY_BLOCKED_PAID = "Esa recompensa ya se cobró."; L.BTY_BLOCKED_WAITING = "Tu reclamación de esa recompensa espera a un oficial."
 L.BTY_BLOCKED_CAP = "Ese cazador ya tiene hoy tantas cabezas de esta recompensa como paga."
+L.BTY_CLAIMS_FULL = "Tienes %d reclamaciones pendientes o decididas este mes: retira una o espera a que caduque la más antigua."
 L.BTY_CLAIM_ASK = "Has matado a %s. ¿Reclamas la recompensa (%s)?\nUn oficial la aceptará o la rechazará."; L.BTY_CLAIM = "Reclamar recompensa"; L.BTY_LATER = "Ahora no"
 L.BTY_CLAIMED = "Reclamación enviada por %s: un oficial decidirá."; L.BTY_CLAIM_LATE = "Demasiado tarde: una muerte se reclama en 15 minutos."
 L.BTY_NEW_CLAIM = "%s reclama la recompensa por %s: Hermandad > Guerra > Recompensas > Reclamaciones."

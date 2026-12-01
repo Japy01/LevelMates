@@ -13,7 +13,10 @@ BT.DAY, BT.WEEK, BT.YEAR = 86400, 7 * 86400, 365 * 86400
 BT.EXPIRY = { 86400, 3 * 86400, 7 * 86400, 14 * 86400, 28 * 86400, 0 }   -- the form's choices; 0 = no date (a year at most)
 BT.EXPIRY_DEFAULT = 7 * 86400
 BT.CLAIM_LIFE, BT.DECISION_LIFE = 30 * 86400, 365 * 86400
-BT.MAX, BT.MAX_CLAIMS, BT.MAX_DECISIONS = 50, 300, 500
+-- Kept at most: bounties, claims (30 days) and decisions (a year); live claims per hunter, so one member cannot fill
+-- the store; a catch-up hands over the newest claims and decisions only.
+BT.MAX, BT.MAX_CLAIMS, BT.MAX_DECISIONS, BT.HUNTER_CLAIMS = 50, 1000, 5000, 20
+BT.RELAY_CLAIMS, BT.RELAY_DECISIONS = 300, 500
 
 local function me() return ns.Me() end
 local officer = War.Officer
@@ -27,6 +30,14 @@ local function amount(v) v = tonumber(v); return v and math.floor(v) or 0 end
 local function idBounty(id) return type(id) == "string" and id:match("^(%w+)%.%x+%.%x+$") or nil end
 local function idHunter(id) return type(id) == "string" and id:match("^%w+%.(%x+)%.%x+$") or nil end
 BT.IdBounty, BT.IdHunter = idBounty, idHunter
+-- A hunter's live claims, but one (a newer copy of a claim is not one more).
+function BT.LiveClaims(hunter, except)
+	local n, key, now = 0, ns.NameKey(hunter), GetServerTime()
+	for id, r in pairs(S.Store("wc")) do
+		if id ~= except and not r.dead and r.e >= now and idHunter(id) == key then n = n + 1 end
+	end
+	return n
+end
 
 S.Define("wb", { class = "board", life = BT.YEAR, max = BT.MAX, relayMax = BT.MAX, writerOwns = true, removerOwns = true,
 	fields = { t = C.V.oneOf("p", "g"), n = C.V.text(War.NAME), go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX),
@@ -41,17 +52,17 @@ S.Define("wb", { class = "board", life = BT.YEAR, max = BT.MAX, relayMax = BT.MA
 		changed()
 		if not rec.dead and not old and (how == "live" or how == "mine") then ns.Fire("LM_BOUNTY_NEW", rec.id, how) end
 	end })
-S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, relayMax = BT.MAX_CLAIMS,
+S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, relayMax = BT.RELAY_CLAIMS,
 	fields = { b = C.V.word(8), n = C.V.text(War.NAME), z = C.V.text(War.ZONE), at = C.V.int(0, 4000000000) },
 	required = { "b", "n", "z", "at" },
 	idOwner = function(id, owner) return idHunter(id) == ns.NameKey(owner) end,   -- only the hunter the id names
-	accept = function(f, owner) return idBounty(f.id) == f.b and idHunter(f.id) == ns.NameKey(owner) end,
+	accept = function(f, owner) return idBounty(f.id) == f.b and idHunter(f.id) == ns.NameKey(owner) and BT.LiveClaims(owner, f.id) < BT.HUNTER_CLAIMS end,
 	relayFrom = relayFrom,
 	onChange = function(rec, old, how)
 		changed()
 		if how == "live" and not rec.dead and not old and officer(me()) then ns.NoticeAt("war", L.BTY_NEW_CLAIM, rec.o, rec.d.n) end
 	end })
-S.Define("wa", { class = "board", life = BT.DECISION_LIFE, max = BT.MAX_DECISIONS, relayMax = BT.MAX_DECISIONS, writerOwns = true,
+S.Define("wa", { class = "board", life = BT.DECISION_LIFE, max = BT.MAX_DECISIONS, relayMax = BT.RELAY_DECISIONS, writerOwns = true,
 	fields = { s = C.V.oneOf("ok", "no"), pd = C.V.int(0, 1), lk = C.V.word(24), k = C.V.text(48), n = C.V.text(War.NAME),
 		go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX), at = C.V.int(0, 4000000000),
 		ab = C.V.text(48), t = C.V.oneOf("p", "g"), g = C.V.text(War.NAME) },   -- who accepted; the bounty's kind (and guild)
@@ -273,13 +284,15 @@ function BT.Watch()
 	if inCombat() then lastCombat = GetTime() end
 	ticker = C_Timer.NewTicker(BT.POLL, BT.Poll)
 end
--- From a click (the box after the kill, or the tab's menu): the claim of a kill. Its id, or false and why.
+-- From a click (the box after the kill, or the tab's menu): the claim of a kill. Its id, or false and why ("done",
+-- "late", one of BT.Blocked's, "full": 20 live claims already, "bad").
 function BT.Claim(kill)
 	if type(kill) ~= "table" or kill.claimed then return false, "done" end
 	if time() - kill.at > BT.CLAIM_WINDOW then ns.Say(L.BTY_CLAIM_LATE); return false, "late" end
 	local b = BT.Get(kill.b)
 	local why = BT.Blocked(b, me(), kill.at)
 	if why then ns.Say(L["BTY_BLOCKED_" .. why:upper()]); return false, why end
+	if BT.LiveClaims(me()) >= BT.HUNTER_CLAIMS then ns.Say(L.BTY_CLAIMS_FULL, BT.HUNTER_CLAIMS); return false, "full" end
 	local id = BT.ClaimId(b.id, me(), kill.at)
 	if not S.Put("wc", id, { b = b.id, n = kill.n, z = kill.z, at = kill.at }) then return false, "bad" end
 	kill.claimed = true

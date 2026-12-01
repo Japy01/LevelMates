@@ -578,6 +578,7 @@ L.BTY_BAD_AMOUNT = "Write gold (0-%d) and/or DKP (0-%d), more than nothing."; L.
 L.BTY_GONE = "That bounty is over (withdrawn or expired)."; L.BTY_ALREADY_OK = "That claim was accepted already."
 L.BTY_BLOCKED_GONE = L.BTY_GONE; L.BTY_BLOCKED_PAID = "That bounty was paid already."; L.BTY_BLOCKED_WAITING = "Your claim on that bounty is waiting for an officer."
 L.BTY_BLOCKED_CAP = "That hunter has as many heads of this bounty today as it pays."
+L.BTY_CLAIMS_FULL = "You have %d claims waiting or decided this month: withdraw one, or wait for the oldest to expire."
 L.BTY_CLAIM_ASK = "You killed %s. Claim the bounty (%s)?\nAn officer will accept or reject it."; L.BTY_CLAIM = "Claim bounty"; L.BTY_LATER = "Not now"
 L.BTY_CLAIMED = "Claim sent for %s: an officer will decide."; L.BTY_CLAIM_LATE = "Too late: a kill is claimed within 15 minutes."
 L.BTY_NEW_CLAIM = "%s claims the bounty on %s: Guild > War > Bounties > Claims."
