@@ -101,3 +101,13 @@ ns.db.settings.shareDeaths = true
 STUB.recaps = { { id = 201, events = { hit("Callado Uno", "Player-1-C1", 13000) } } }
 die()
 assert(War.Find("Callado Uno").killer.k == 3, "on: one more for the guild")
+-- names by the lists' rule: a guildmate's first name is a guildmate; my target with only its first name in the recap
+STUB.guildMembers["Pepa Lopez"] = true; ns.Roster.InvalidateGuildRoster()
+STUB.recaps = { { id = 202, events = { hit("Pepa", "Player-1-PL", 14000) } } }
+die()
+assert(#asked == 4, "a guildmate by her first name: no question")
+STUB.units.target = { name = "Nuevo", surname = "Rival", player = true, classFile = "PRIEST", guild = "Los Verdes" }
+STUB.recaps = { { id = 203, events = { hit("Nuevo", "Player-1-NR", 15000) } } }
+die()
+STUB.units.target = nil
+assert(asked[5] and asked[5].n == "Nuevo Rival" and asked[5].c == "PRIEST" and asked[5].g == "Los Verdes", "my target by first name: full name, class, guild")

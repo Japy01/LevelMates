@@ -37,7 +37,7 @@ function War.ClassWord(c)
 end
 function War.UnitIsPlayer(unit)
 	local ok, yes = pcall(UnitIsPlayer, unit)
-	return ok and ns.Plain(yes) == true
+	return ok and ns.Plain(yes) and true or false
 end
 -- Another player's name as the guild would write it: "Name Surname" on Forever (the surname comes where the realm
 -- would). nil when hidden or unknown.
@@ -66,8 +66,11 @@ function War.Zone()
 	if zone then return zone end
 	local okMap, map = pcall(C_Map.GetBestMapForUnit, "player")
 	map = okMap and ns.Plain(map) or nil
-	local info = map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
-	return War.Clean(info and info.name, War.ZONE) or "?"
+	local okInfo, info = false, nil
+	if map and C_Map.GetMapInfo then okInfo, info = pcall(C_Map.GetMapInfo, map) end
+	info = okInfo and ns.Plain(info) or nil
+	local okName, name = pcall(function() return type(info) == "table" and info.name or nil end)
+	return War.Clean(okName and name or nil, War.ZONE) or "?"
 end
 
 ------------------------------------------------------------------ the lists
@@ -109,6 +112,15 @@ local function personal() ns.db.warPersonal = ns.db.warPersonal or {}; return ns
 -- The lists as the views and lookups want them, rebuilt after a change. "Name" and "Name Surname" are one player when
 -- one of the two has no surname (a death recap may give only the name).
 local function firstWord(name) return name:match("^(%S+)") or name end
+-- One player? The same name (any case), or the same first word when one of the two has no surname: the rule of the
+-- lookups below.
+function War.SameName(a, b)
+	a, b = War.CleanName(a), War.CleanName(b)
+	if not (a and b) then return false end
+	a, b = a:lower(), b:lower()
+	if a == b then return true end
+	return firstWord(a) == firstWord(b) and (not a:find(" ", 1, true) or not b:find(" ", 1, true))
+end
 local function addTo(byName, byFirst, e)
 	local low = e.n:lower()
 	byName[low] = byName[low] or e
@@ -219,7 +231,15 @@ function War.Killers() return idx().killers end
 function War.Guilds() return idx().guilds end
 -- My own list, most deaths first: { key, n, c, g, nt, k, at, personal = true }.
 function War.Personal() return idx().personal end
-function War.Victims(e) local out = {}; for _, b in ipairs(e and e.by or {}) do out[#out + 1] = b.name end; return table.concat(out, ", ") end
+-- "Ana, Mario": the victims, most deaths first; with max, that many names and "+N" for the rest.
+function War.Victims(e, max)
+	local out, by = {}, e and e.by or {}
+	for i, b in ipairs(by) do
+		if max and i > max then return table.concat(out, ", ") .. " +" .. (#by - max) end
+		out[#out + 1] = b.name
+	end
+	return table.concat(out, ", ")
+end
 function War.MayRemove(e) return e ~= nil and (e.mine ~= nil or officer(me())) end
 
 -- A name fit for the lists, or nil (and why, in chat): not me, not a guildmate.
@@ -307,16 +327,34 @@ function War.Retire(name)
 	return S.Remove("wg", g.key) and true or false
 end
 
--- Where a listed enemy was last seen, by me or a guildmate (this account only; forgotten after 90 days).
+-- Where a listed enemy was last seen, by me or a guildmate (this account only; under the list's spelling; pruned once
+-- an hour: 90 days, 500 names at most).
+War.SEEN_MAX = 500
 local function seen() ns.db.warSeen = ns.db.warSeen or {}; return ns.db.warSeen end
+local function seenKey(name)
+	local found = War.Find(name)
+	name = found and found.n or War.CleanName(name)
+	return name and ns.NameKey(name) or nil
+end
 function War.Seen(name, zone)
-	local s, now = seen(), time()
-	s[ns.NameKey(name)] = { at = now, z = War.Clean(zone, War.ZONE) }
-	for key, e in pairs(s) do if type(e) ~= "table" or (tonumber(e.at) or 0) < now - War.KILLER_LIFE then s[key] = nil end end
+	local key = seenKey(name)
+	if not key then return end
+	seen()[key] = { at = time(), z = War.Clean(zone, War.ZONE) }
 	ns.Dirty("war")
 end
 function War.LastSeen(name)
-	local e = name and seen()[ns.NameKey(name)]
+	local key = name and seenKey(name)
+	local e = key and seen()[key]
 	if type(e) == "table" then return e.at, e.z end
 	return nil
 end
+function War.PruneSeen()
+	local s, old, keep = seen(), time() - War.KILLER_LIFE, {}
+	for key, e in pairs(s) do
+		if type(e) ~= "table" or (tonumber(e.at) or 0) < old then s[key] = nil else keep[#keep + 1] = key end
+	end
+	if #keep <= War.SEEN_MAX then return end
+	table.sort(keep, function(a, b) return s[a].at > s[b].at end)
+	for i = War.SEEN_MAX + 1, #keep do s[keep[i]] = nil end
+end
+ns.Every("warSeen", 3600, War.PruneSeen)

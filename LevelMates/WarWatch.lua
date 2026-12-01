@@ -9,7 +9,11 @@ local L, C, R, War = ns.L, ns.Comm, ns.Roster, ns.War
 WW.ALERT_GAP = 300
 WW.SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 WW.SWORDS = "Interface\\Icons\\Ability_DualWield"
-local lastSeen = {}   -- [the list's name] = GetTime() when I last saw them
+WW.MAX_NAMES = 3      -- victims named in a notice or a sighting line, "+N" for the rest
+WW.FORGET = 3600      -- what the timers below remember goes after an hour
+local lastSeen, seenZone = {}, {}   -- [the list's name] = GetTime() when I last saw them; the zone I last kept for them
+-- Sightings (below): [the name the guild knows] = GetTime() I sent one, heard one, showed one (mine counts as shown).
+local sentAt, heardAt, shownAt = {}, {}, {}
 
 -- unit: what the lists say of that player, or nil (not a player, me, a guildmate, a hidden name: "I don't know").
 function WW.Check(unit)
@@ -19,7 +23,8 @@ function WW.Check(unit)
 	local guild = War.UnitGuild(unit)
 	if guild and guild == ns.GuildKey() then return nil end
 	local match = War.Find(name, guild)
-	if match then match.unit, match.g = unit, guild end
+	-- sent: the name the guild knows, the guild's spelling of a killer or the nameplate's (never my own list's)
+	if match then match.unit, match.g, match.sent = unit, guild, match.killer and match.killer.n or name end
 	return match
 end
 
@@ -50,7 +55,7 @@ end
 -- The notice's text and the list's note.
 function WW.Describe(match)
 	local text
-	if match.kind == "wk" then text = string.format(L.WAR_ALERT_KILLER, match.n, match.killer.k, War.Victims(match.killer))
+	if match.kind == "wk" then text = string.format(L.WAR_ALERT_KILLER, match.n, match.killer.k, War.Victims(match.killer, WW.MAX_NAMES))
 	elseif match.kind == "wg" then text = string.format(L.WAR_ALERT_GUILD, match.n, match.guild.n)
 	else text = string.format(L.WAR_ALERT_MINE, match.n, match.personal.k) end
 	local note = (match.killer and match.killer.nt) or (match.guild and match.guild.nt) or (match.personal and match.personal.nt)
@@ -72,8 +77,12 @@ function WW.Seen(unit)
 	local now, key = GetTime(), match.n
 	local fresh = not lastSeen[key] or now - lastSeen[key] >= WW.ALERT_GAP
 	lastSeen[key] = now
-	War.Seen(match.n, War.Zone())
-	if fresh then WW.Alert(match) end
+	local zone = War.Zone()
+	if fresh or seenZone[key] ~= zone then seenZone[key] = zone; War.Seen(match.n, zone) end   -- not on every mouse-over
+	if fresh then
+		WW.Alert(match)
+		if match.sent then shownAt[match.sent] = now end   -- a guildmate's line right after would say it again
+	end
 	if match.shared then WW.Send(match) end   -- the guild's lists only: my own list is never told
 	return fresh
 end
@@ -87,7 +96,6 @@ end
 -- every 5 minutes (mine or a guildmate's).
 WW.SEND_GAP, WW.HEARD_GAP, WW.SHOW_GAP = 300, 120, 300
 WW.SEND_WAIT, WW.CAP, WW.CAP_WINDOW, WW.GUILD_ZONE_GAP = 3, 5, 30, 300
-local sentAt, heardAt, shownAt = {}, {}, {}
 local waiting, recent, guildZoneAt = {}, {}, {}   -- [enemy] = a send waits; GetTime() of my last sends; [guild|zone] = when told
 C.SCHEMA.ws = { n = C.V.text(War.NAME), z = C.V.text(War.ZONE), x = C.V.int(0, 1000), y = C.V.int(0, 1000), m = C.V.int(1, 100000), g = C.V.text(War.NAME) }
 C.REQUIRED.ws = { "n", "z" }
@@ -125,13 +133,13 @@ end
 -- True when a sighting is on its way (it goes after the wait, unless a guildmate tells it first).
 function WW.Send(match)
 	if inInstance() then return false end
-	local now, key = GetTime(), match.n
+	local now, key = GetTime(), match.sent or match.n
 	if waiting[key] or not quiet(key, now) or recentSends(now) >= WW.CAP then return false end
 	local gz = guildZone(match, War.Zone())
 	if gz and (waiting[gz] or (guildZoneAt[gz] and now - guildZoneAt[gz] < WW.GUILD_ZONE_GAP)) then return false end
 	waiting[key] = true
 	if gz then waiting[gz] = true end
-	local name, guild = match.sent or match.n, match.g
+	local name, guild = key, match.g
 	C_Timer.After(math.random() * WW.SEND_WAIT, function()
 		waiting[key] = nil
 		if gz then waiting[gz] = nil end
@@ -154,7 +162,7 @@ end
 
 -- "killer of Ana, Mario" or "Los Rojos, at war".
 function WW.Who(match)
-	if match.killer then return string.format(L.WAR_WHO_KILLER, War.Victims(match.killer)) end
+	if match.killer then return string.format(L.WAR_WHO_KILLER, War.Victims(match.killer, WW.MAX_NAMES)) end
 	return string.format(L.WAR_WHO_GUILD, match.guild.n)
 end
 
@@ -162,7 +170,7 @@ C.OnMessage("ws", function(f, sender)
 	if not R.IsGuildmate(sender) then return end
 	local match = War.Find(f.n, f.g)
 	if not (match and match.shared) then return end
-	local now, key = GetTime(), match.n
+	local now, key = GetTime(), match.killer and match.killer.n or War.CleanName(f.n)   -- the name the guild knows
 	heardAt[key] = now
 	local gz = guildZone(match, f.z)
 	if gz then guildZoneAt[gz] = now end
@@ -170,7 +178,7 @@ C.OnMessage("ws", function(f, sender)
 	if shownAt[key] and now - shownAt[key] < WW.SHOW_GAP then return end
 	shownAt[key] = now
 	local st = ns.db.settings
-	local text = string.format(L.WAR_SIGHTED, match.n, WW.Who(match), f.z, sender)
+	local text = string.format(L.WAR_SIGHTED, key, WW.Who(match), f.z, sender)
 	if st.warChat then
 		local link = f.m and f.x and f.y and ns.Rares.Link(f.m, f.x / 10, f.y / 10) or nil
 		ns.Chat("%s", link and (text .. " " .. link) or text)
@@ -195,12 +203,26 @@ ns.On("LM_WAR_CHANGED", function()   -- a burst of records (a catch-up) remarks 
 	C_Timer.After(0.5, function() remarkDue = false; WW.Remark() end)
 end)
 
+-- What the timers remember, forgotten after an hour (a long session meets many names).
+function WW.Forget()
+	local old = GetTime() - WW.FORGET
+	for _, t in ipairs({ lastSeen, sentAt, heardAt, shownAt, guildZoneAt }) do
+		for k, at in pairs(t) do if at < old then t[k] = nil end end
+	end
+	for k in pairs(seenZone) do if not lastSeen[k] then seenZone[k] = nil end end
+	for i = #recent, 1, -1 do if recent[i] < old then table.remove(recent, i) end end
+end
+ns.Every("warWatchForget", 600, WW.Forget)
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("NAME_PLATE_UNIT_ADDED"); ev:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 ev:RegisterEvent("PLAYER_TARGET_CHANGED"); ev:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 ev:SetScript("OnEvent", function(_, event, unit)
 	if not ns.db then return end
-	if event == "NAME_PLATE_UNIT_REMOVED" then WW.Mark(unit, nil)
+	if event == "NAME_PLATE_UNIT_REMOVED" then   -- a listed player leaves sight now: "unseen" counts from here
+		local match = WW.Check(unit)
+		if match then lastSeen[match.n] = GetTime() end
+		WW.Mark(unit, nil)
 	elseif event == "NAME_PLATE_UNIT_ADDED" then WW.Seen(unit)
 	elseif event == "PLAYER_TARGET_CHANGED" then WW.Seen("target")
 	else WW.Seen("mouseover") end

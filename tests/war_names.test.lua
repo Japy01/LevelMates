@@ -28,3 +28,13 @@ GetGuildInfo = function() error("protected") end
 assert(War.UnitGuild("target") == nil, "a failing call is nil")
 GetGuildInfo = realGuild
 STUB.units.target = nil
+-- the old API's 1 is a player too; a map lookup that fails is "?", never an error
+STUB.units.target = { name = "Uno", player = 1 }
+assert(War.UnitIsPlayer("target") == true, "1 is a player")
+STUB.units.target = nil
+local realZone, realInfo = STUB.player.zone, C_Map.GetMapInfo
+STUB.player.zone = nil
+assert(War.Zone() == "Map 1412", "no zone text: the map's name")
+C_Map.GetMapInfo = function() error("protected") end
+assert(War.Zone() == "?", "a failing map lookup: ?")
+STUB.player.zone, C_Map.GetMapInfo = realZone, realInfo

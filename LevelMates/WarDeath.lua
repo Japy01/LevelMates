@@ -59,6 +59,14 @@ function WD.KillerOf(events)
 	return name and { n = name } or nil
 end
 
+-- A guildmate (a duel gone wrong)? Their name, or the first name of one when either has no surname.
+function WD.IsMate(name)
+	if R.IsGuildmate(name) then return true end
+	local ok, members = pcall(R.GuildMembers)
+	for _, m in ipairs(ok and members or {}) do if War.SameName(m.name, name) then return true end end
+	return false
+end
+
 -- The last killer read, for /lm guerra apuntar with no name and no target.
 function WD.Last() return WD.last and WD.last.n or nil end
 
@@ -68,8 +76,11 @@ function WD.OnDead()
 	if not ok or not id or id == lastId then return end   -- nothing to read, or an earlier death's recap
 	lastId = id
 	local okKiller, killer = pcall(WD.KillerOf, events)
-	if not okKiller or not killer or ns.Same(killer.n, ns.Me()) or R.IsGuildmate(killer.n) then return end
-	if War.UnitName("target") == killer.n then killer.c, killer.g = War.UnitClass("target"), War.UnitGuild("target") end
+	if not okKiller or not killer or War.SameName(killer.n, ns.Me()) or WD.IsMate(killer.n) then return end
+	local target = War.UnitName("target")
+	if War.SameName(target, killer.n) then   -- my target is the killer: their full name, class and guild
+		killer.n, killer.c, killer.g = target, War.UnitClass("target"), War.UnitGuild("target")
+	end
 	WD.last = { n = killer.n, at = GetTime() }
 	local found = War.Find(killer.n)
 	if found and found.killer then   -- already on the guild's list: no question

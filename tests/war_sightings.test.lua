@@ -52,7 +52,9 @@ f = last("ws")
 assert(count("ws", n) == 1 and f.z == "Mulgore" and f.m == nil and f.x == nil and f.y == nil, "the zone only")
 ns.db.settings.sharePos = true
 
--- a guildmate's sighting: a chat line with the waypoint, once in 5 minutes; off the screen unless asked
+-- a guildmate's sighting: a chat line with the waypoint, once in 5 minutes; off the screen unless asked (my own notice
+-- counts as shown: 5 minutes after it)
+STUB.Advance(301)
 local p, screen = #STUB.printed, #UIErrorsFrame.messages
 ws("Mario", { n = "Malo Feo", z = "Bosque de Argénteos", m = 1421, x = 300, y = 400 })
 local line = said(p, "Bosque de Argénteos")
