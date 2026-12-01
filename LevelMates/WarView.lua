@@ -1,11 +1,12 @@
--- WarView.lua: Guild > War (spec 2026-12-01-levelmates-war-list-design, decision 10). Two views: the guild's killers
--- (with "My list" for my own) and the guilds at war. Board.lua draws the rows through WV.Visible, WV.Headers, WV.Fill
--- and WV.EmptyText, builds WV's buttons (WV.Build) and shows them from its RefreshTabs (WV.RefreshButtons).
+-- WarView.lua: Guild > War (spec 2026-12-01-levelmates-war-list-design, decision 10). Three views: the guild's killers
+-- (with "My list" for my own), the guilds at war and the bounties (BountyView.lua draws that one). Board.lua draws the
+-- rows through WV.Visible, WV.Headers, WV.Fill and WV.EmptyText, builds WV's buttons (WV.Build) and shows them from its
+-- RefreshTabs (WV.RefreshButtons).
 local _, ns = ...
 local WV = {}
 ns.WarView = WV
 local L, War = ns.L, ns.War
-WV.view, WV.mine = "killers", false   -- "killers" | "guilds"; my own list in place of the guild's killers
+WV.view, WV.mine = "killers", false   -- "killers" | "guilds" | "bounties"; my own list in place of the guild's killers
 WV.SKULL_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 WV.GUILD_ICON = "Interface\\Icons\\Ability_DualWield"
 WV.LAST_KILLER = 600   -- /lm guerra apuntar with no name takes my last killer only within 10 minutes of that death
@@ -20,6 +21,7 @@ local function found(q, ...)
 end
 -- The current view's rows, searched: { kind = "killer" | "personal" | "guild", e = the list's entry }.
 function WV.Visible(search)
+	if WV.view == "bounties" then return ns.BountyView.Visible(search) end
 	local q, out = (search or ""):lower(), {}
 	if WV.view == "guilds" then
 		for _, g in ipairs(War.Guilds()) do if found(q, g.n, g.nt, g.by) then out[#out + 1] = { kind = "guild", e = g } end end
@@ -31,11 +33,13 @@ function WV.Visible(search)
 	return out
 end
 function WV.Headers()
+	if WV.view == "bounties" then return ns.BountyView.Headers() end
 	if WV.view == "guilds" then return { L.WAR_COL_GUILD, "", L.COL_NOTE, L.WAR_COL_BY, L.WAR_COL_SINCE } end
 	if WV.mine then return { L.COL_NAME, L.WAR_COL_KILLS, L.WAR_COL_DETAILS, "", L.WAR_COL_SINCE } end
 	return { L.COL_NAME, L.WAR_COL_KILLS, L.WAR_COL_DETAILS, L.WAR_COL_SEEN_WHERE, L.WAR_COL_SEEN }
 end
 function WV.EmptyText()
+	if WV.view == "bounties" then return ns.BountyView.EmptyText() end
 	if (ns.Board.search or "") ~= "" then return L.EMPTY_FILTERED end
 	if WV.view == "guilds" then return L.WAR_GUILDS_EMPTY end
 	return WV.mine and L.WAR_MINE_EMPTY or L.WAR_KILLERS_EMPTY
@@ -47,6 +51,8 @@ local function joined(...)   -- the parts that say something, " · " between the
 	return table.concat(out, " · ")
 end
 local function guildTag(g) return g and ("<" .. g .. ">") or nil end
+-- "Bounty: 500 gold" on a killer's or a guild's row, when there is one.
+local function bounty(b) return b and string.format(L.BTY_ROW, ns.Bounty.RewardText(b)) or nil end
 local function setIcon(r, tex, trim)
 	r.icon:SetTexture(tex)
 	if trim then r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) else r.icon:SetTexCoord(0, 1, 0, 1) end
@@ -54,6 +60,7 @@ local function setIcon(r, tex, trim)
 end
 -- The page's rows, on Board's row widgets (icon, name, level, zone, group, xph).
 function WV.Fill(rows, list)
+	if WV.view == "bounties" then return ns.BountyView.Fill(rows, list) end
 	local B = ns.Board
 	for i, r in ipairs(rows) do
 		B.ClearRow(r)
@@ -65,7 +72,7 @@ function WV.Fill(rows, list)
 			if item.kind == "guild" then
 				setIcon(r, WV.GUILD_ICON, true)
 				r.name:SetText(e.n); r.name:SetTextColor(1, 0.35, 0.3)
-				r.zone:SetText(e.nt or "")
+				r.zone:SetText(joined(bounty(ns.Bounty.For(nil, e.n)), e.nt))
 				r.group:SetText(e.by or "")
 				r.xph:SetText(date("%d/%m/%Y", e.v))
 			else
@@ -75,7 +82,7 @@ function WV.Fill(rows, list)
 				if e.c then r.name:SetTextColor(B.ClassColor(e.c)) end
 				r.level:SetText(string.format("%d", e.k)); r.level:SetTextColor(1, 0.35, 0.3)
 				if item.kind == "killer" then
-					r.zone:SetText(joined(guildTag(e.g), string.format(L.WAR_BY, War.Victims(e)), e.nt))
+					r.zone:SetText(joined(bounty(ns.Bounty.For(e.n, e.g)), guildTag(e.g), string.format(L.WAR_BY, War.Victims(e)), e.nt))
 					local at, zone = War.LastSeen(e.n)
 					r.group:SetText(zone or e.z or "")
 					r.xph:SetText(at and ns.Journal.Short(math.max(0, time() - at)) or date("%d/%m", e.v))
@@ -95,31 +102,37 @@ function WV.Build(f)
 	local view = ns.Skin.Button(f)
 	view:SetSize(170, 20); view:SetPoint("BOTTOMRIGHT", -12, 3)
 	view:SetScript("OnClick", function(self)
-		W.PickMenu(self, L.BTN_VIEW_TITLE, { { value = "killers", label = L.WAR_VIEW_KILLERS }, { value = "guilds", label = L.WAR_VIEW_GUILDS } }, WV.view,
+		W.PickMenu(self, L.BTN_VIEW_TITLE, { { value = "killers", label = L.WAR_VIEW_KILLERS }, { value = "guilds", label = L.WAR_VIEW_GUILDS }, { value = "bounties", label = L.BTY_VIEW } }, WV.view,
 			function(v) WV.view = v; ns.Board.warPage = 1; ns.Board.Refresh() end)
 	end)
 	local mine = ns.Skin.Button(f)
 	mine:SetSize(130, 20); mine:SetPoint("RIGHT", view, "LEFT", -6, 0)
-	mine:SetScript("OnClick", function() WV.mine = not WV.mine; ns.Board.warPage = 1; ns.Board.Refresh() end)
+	mine:SetScript("OnClick", function(self)
+		if WV.view == "bounties" then ns.BountyView.PickSub(self); return end   -- there: which of its lists
+		WV.mine = not WV.mine; ns.Board.warPage = 1; ns.Board.Refresh()
+	end)
 	local add = ns.Skin.Button(f)
 	add:SetSize(140, 20); add:SetPoint("BOTTOMLEFT", 12, 3)
-	add:SetScript("OnClick", function() if WV.view == "guilds" then WV.AskDeclare() else WV.AskAdd() end end)
+	add:SetScript("OnClick", function()
+		if WV.view == "bounties" then ns.BountyView.AskPost() elseif WV.view == "guilds" then WV.AskDeclare() else WV.AskAdd() end
+	end)
 	view:Hide(); mine:Hide(); add:Hide()
 	WV.viewButton, WV.mineButton, WV.addButton = view, mine, add
 end
 function WV.RefreshButtons(shown)
 	if not WV.viewButton then return end
-	local guilds = WV.view == "guilds"
+	local guilds, bounties = WV.view == "guilds", WV.view == "bounties"
 	WV.viewButton:SetShown(shown)
-	WV.viewButton:SetText(string.format(L.BTN_VIEW_FMT, guilds and L.WAR_VIEW_GUILDS or L.WAR_VIEW_KILLERS))
+	WV.viewButton:SetText(string.format(L.BTN_VIEW_FMT, bounties and L.BTY_VIEW or guilds and L.WAR_VIEW_GUILDS or L.WAR_VIEW_KILLERS))
 	WV.mineButton:SetShown(shown and not guilds)
-	WV.mineButton:SetText(WV.mine and L.WAR_GUILD_LIST or L.WAR_MY_LIST)
-	WV.addButton:SetShown(shown and (not guilds or War.CanDeclare()))
-	WV.addButton:SetText(guilds and L.WAR_DECLARE or L.WAR_ADD)
+	WV.mineButton:SetText(bounties and string.format(L.BTN_SHOW_FMT, ns.BountyView.SubLabel()) or WV.mine and L.WAR_GUILD_LIST or L.WAR_MY_LIST)
+	WV.addButton:SetShown(shown and ((not guilds and not bounties) or War.CanDeclare()))
+	WV.addButton:SetText(bounties and L.BTY_POST_NEW or guilds and L.WAR_DECLARE or L.WAR_ADD)
 end
 
 -- A row's tooltip: each victim's deaths, the guild, the whole note.
 function WV.Tooltip(owner, item)
+	if WV.view == "bounties" then return ns.BountyView.Tooltip(owner, item) end
 	local e = item.e
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(e.n, 1, 0.82, 0)
@@ -131,10 +144,16 @@ end
 
 -- A row's click: what can be done with it (each entry from a click).
 function WV.Click(item, owner)
+	if WV.view == "bounties" then return ns.BountyView.Click(item, owner) end
 	local e = item.e
-	if item.kind == "guild" and not War.CanDeclare() then return end   -- a member can do nothing with a war: no empty menu
+	local b = item.kind == "guild" and ns.Bounty.For(nil, e.n) or (item.kind == "killer" and ns.Bounty.For(e.n, e.g)) or nil
+	if item.kind == "guild" and not War.CanDeclare() and not b then return end   -- a member can do nothing with a war: no empty menu
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle(e.n)
+		if b then root:CreateButton(L.BTY_MENU_POSTER, function() ns.WantedPoster.Show(b.id) end) end
+		if not b and War.CanDeclare() and item.kind ~= "personal" then   -- officers: a bounty on a killer or a guild at war
+			root:CreateButton(L.BTY_MENU_POST, function() ns.BountyView.AskPost({ t = item.kind == "guild" and "g" or "p", n = e.n }) end)
+		end
 		if item.kind == "killer" then
 			root:CreateButton(L.WAR_MENU_TO_MINE, function() if War.AddPersonal(e.n, { c = e.c, g = e.g, nt = e.nt }) then ns.Say(L.WAR_ADDED_MINE, e.n) end end)
 			if War.MayRemove(e) then   -- an officer's takes every victim's record, and says so
@@ -262,6 +281,7 @@ ns.On("LM_WAR_KILLED_BY", WV.AskDeath)
 -- A change in the lists (or a sighting) redraws the tab while it is open, once per half second at most.
 ns.OnRedraw("war", function() local B = ns.Board; return B.frame ~= nil and B.frame:IsShown() and B.tab == "war" end, function() ns.Board.Refresh() end)
 ns.On("LM_WAR_CHANGED", function() ns.Dirty("war") end)
+ns.On("LM_BOUNTY_CHANGED", function() ns.Dirty("war") end)
 -- /lm guerra: the tab; /lm guerra apuntar [hermandad] [name][, note]: that name, else my target, else my last killer,
 -- to my list (to the guild's with "hermandad"); /lm guerra quitar <name>. English: /lm war, add [guild], remove.
 function WV.Slash(rest)

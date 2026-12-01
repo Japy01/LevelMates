@@ -567,6 +567,7 @@ L.BTY_ACCEPT = "Aceptar"; L.BTY_REJECT = "Rechazar"; L.BTY_UNCLAIM = "Retirar mi
 L.BTY_WITHDRAW = "Retirar recompensa"; L.BTY_WITHDRAW_DISCORD = "Retirar y avisar en Discord"; L.BTY_WITHDRAW_ASK = "¿Retirar la recompensa por %s?"
 L.BTY_WITHDRAWN = "Recompensa retirada."; L.BTY_REJECTED = "Reclamación de %s rechazada."; L.BTY_PAID = "Oro a %s marcado como pagado."
 L.BTY_STATE_WAITING = "pendiente"; L.BTY_STATE_OK = "aceptada"; L.BTY_STATE_OWED = "aceptada, oro pendiente"; L.BTY_STATE_NO = "rechazada"
+L.BTY_SELF = " (autoaprobada)"
 L.BTY_OWED_ROW = "%s por %s"; L.BTY_TT_HUNTER = "Esta semana: %d · en total: %d"
 L.BTY_FORM_TITLE = "Poner precio a una cabeza"; L.BTY_FORM_KIND = "Objetivo"; L.BTY_KIND_PLAYER = "Un asesino"; L.BTY_KIND_GUILD = "Una hermandad en guerra"
 L.BTY_FORM_NAME = "Nombre"; L.BTY_FORM_GOLD = "Oro"; L.BTY_FORM_DKP = "DKP"; L.BTY_FORM_REPEAT = "Paga"; L.BTY_RP_ONCE = "Una vez"; L.BTY_RP_EACH = "Cada cabeza"

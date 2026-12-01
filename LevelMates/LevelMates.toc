@@ -109,4 +109,5 @@ WarDeath.lua
 WarView.lua
 Bounty.lua
 WantedPoster.lua
+BountyView.lua
 Sim.lua

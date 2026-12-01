@@ -566,6 +566,7 @@ L.BTY_ACCEPT = "Accept"; L.BTY_REJECT = "Reject"; L.BTY_UNCLAIM = "Withdraw my c
 L.BTY_WITHDRAW = "Withdraw bounty"; L.BTY_WITHDRAW_DISCORD = "Withdraw and tell Discord"; L.BTY_WITHDRAW_ASK = "Withdraw the bounty on %s?"
 L.BTY_WITHDRAWN = "Bounty withdrawn."; L.BTY_REJECTED = "%s's claim rejected."; L.BTY_PAID = "Gold to %s marked paid."
 L.BTY_STATE_WAITING = "waiting"; L.BTY_STATE_OK = "accepted"; L.BTY_STATE_OWED = "accepted, gold owed"; L.BTY_STATE_NO = "rejected"
+L.BTY_SELF = " (self-approved)"
 L.BTY_OWED_ROW = "%s for %s"; L.BTY_TT_HUNTER = "This week: %d · in all: %d"
 L.BTY_FORM_TITLE = "Put a price on a head"; L.BTY_FORM_KIND = "Target"; L.BTY_KIND_PLAYER = "A killer"; L.BTY_KIND_GUILD = "A guild at war"
 L.BTY_FORM_NAME = "Name"; L.BTY_FORM_GOLD = "Gold"; L.BTY_FORM_DKP = "DKP"; L.BTY_FORM_REPEAT = "Pays"; L.BTY_RP_ONCE = "Once"; L.BTY_RP_EACH = "Each head"
