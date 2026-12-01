@@ -152,16 +152,25 @@ function STUB.Receive(prefix, text, channel, sender) STUB.Fire("CHAT_MSG_ADDON",
 STUB.player = { name = "Tester", realm = "Testrealm", level = 20, zone = "Mulgore", guild = "Test Guild", mapId = 1412 }
 function UnitName(u) return STUB.player.name, STUB.player.realm end
 function UnitLevel(u) return STUB.player.level end
-function UnitClass(u) return "Warrior", "WARRIOR", 1 end
+-- another unit's class: STUB.units[u].classFile when a test gives one
+function UnitClass(u)
+	local x = STUB.units and STUB.units[u]
+	if x and x.classFile then return x.classFile, x.classFile, 0 end
+	return "Warrior", "WARRIOR", 1
+end
 function GetRealZoneText() return STUB.player.zone end
 function GetZoneText() return STUB.player.zone end
 function IsInGuild() return STUB.player.guild ~= nil end
-function GetGuildInfo(u) return STUB.player.guild, "Member", 3, STUB.player.realm end
+-- another unit's guild: STUB.units[u].guild (nil: in no guild)
+function GetGuildInfo(u)
+	if u ~= "player" and STUB.units and STUB.units[u] then return STUB.units[u].guild end
+	return STUB.player.guild, "Member", 3, STUB.player.realm
+end
 function IsInGroup() return false end
 STUB.partyMembers = {}
 function UnitInParty(name) return STUB.partyMembers[name] == true end
 function UnitInRaid(name) return false end
-function IsInInstance() return STUB.inInstance == true, STUB.inInstance and "party" or "none" end
+function IsInInstance() return STUB.inInstance == true, STUB.instanceType or (STUB.inInstance and "party" or "none") end   -- STUB.instanceType: "pvp", "arena"…
 -- Joining a channel is a server round-trip: the id is known only after the next Advance, as in the client.
 STUB.channels, STUB.pendingChannels, STUB.joinedChannelIds, STUB.nextChannelId = {}, {}, {}, 10
 function JoinTemporaryChannel(name)
@@ -377,7 +386,7 @@ end
 -- the realm clock: the same as time() here (a test can shift it with STUB.serverSkew)
 function GetServerTime() return 1760000000 + math.floor(STUB.now) + (STUB.serverSkew or 0) end
 function UnitGUID(u) return "Player-1-TESTER" end
-function GetInstanceInfo() return STUB.instanceName or "Mulgore", STUB.inInstance and "party" or "none", 0, "", 5, 0, false, STUB.instanceId or 0 end
+function GetInstanceInfo() return STUB.instanceName or "Mulgore", STUB.instanceType or (STUB.inInstance and "party" or "none"), 0, "", 5, 0, false, STUB.instanceId or 0 end
 C_SkillInfo = {
 	GetNumSkillLines = function() return STUB.skills and #STUB.skills or 0 end,
 	GetSkillLineInfo = function(i) return STUB.skills and STUB.skills[i] end,
@@ -451,7 +460,7 @@ function UnitClassification(u) return STUB.units[u] and STUB.units[u].class or "
 function UnitIsDead(u) return STUB.units[u] and STUB.units[u].dead or false end
 function UnitIsPlayer(u) return STUB.units[u] and STUB.units[u].player or false end
 local realUnitName = UnitName
-function UnitName(u) if STUB.units[u] then return STUB.units[u].name end; return realUnitName(u) end
+function UnitName(u) if STUB.units[u] then return STUB.units[u].name, STUB.units[u].surname end; return realUnitName(u) end   -- Forever: the surname where the realm would go
 C_Map.GetPlayerMapPosition = function() return { GetXY = function() return STUB.pos and STUB.pos[1] or 0.5, STUB.pos and STUB.pos[2] or 0.5 end } end
 
 -- Quest objectives
@@ -574,3 +583,26 @@ function Region:Undress() self.tried = {} end
 function Region:TryOn(link) self.tried = self.tried or {}; table.insert(self.tried, link) end
 function Region:SetCamDistanceScale() end
 function Region:ClearModel() self.unit, self.race, self.tried = nil, nil, nil end
+
+-- War list: nameplates (one frame per token while its unit is in STUB.units, kept as the client recycles them) and
+-- the death recap (STUB.recaps = { { id = n, events = { { sourceName, sourceGUID, timestamp } } } }).
+STUB.plates = {}
+C_NamePlate = {
+	GetNamePlateForUnit = function(unit)
+		if not STUB.units[unit] then return nil end
+		local plate = STUB.plates[unit]
+		if not plate then plate = CreateFrame("Frame"); plate.namePlateUnitToken = unit; STUB.plates[unit] = plate end
+		return plate
+	end,
+	GetNamePlates = function()
+		local out = {}
+		for unit, plate in pairs(STUB.plates) do if STUB.units[unit] then out[#out + 1] = plate end end
+		return out
+	end,
+}
+STUB.recaps = {}
+C_DeathRecap = {
+	GetRecapIDs = function() local out = {}; for i, r in ipairs(STUB.recaps) do out[i] = r.id end; return out end,
+	GetRecapEvents = function(id) for _, r in ipairs(STUB.recaps) do if r.id == id then return r.events end end; return nil end,
+	HasRecapEvents = function(id) for _, r in ipairs(STUB.recaps) do if r.id == id then return #r.events > 0 end end; return false end,
+}
