@@ -91,12 +91,16 @@ S.Define("wk", { class = "board", life = War.KILLER_LIFE, max = War.MAX_KILLERS,
 	idOwner = function(id, owner) return idVictim(id) == ns.NameKey(owner) or officer(owner) end,
 	accept = function(f, owner) return f.id == War.KillerId(f.n, owner) end,
 	may = function(rec, who) return idVictim(rec.id) == ns.NameKey(who) or officer(who) end,
+	-- relayed (a catch-up) or removed in someone else's name: only by an officer
+	relayFrom = function(owner, sender) return owner == sender or officer(sender) end,
 	onChange = changed })
 S.Define("wg", { class = "board", life = War.GUILD_LIFE, max = War.MAX_GUILDS, relayMax = War.MAX_GUILDS, writerOwns = true, removerOwns = true,
 	fields = { n = C.V.text(War.NAME), nt = C.V.text(War.NOTE) }, required = { "n" },
 	idOwner = function(_, owner) return officer(owner) end,
 	accept = function(f, owner) return officer(owner) and f.id == ns.NameKey(f.n) end,
 	may = function(_, who) return officer(who) end,
+	relayFrom = function(owner, sender) return owner == sender or officer(sender) end,
+	canAnswer = function() return officer(ns.Me()) end,
 	onChange = changed })
 ns.On("LM_WORLD", function() War.dirty = true end)   -- maybe another guild: another store
 
