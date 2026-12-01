@@ -105,4 +105,5 @@ RaidReadinessConfig.lua
 GuildAnnouncements.lua
 War.lua
 WarWatch.lua
+WarDeath.lua
 Sim.lua
