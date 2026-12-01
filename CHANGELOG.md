@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **War list** (Guild > War): the guild's killers and the guilds at war, plus your own list (this account only, never sent). Anyone adds a player who killed them, one record per victim, summed for the guild; whoever added it removes their own and officers remove any. Only the guild master and officers declare and end wars; any member of that guild counts.
+- **Who killed you**: after a death to a player outside battlegrounds and arenas, a box asks where to add the killer (your list, the guild's, or no) with an optional note; a killer already on the guild's list just counts one more death. It reads the game's death recap once after you die, the one written exception to "no combat data" (README, Privacy). By hand: `/lm guerra apuntar [hermandad] [name][, note]` and `/lm guerra quitar <name>`.
+- **When one is near**: a skull over their nameplate (crossed swords for a guild at war), a notice on screen, the raid warning sound and a chat line with the note, once every 5 minutes per enemy, each with its switch under Options > Notices > War list. The guild hears where they were seen, with a [Waypoint] link.
+
 ## 0.9.2
 
 - Send every page of a large sync summary in one recovery round so stale raid requirements can be repaired immediately.

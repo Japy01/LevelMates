@@ -60,6 +60,11 @@ Optional NeedRoll wishlist source: `/lm wishsource needroll` reads and shares th
 
 Raid loot/points reports: `/lm raidexport` lists retained raid IDs; `/lm raidexport <ID> csv` opens a detailed local export. [Formats and completeness limits](docs/postraid-export.md).
 
+### War list
+- **Guild > War**: who kills the guild, and the guilds you are at war with. **Killers**: anyone adds a player who killed them; each victim keeps their own record and the guild sees them summed ("killed the guild 5 times", and whom). Whoever added it removes their own; officers remove any. **Guilds at war**: only the guild master and officers declare and end them, and any member of that guild counts. **My list** keeps your own, on this account only, never sent.
+- **When a player kills you** in the open world (not in battlegrounds or arenas), a box asks where to add them (your list, the guild's, or no) with an optional note; a killer already on the guild's list just counts one more death. By hand: `/lm guerra apuntar [hermandad] [name][, note]` (your target, your last killer or a name) and `/lm guerra quitar <name>`.
+- **When one is near** (nameplate, target or mouse-over): a skull over their nameplate (crossed swords for a guild at war), a notice on screen, the raid warning sound and a chat line with the note, once every 5 minutes per enemy (each with its switch, Options > Notices > War list). The guild hears where they were seen, with a [Waypoint] link: one sighting per enemy every 5 minutes, none from instances, never from your own list.
+
 ### Officers
 - **Recruit tab** (officers and guild master only): three shared templates with placeholders (`{guild}`, `{online}`, `{level}`), posted to channel 2 (Trade) or 1 (General) with a click, a 10-minute wait shared by all officers, and an optional reminder that offers a one-click Post. **Guild chat notice**: an officer can have the guild's Information text, the message of the day, both or their own text said in guild chat by itself every 30 to 240 minutes (off by default, one officer sends it, never in combat or instances). **Inactive** lists members away for 14 or 30 days, with rank, last login and join date (noted from the day LevelMates first sees them).
 
@@ -74,6 +79,7 @@ Everything goes only to your own guild, as addon messages. In `/lm options` you 
 - **Always** (while "Appear on the board" is on): your level, zone, class and group state.
 - **On by default**, with a switch to stop: your guild points (counts of levels, dungeons, quests, helps, gifts and meetups); your other characters in the same guild (alts); your professions, ranks and recipes; your XP percent, only while grouped with a guildmate; your deaths (level and zone) on the wall; your talent build (points per branch, level and the build code); your level-ups, dungeons with guildmates, rare loot and personal goal on the guild wall; your position on the world map (and in rare sightings), turned on once for everyone in 0.7.2 (Options > Share > "Share my position" turns it off); your quests (quest matching and progress), XP per hour and rested XP (turned on once for everyone in 0.7.3).
 - **Only when you use them**: the questions you ask your class, the macros you share, your wishes, giveaways, personal goal, dungeon ads, meetups and the groups you join, the role you pick (tank, healer, damage), the quests you post on the quest board (title, level, zone and your objectives), the notes you write, what you see in the guild bank when you open it, and your gear with your race (each with its switch).
+- **The war list**: the killers you add to the guild's list (name, class, guild, how many times they killed you, the zone and your note) and where you saw a listed enemy (the zone and, with "Share my position", your position) go to the guild; your own list never leaves your computer. To know who killed you, LevelMates reads the game's death recap once, half a second after you die: never in battlegrounds or arenas, never during a fight, never for anything else. It is the one written exception to "no combat data" (Options > Notices > "Ask about my killer" turns the question off).
 
 What the whole guild sees (your meetups and the ones you join, your wall entries, the questions you ask your class, your market offers) is kept by guildmates and handed to whoever logs in later, even while you are offline, until it expires (a meetup after its hour, the wall after a week, a question after a day). Removing one removes it everywhere.
 
@@ -83,7 +89,7 @@ Turning "Appear on the board" off stops everything: you send nothing and see nob
 
 ## Policy
 
-Addon messages only, to your own guild. No combat data, ever. Inviting, whispering, chatting, posting to public channels and to the guild's Discord channel happen only when you click, never on their own. Messages are small, validated and rate-limited, and nothing is sent while the game restricts addon chat.
+Addon messages only, to your own guild. No combat data, ever, with one written exception: after you die, the game's death recap is read once to offer adding your killer to the war list (see Privacy). Inviting, whispering, chatting, posting to public channels and to the guild's Discord channel happen only when you click, never on their own. Messages are small, validated and rate-limited, and nothing is sent while the game restricts addon chat.
 
 ## The book
 
@@ -99,7 +105,7 @@ Copy the `LevelMates` folder into `Interface/AddOns` of your WoW Forever install
 
 ## Commands
 
-`/lm` (board), `/lm lfg`, `/lm diario`, `/lm metas`, `/lm deseos`, `/lm oficios`, `/lm clase`, `/lm alts`, `/lm muro`, `/lm reclutar` (open a tab), `/lm help <text>` (ask for help), `/lm cancel`, `/lm panico`, `/lm avisos` (notices), `/lm bar` (level bar), `/lm options`, `/lm debug`.
+`/lm` (board), `/lm lfg`, `/lm diario`, `/lm metas`, `/lm deseos`, `/lm oficios`, `/lm clase`, `/lm alts`, `/lm muro`, `/lm reclutar`, `/lm guerra` (open a tab), `/lm guerra apuntar [hermandad] [name][, note]`, `/lm guerra quitar <name>` (the war list), `/lm help <text>` (ask for help), `/lm cancel`, `/lm panico`, `/lm avisos` (notices), `/lm bar` (level bar), `/lm options`, `/lm debug`.
 
 To try it alone (fake guildmates, local only, nothing is sent): `/lm sim`, and `/lm sim help`, `lfg`, `pal`, `rested`, `diario`, `metas`, `deseos`, `oficios`, `nivel`, `muro`, `mercadillo`, `quedada`, `raro`, `clase`, `xp`, `muertes`, `puntos`; `/lm sim off` clears them.
 
@@ -167,6 +173,11 @@ El tablón se abre en **Inicio**, un panel: el nivel de la hermandad, los conect
 
 Informes de botín y puntos: `/lm raidexport` lista los IDs de banda conservados; `/lm raidexport <ID> csv` abre una exportación local detallada. [Formatos y límites](docs/postraid-export.md).
 
+### Lista de guerra
+- **Hermandad > Guerra**: quién mata a la hermandad y las hermandades con las que estáis en guerra. **Asesinos**: cualquiera apunta a un jugador que lo ha matado; cada víctima lleva su propio registro y la hermandad los ve sumados («ha matado 5 veces a la hermandad», y a quién). Quien lo apuntó quita el suyo; los oficiales quitan cualquiera. **Hermandades en guerra**: solo las declaran y retiran el maestro y los oficiales, y cualquier miembro de esa hermandad cuenta. **Mi lista** guarda la tuya, solo en esta cuenta, y nunca se envía.
+- **Cuando un jugador te mata** en mundo abierto (no en campos de batalla ni arenas), una ventana pregunta dónde apuntarlo (en tu lista, en la de la hermandad o no) con una nota opcional; si ya estaba en la lista de la hermandad, solo suma la muerte. A mano: `/lm guerra apuntar [hermandad] [nombre][, nota]` (tu objetivo, tu último asesino o un nombre) y `/lm guerra quitar <nombre>`.
+- **Cuando hay uno cerca** (placa de nombre, objetivo o ratón): una calavera sobre su placa (espadas cruzadas si es de una hermandad en guerra), un aviso en pantalla, el sonido de aviso de banda y una línea en el chat con la nota, una vez cada 5 minutos por enemigo (cada cosa con su interruptor, Opciones > Avisos > Lista de guerra). La hermandad se entera de dónde lo han visto, con un enlace [Ruta]: un avistamiento por enemigo cada 5 minutos, ninguno desde instancias, nunca de tu lista personal.
+
 ### Oficiales
 - **Pestaña Reclutar** (solo oficiales y maestro): tres plantillas compartidas con comodines (`{hermandad}`, `{conectados}`, `{nivel}`), publicadas en el canal 2 (Comercio) o 1 (General) con un clic, una espera de 10 minutos compartida entre oficiales y un recordatorio opcional que ofrece Publicar con un clic. **Aviso en el chat de la hermandad**: un oficial puede hacer que la información de la hermandad, el mensaje del día, los dos o un texto propio salgan solos en su chat cada 30 a 240 minutos (apagado por defecto, la envía un solo oficial, nunca en combate ni en instancias). **Inactivos** lista a quien lleva 14 o 30 días sin entrar, con rango, última conexión y fecha de ingreso (apuntada desde el día en que LevelMates lo ve por primera vez).
 
@@ -181,6 +192,7 @@ Todo va solo a tu hermandad, como mensajes de addon. En `/lm opciones` puedes ap
 - **Siempre** (mientras "Aparecer en el tablón" esté activado): tu nivel, zona, clase y si estás en grupo.
 - **Activado por defecto**, con un interruptor para dejar de hacerlo: tus puntos de hermandad (cuántos niveles, mazmorras, misiones, ayudas, regalos y quedadas); tus otros personajes de la misma hermandad (alts); tus profesiones, su nivel y tus recetas; tu % de XP, solo mientras vas en grupo con un hermano; tus muertes (nivel y zona) en el muro; tu build de talentos (puntos por rama, nivel y el código de la build); tus subidas de nivel, mazmorras con hermanos, botín raro y meta personal en el muro; tu posición en el mapa del mundo (y en los avistamientos de raros), encendida una vez para todos en la 0.7.2 (Opciones > Compartir > «Compartir mi posición» la apaga); tus misiones (emparejar misiones y su progreso), la XP por hora y la XP descansada (encendidas una vez para todos en la 0.7.3).
 - **Solo cuando los usas**: las preguntas a tu clase, las macros que compartes, tus deseos, regalos, meta personal, anuncios de mazmorra, quedadas y los grupos a los que te apuntas, el rol que eliges (tanque, sanador, daño) las misiones que publicas en el tablón (título, nivel, zona y tus objetivos), las notas que escribes, lo que ves en el banco de la hermandad al abrirlo y tu equipo con tu raza (cada uno con su interruptor).
+- **La lista de guerra**: los asesinos que apuntas en la lista de la hermandad (nombre, clase, hermandad, cuántas veces te han matado, la zona y tu nota) y dónde has visto a un enemigo apuntado (la zona y, con «Compartir mi posición», tu posición) van a la hermandad; tu lista personal nunca sale de tu ordenador. Para saber quién te ha matado, LevelMates lee el resumen de muerte del juego una vez, medio segundo después de morir: nunca en campos de batalla ni arenas, nunca durante el combate, nunca para otra cosa. Es la única excepción escrita a «nada de combate» (Opciones > Avisos > «Preguntar por mi asesino» quita la pregunta).
 
 Lo que ve toda la hermandad (tus quedadas y aquellas a las que te apuntas, tus entradas del muro, las preguntas a tu clase y tus ofertas del mercadillo) lo guardan tus compañeros y se lo pasan a quien entra después, aunque tú no estés conectado, hasta que caduca (una quedada tras su hora, el muro a la semana, una pregunta al día). Si lo borras, se borra en todos.
 
@@ -190,7 +202,7 @@ Si apagas "Aparecer en el tablón", se detiene todo: no envías nada y no ves a 
 
 ## Política
 
-Solo mensajes de addon, a tu propia hermandad. Nada de combate, nunca. Invitar, susurrar, escribir en el chat y publicar en canales públicos o en el Discord de la hermandad ocurre solo cuando haces clic, nunca por su cuenta. Los mensajes son pequeños, validados y con límite de ritmo, y no se envía nada mientras el juego restringe el chat de addons.
+Solo mensajes de addon, a tu propia hermandad. Nada de combate, nunca, con una excepción escrita: después de morir se lee una vez el resumen de muerte del juego para proponerte apuntar a tu asesino en la lista de guerra (ver Privacidad). Invitar, susurrar, escribir en el chat y publicar en canales públicos o en el Discord de la hermandad ocurre solo cuando haces clic, nunca por su cuenta. Los mensajes son pequeños, validados y con límite de ritmo, y no se envía nada mientras el juego restringe el chat de addons.
 
 ## El libro
 
@@ -206,7 +218,7 @@ Copia la carpeta `LevelMates` en `Interface/AddOns` de tu instalación de WoW Fo
 
 ## Comandos
 
-`/lm` (tablón), `/lm lfg`, `/lm diario`, `/lm metas`, `/lm deseos`, `/lm oficios`, `/lm clase`, `/lm alts`, `/lm muro`, `/lm reclutar` (abren una pestaña), `/lm ayuda <texto>` (pedir ayuda), `/lm cancelar`, `/lm panico`, `/lm avisos`, `/lm barra` (barra de nivel), `/lm opciones`, `/lm debug`.
+`/lm` (tablón), `/lm lfg`, `/lm diario`, `/lm metas`, `/lm deseos`, `/lm oficios`, `/lm clase`, `/lm alts`, `/lm muro`, `/lm reclutar`, `/lm guerra` (abren una pestaña), `/lm guerra apuntar [hermandad] [nombre][, nota]`, `/lm guerra quitar <nombre>` (la lista de guerra), `/lm ayuda <texto>` (pedir ayuda), `/lm cancelar`, `/lm panico`, `/lm avisos`, `/lm barra` (barra de nivel), `/lm opciones`, `/lm debug`.
 
 Para probarlo solo (hermanos falsos, solo en local, no se envía nada): `/lm sim`, y `/lm sim help`, `lfg`, `pal`, `rested`, `diario`, `metas`, `deseos`, `oficios`, `nivel`, `muro`, `mercadillo`, `quedada`, `raro`, `clase`, `xp`, `muertes`, `puntos`; `/lm sim off` los quita.
 
