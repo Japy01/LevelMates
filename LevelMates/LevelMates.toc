@@ -103,4 +103,5 @@ RaidRequirements.lua
 RaidReadiness.lua
 RaidReadinessConfig.lua
 GuildAnnouncements.lua
+War.lua
 Sim.lua
