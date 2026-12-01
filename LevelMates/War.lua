@@ -69,3 +69,222 @@ function War.Zone()
 	local info = map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
 	return War.Clean(info and info.name, War.ZONE) or "?"
 end
+
+------------------------------------------------------------------ the lists
+War.KILLER_LIFE, War.GUILD_LIFE = 90 * 86400, 180 * 86400   -- from the record's last change
+War.MAX_KILLERS, War.MAX_GUILDS = 300, 50
+local function officer(name) return R.IsOfficer(name) or (name == me() and R.IAmOfficer()) end
+War.Officer = officer
+function War.CanDeclare() return officer(me()) end
+-- A killer record's id: the enemy's key, a dot, the victim's key (17 characters).
+function War.KillerId(enemy, victim) return ns.NameKey(enemy) .. "." .. ns.NameKey(victim) end
+local function idEnemy(id) return type(id) == "string" and id:match("^(%x+)%.%x+$") or nil end
+local function idVictim(id) return type(id) == "string" and id:match("^%x+%.(%x+)$") or nil end
+local function mineId(id) return idVictim(id) == ns.NameKey(me()) end
+
+War.dirty = true
+local function changed() War.dirty = true; ns.Fire("LM_WAR_CHANGED") end
+S.Define("wk", { class = "board", life = War.KILLER_LIFE, max = War.MAX_KILLERS, relayMax = War.MAX_KILLERS, writerOwns = true, removerOwns = true,
+	fields = { n = C.V.text(War.NAME), c = C.V.word(16), g = C.V.text(War.NAME), k = C.V.int(1, 999), w = C.V.text(War.NAME), z = C.V.text(War.ZONE), nt = C.V.text(War.NOTE) },
+	required = { "n", "k", "w", "z" },
+	-- only the victim the id names writes it, and the id names the enemy it carries; the victim or an officer removes it
+	idOwner = function(id, owner) return idVictim(id) == ns.NameKey(owner) or officer(owner) end,
+	accept = function(f, owner) return f.id == War.KillerId(f.n, owner) end,
+	may = function(rec, who) return idVictim(rec.id) == ns.NameKey(who) or officer(who) end,
+	onChange = changed })
+S.Define("wg", { class = "board", life = War.GUILD_LIFE, max = War.MAX_GUILDS, relayMax = War.MAX_GUILDS, writerOwns = true, removerOwns = true,
+	fields = { n = C.V.text(War.NAME), nt = C.V.text(War.NOTE) }, required = { "n" },
+	idOwner = function(_, owner) return officer(owner) end,
+	accept = function(f, owner) return officer(owner) and f.id == ns.NameKey(f.n) end,
+	may = function(_, who) return officer(who) end,
+	onChange = changed })
+ns.On("LM_WORLD", function() War.dirty = true end)   -- maybe another guild: another store
+
+local function personal() ns.db.warPersonal = ns.db.warPersonal or {}; return ns.db.warPersonal end
+
+-- The lists as the views and lookups want them, rebuilt after a change. "Name" and "Name Surname" are one player when
+-- one of the two has no surname (a death recap may give only the name).
+local function firstWord(name) return name:match("^(%S+)") or name end
+local function addTo(byName, byFirst, e)
+	local low = e.n:lower()
+	byName[low] = byName[low] or e
+	local f = firstWord(low)
+	byFirst[f] = byFirst[f] or {}
+	table.insert(byFirst[f], e)
+end
+local function build()
+	local x = { killers = {}, guilds = {}, personal = {}, kByName = {}, kByFirst = {}, gByName = {}, pByName = {}, pByFirst = {} }
+	local byKey = {}
+	for _, r in ipairs(S.List("wk")) do   -- oldest change first: the newest record's name, class, guild, zone and note win
+		local key = idEnemy(r.id)
+		if key then
+			local e = byKey[key]
+			if not e then e = { key = key, k = 0, by = {}, recs = {} }; byKey[key] = e; x.killers[#x.killers + 1] = e end
+			local d = r.d
+			local k = math.max(1, math.floor(tonumber(d.k) or 1))
+			e.n, e.v = d.n, r.v
+			e.c, e.g, e.z, e.nt = d.c or e.c, d.g or e.g, d.z or e.z, d.nt or e.nt
+			e.k = e.k + k
+			e.by[#e.by + 1] = { name = r.o, k = k }
+			e.recs[#e.recs + 1] = r
+			if mineId(r.id) then e.mine = r end
+		end
+	end
+	table.sort(x.killers, function(a, b) if a.k ~= b.k then return a.k > b.k end; return a.n < b.n end)
+	for _, e in ipairs(x.killers) do
+		table.sort(e.by, function(a, b) if a.k ~= b.k then return a.k > b.k end; return a.name < b.name end)
+		addTo(x.kByName, x.kByFirst, e)
+	end
+	for _, r in ipairs(S.List("wg")) do
+		local g = { key = r.id, n = r.d.n, nt = r.d.nt, by = r.o, v = r.v }
+		x.guilds[#x.guilds + 1] = g
+		x.gByName[g.n:lower()] = g
+	end
+	table.sort(x.guilds, function(a, b) return a.n < b.n end)
+	for key, p in pairs(personal()) do
+		if type(p) == "table" and type(p.n) == "string" then
+			local e = { key = key, n = p.n, c = p.c, g = p.g, nt = p.nt, k = math.max(1, math.floor(tonumber(p.k) or 1)), at = p.at, personal = true }
+			x.personal[#x.personal + 1] = e
+			addTo(x.pByName, x.pByFirst, e)
+		end
+	end
+	table.sort(x.personal, function(a, b) if a.k ~= b.k then return a.k > b.k end; return a.n < b.n end)
+	return x
+end
+local index
+local function idx()
+	if War.dirty or not index then index = build(); War.dirty = false end
+	return index
+end
+local function lookup(byName, byFirst, name)
+	local low = name:lower()
+	if byName[low] then return byName[low] end
+	local spaced = low:find(" ", 1, true) ~= nil
+	for _, e in ipairs(byFirst[firstWord(low)] or {}) do
+		if not spaced or not e.n:find(" ", 1, true) then return e end
+	end
+	return nil
+end
+
+-- What the lists say of a player (and of their guild, when known): nil, or { n = the list's spelling, kind = "wk" (a
+-- guild killer) | "wg" (from a guild at war) | "personal" (only on my list), killer, guild, personal, shared = the
+-- guild's lists know them (only then a sighting goes out) }. A known killer stays a killer whatever their guild.
+function War.Find(name, guild)
+	name = War.CleanName(name)
+	if not name then return nil end
+	local x = idx()
+	local killer = lookup(x.kByName, x.kByFirst, name)
+	guild = War.Clean(guild, War.NAME)
+	local atWar = guild and x.gByName[guild:lower()] or nil
+	local mine = lookup(x.pByName, x.pByFirst, name)
+	if not (killer or atWar or mine) then return nil end
+	return { n = (killer and killer.n) or (mine and mine.n) or name, kind = killer and "wk" or atWar and "wg" or "personal",
+		killer = killer, guild = atWar, personal = mine, shared = (killer or atWar) ~= nil }
+end
+-- The guild's killers, most deaths first: { key, n, c, g, z, nt, k (all victims), v, by = { { name, k } }, recs, mine }.
+function War.Killers() return idx().killers end
+-- The guilds at war, by name: { key, n, nt, by (who declared), v }.
+function War.Guilds() return idx().guilds end
+-- My own list, most deaths first: { key, n, c, g, nt, k, at, personal = true }.
+function War.Personal() return idx().personal end
+function War.Victims(e) local out = {}; for _, b in ipairs(e and e.by or {}) do out[#out + 1] = b.name end; return table.concat(out, ", ") end
+function War.MayRemove(e) return e ~= nil and (e.mine ~= nil or officer(me())) end
+
+-- A name fit for the lists, or nil (and why, in chat): not me, not a guildmate.
+local function enemyName(name)
+	name = War.CleanName(name)
+	if not name then ns.Say(L.WAR_BAD_NAME); return nil end
+	if ns.Same(name, me()) or R.IsGuildmate(name) then ns.Say(L.WAR_IS_MATE, name); return nil end
+	return name
+end
+
+-- My own record of a killer on the guild's list (from a click, a command or the death question). info = { c = class
+-- file, g = guild, nt = note, kill = true: one more death, k = deaths for a new record }. A new record counts one at least.
+function War.AddKiller(name, info)
+	info = info or {}
+	name = enemyName(name)
+	if not name then return false end
+	local found = War.Find(name)
+	if found and found.killer then name = found.killer.n end   -- one spelling per enemy, so the guild's ids meet
+	local id = War.KillerId(name, me())
+	local old = S.Get("wk", id)
+	local od = old and old.d or {}
+	local k = tonumber(od.k)
+	if not k then k = tonumber(info.k) or 1 elseif info.kill then k = k + 1 end
+	return S.Put("wk", id, { n = name, k = math.min(999, math.max(1, math.floor(k))), w = me(),
+		z = (info.kill or not old) and War.Zone() or od.z or War.Zone(),
+		c = War.ClassWord(info.c) or od.c, g = War.Clean(info.g, War.NAME) or od.g, nt = War.Clean(info.nt, War.NOTE) or od.nt }) and true or false
+end
+-- My record of that killer; an officer removes every victim's. How many records went.
+function War.RemoveKiller(name)
+	local found = War.Find(name)
+	local e = found and found.killer
+	if not e then return 0 end
+	local boss, n = officer(me()), 0
+	for _, r in ipairs(e.recs) do
+		if (boss or mineId(r.id)) and S.Remove("wk", r.id) then n = n + 1 end
+	end
+	return n
+end
+
+-- My own list: this account only, never sent. info as for AddKiller.
+function War.AddPersonal(name, info)
+	info = info or {}
+	name = enemyName(name)
+	if not name then return false end
+	local found = War.Find(name)
+	if found and found.personal then name = found.personal.n end
+	local key = ns.NameKey(name)
+	local p = personal()[key]
+	if p then
+		if info.kill then p.k = math.min(999, math.floor(tonumber(p.k) or 1) + 1) end
+	else
+		p = { n = name, k = math.min(999, math.max(1, math.floor(tonumber(info.k) or 1))), at = time() }
+		personal()[key] = p
+	end
+	p.c = War.ClassWord(info.c) or p.c
+	p.g = War.Clean(info.g, War.NAME) or p.g
+	p.nt = War.Clean(info.nt, War.NOTE) or p.nt
+	changed()
+	return true
+end
+function War.RemovePersonal(name)
+	local found = War.Find(name)
+	local e = found and found.personal
+	if not e then return false end
+	personal()[e.key] = nil
+	changed()
+	return true
+end
+
+-- A guild at war: only the guild master and officers declare or end it (everyone who receives it checks again).
+function War.Declare(name, note)
+	if not officer(me()) then ns.Say(L.WAR_NOT_OFFICER); return false end
+	name = War.Clean(name, War.NAME)
+	if not name then ns.Say(L.WAR_BAD_NAME); return false end
+	if name:lower() == ns.GuildKey():lower() then ns.Say(L.WAR_OWN_GUILD); return false end
+	local old = idx().gByName[name:lower()]
+	if old then name = old.n end
+	return S.Put("wg", ns.NameKey(name), { n = name, nt = War.Clean(note, War.NOTE) or (old and old.nt) }) and true or false
+end
+function War.Retire(name)
+	if not officer(me()) then ns.Say(L.WAR_NOT_OFFICER); return false end
+	name = War.Clean(name, War.NAME)
+	local g = name and idx().gByName[name:lower()]
+	if not g then return false end
+	return S.Remove("wg", g.key) and true or false
+end
+
+-- Where a listed enemy was last seen, by me or a guildmate (this account only; forgotten after 90 days).
+local function seen() ns.db.warSeen = ns.db.warSeen or {}; return ns.db.warSeen end
+function War.Seen(name, zone)
+	local s, now = seen(), time()
+	s[ns.NameKey(name)] = { at = now, z = War.Clean(zone, War.ZONE) }
+	for key, e in pairs(s) do if type(e) ~= "table" or (tonumber(e.at) or 0) < now - War.KILLER_LIFE then s[key] = nil end end
+	ns.Dirty("war")
+end
+function War.LastSeen(name)
+	local e = name and seen()[ns.NameKey(name)]
+	if type(e) == "table" then return e.at, e.z end
+	return nil
+end
