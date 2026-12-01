@@ -226,3 +226,37 @@ ns.On("LM_WAR_KILLED_BY", WV.AskDeath)
 -- A change in the lists (or a sighting) redraws the tab while it is open, once per half second at most.
 ns.OnRedraw("war", function() local B = ns.Board; return B.frame ~= nil and B.frame:IsShown() and B.tab == "war" end, function() ns.Board.Refresh() end)
 ns.On("LM_WAR_CHANGED", function() ns.Dirty("war") end)
+-- /lm guerra: the tab; /lm guerra apuntar [hermandad] [name][, note]: that name, else my target, else my last killer,
+-- to my list (to the guild's with "hermandad"); /lm guerra quitar <name>. English: /lm war, add [guild], remove.
+function WV.Slash(rest)
+	local verb, args = strtrim(rest or ""):match("^(%S*)%s*(.-)$")
+	verb = (verb or ""):lower()
+	if verb == "" then ns.Board.ShowTab("war"); return end
+	if verb == "apuntar" or verb == "add" then
+		local first, more = args:match("^(%S+)%s*(.-)$")
+		local guild = first ~= nil and (first:lower() == "hermandad" or first:lower() == "guild")
+		if guild then args = more end
+		local raw, note = WV.SplitNote(args)
+		local info = { nt = note }
+		local name = War.CleanName(raw)
+		if not name then
+			local t = WV.Target()
+			if t then name, info.c, info.g = t.n, t.c, t.g else name = ns.WarDeath.Last() end
+		end
+		if not name then ns.Say(L.WAR_CMD_USAGE); return end
+		if guild then
+			if War.AddKiller(name, info) then ns.Say(L.WAR_ADDED_GUILD, name) end
+		elseif War.AddPersonal(name, info) then ns.Say(L.WAR_ADDED_MINE, name) end
+		return
+	end
+	if verb == "quitar" or verb == "remove" then
+		local name = War.CleanName(args)
+		if not name then ns.Say(L.WAR_CMD_USAGE); return end
+		local mine = War.RemovePersonal(name)
+		local n = War.RemoveKiller(name) + (mine and 1 or 0)
+		if n > 0 then ns.Say(L.WAR_REMOVED, name, n) else ns.Say(L.WAR_NOT_FOUND, name) end
+		return
+	end
+	ns.Say(L.WAR_CMD_USAGE)
+end
+ns.Slash("guerra", WV.Slash); ns.Slash("war", WV.Slash)
