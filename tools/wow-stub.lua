@@ -375,7 +375,14 @@ STUB.sounds = {}
 function PlaySound(id) STUB.sounds[#STUB.sounds + 1] = id end
 SOUNDKIT = { IG_SPELLBOOK_OPEN = 829, IG_SPELLBOOK_CLOSE = 830, IG_CHARACTER_INFO_TAB = 841, IG_QUEST_LOG_OPEN = 844, IG_MAINMENU_OPTION_CHECKBOX_ON = 856, RAID_WARNING = 8959 }
 function GetGuildInfoText() return STUB.guildInfo end
-function SendChatMessage(msg, chatType, lang, target) STUB.lastChat = { msg = msg, chatType = chatType or "SAY", lang = lang, target = target } end
+-- Every line said, in order, in STUB.chats too (the last one stays STUB.lastChat). STUB.blockChat: the game blocks the
+-- call as a protected action (ADDON_ACTION_BLOCKED for LevelMates) and nothing is said.
+STUB.chats = {}
+function SendChatMessage(msg, chatType, lang, target)
+	if STUB.blockChat then STUB.Fire("ADDON_ACTION_BLOCKED", "LevelMates", "SendChatMessage()"); return end
+	STUB.lastChat = { msg = msg, chatType = chatType or "SAY", lang = lang, target = target }
+	STUB.chats[#STUB.chats + 1] = STUB.lastChat
+end
 
 -- Minimap button support
 Minimap = CreateFrame("Frame", "Minimap"); Minimap:SetSize(140, 140)
