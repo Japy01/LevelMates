@@ -199,6 +199,30 @@ function WV.AskDeclare()
 	StaticPopup_Show("LEVELMATES_WAR_DECLARE")
 end
 
+-- After a death to a player (WarDeath): "X killed you. Where do you add them?" My list, No, the guild's list, with an
+-- optional note. Either list counts this death.
+local function addFromDeath(dialog, guild)
+	local k = dialog and dialog.data or WV.pendingDeath
+	if not k then return end
+	local info = { c = k.c, g = k.g, nt = boxText(dialog), kill = true }
+	if guild then
+		if War.AddKiller(k.n, info) then ns.Say(L.WAR_ADDED_GUILD, k.n) end
+	elseif War.AddPersonal(k.n, info) then ns.Say(L.WAR_ADDED_MINE, k.n) end
+end
+function WV.AskDeath(killer)
+	if type(killer) ~= "table" or not killer.n then return end
+	StaticPopupDialogs.LEVELMATES_WAR_DEATH = StaticPopupDialogs.LEVELMATES_WAR_DEATH or {
+		text = L.WAR_DEATH_ASK, button1 = L.WAR_TO_MINE, button2 = L.WAR_NO, button3 = L.WAR_TO_GUILD,
+		hasEditBox = true, maxLetters = War.NOTE, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) addFromDeath(self, false) end,
+		OnAlt = function(self) addFromDeath(self, true) end,
+	}
+	WV.pendingDeath = killer
+	local dialog = StaticPopup_Show("LEVELMATES_WAR_DEATH", killer.n, nil, killer)
+	if dialog then dialog.data = killer end
+end
+ns.On("LM_WAR_KILLED_BY", WV.AskDeath)
+
 -- A change in the lists (or a sighting) redraws the tab while it is open, once per half second at most.
 ns.OnRedraw("war", function() local B = ns.Board; return B.frame ~= nil and B.frame:IsShown() and B.tab == "war" end, function() ns.Board.Refresh() end)
 ns.On("LM_WAR_CHANGED", function() ns.Dirty("war") end)
