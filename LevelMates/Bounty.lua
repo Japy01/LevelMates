@@ -1,7 +1,7 @@
 -- Bounty.lua: bounties on the war list (spec 2026-12-01-levelmates-war-list-design, phase 2, decisions 6, 7 and 9).
 -- Three records: wb a bounty (officers only: on a guild killer or a guild at war; gold and/or DKP; once or each head,
 -- with a daily cap per hunter; an explicit expiry), wc a claim (the hunter's own, one per kill) and wa an officer's
--- decision on a claim (accepted or rejected, gold paid, the DKP entry). The addon never moves gold: accepted gold is
+-- decision on a claim (accepted or rejected, gold paid, the DKP entry, who accepted). The addon never moves gold: accepted gold is
 -- "owed" until an officer marks it paid by hand; accepted DKP goes to the loot book once (LT.Post with the claim's id
 -- as its operation).
 local _, ns = ...
@@ -53,7 +53,8 @@ S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, rel
 	end })
 S.Define("wa", { class = "board", life = BT.DECISION_LIFE, max = BT.MAX_DECISIONS, relayMax = BT.MAX_DECISIONS, writerOwns = true,
 	fields = { s = C.V.oneOf("ok", "no"), pd = C.V.int(0, 1), lk = C.V.word(24), k = C.V.text(48), n = C.V.text(War.NAME),
-		go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX), at = C.V.int(0, 4000000000) },
+		go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX), at = C.V.int(0, 4000000000),
+		ab = C.V.text(48), t = C.V.oneOf("p", "g"), g = C.V.text(War.NAME) },   -- who accepted; the bounty's kind (and guild)
 	required = { "s", "k", "n", "at" },
 	idOwner = function(_, owner) return officer(owner) end,
 	accept = function(f, owner) return officer(owner) and idHunter(f.id) == ns.NameKey(f.k) end,   -- k: the hunter the id names
@@ -176,13 +177,14 @@ local function targetDead() local ok, yes = pcall(UnitIsDead, "target"); return 
 local function stop() if ticker then ticker:Cancel(); ticker = nil end; watching = nil end
 
 -- Claims as the views want them, newest kill first: { id, b, n, z, at, hunter, v, s = nil (waiting) | "ok" | "no",
--- pd, go, dk, by (who decided) }.
+-- pd, go, dk, by (who accepted it; a rejection: who rejected) }.
+local function decidedBy(dr) return dr.d.s == "ok" and dr.d.ab or dr.o end   -- marked paid: the payer owns it, ab stays
 function BT.Claims()
 	local out = {}
 	for _, r in ipairs(S.List("wc")) do
 		local c = { id = r.id, b = r.d.b, n = r.d.n, z = r.d.z, at = amount(r.d.at), hunter = r.o, v = r.v }
 		local dr = S.Get("wa", r.id)
-		if dr then c.s, c.pd, c.go, c.dk, c.by = dr.d.s, amount(dr.d.pd), amount(dr.d.go), amount(dr.d.dk), dr.o end
+		if dr then c.s, c.pd, c.go, c.dk, c.by = dr.d.s, amount(dr.d.pd), amount(dr.d.go), amount(dr.d.dk), decidedBy(dr) end
 		out[#out + 1] = c
 	end
 	table.sort(out, function(a, b) if a.at ~= b.at then return a.at > b.at end; return a.id < b.id end)
@@ -190,6 +192,8 @@ function BT.Claims()
 end
 -- An officer's decision on a claim: its data and its record, or nil.
 function BT.Decision(claimId) local r = claimId and S.Get("wa", claimId); return r and r.d or nil, r end
+-- Who accepted a claim (else who decided it last), or nil.
+function BT.DecidedBy(claimId) local r = claimId and S.Get("wa", claimId); return r and decidedBy(r) or nil end
 -- Two kills on the same day for the daily cap: less than 24 h apart, before or after.
 local function sameDay(at1, at2) return math.abs(at1 - at2) < BT.DAY end
 -- Accepted claims on a bounty: of one hunter (else anyone's), killed within 24 h of a kill (else ever), but one.
@@ -313,7 +317,8 @@ function BT.Accept(claimId)
 		lk = ns.Loot.Post(c.o, b.dk, "adj", ns.CutUtf8(string.format(L.BTY_DKP_REASON, c.d.n), 80), { operation = claimId })
 		if not lk then return false, "dkp" end
 	end
-	S.Put("wa", claimId, { s = "ok", pd = b.go > 0 and 0 or nil, lk = lk, k = c.o, n = c.d.n, go = b.go > 0 and b.go or nil, dk = b.dk > 0 and b.dk or nil, at = at })
+	S.Put("wa", claimId, { s = "ok", pd = b.go > 0 and 0 or nil, lk = lk, k = c.o, n = c.d.n, go = b.go > 0 and b.go or nil, dk = b.dk > 0 and b.dk or nil, at = at,
+		ab = me(), t = b.t, g = b.t == "g" and b.n or nil })
 	if b.rp == "once" and S.Remove("wb", b.id) then ended[b.id] = b end
 	return true
 end
@@ -324,9 +329,13 @@ function BT.Reject(claimId)
 	if not c then return false, "gone" end
 	local old = BT.Decision(claimId)
 	if old and old.s == "ok" then ns.Say(L.BTY_ALREADY_OK); return false, "done" end
-	return S.Put("wa", claimId, { s = "no", k = c.o, n = c.d.n, at = amount(c.d.at) }) and true or false
+	local b = BT.Get(c.d.b)
+	local t = b and b.t or (old and old.t)
+	return S.Put("wa", claimId, { s = "no", k = c.o, n = c.d.n, at = amount(c.d.at), t = t,
+		g = t == "g" and (b and b.n or (old and old.g)) or nil }) and true or false
 end
--- From an officer's click: the gold of an accepted claim was handed over (by trade or mail, by hand).
+-- From an officer's click: the gold of an accepted claim was handed over (by trade or mail, by hand). The decision is
+-- copied whole (who accepted it, ab, stays; the payer becomes its owner).
 function BT.MarkPaid(claimId)
 	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false end
 	local d = BT.Decision(claimId)
@@ -341,7 +350,7 @@ function BT.Owed()
 	local out = {}
 	for _, r in ipairs(S.List("wa")) do
 		if r.d.s == "ok" and amount(r.d.go) > 0 and amount(r.d.pd) ~= 1 then
-			out[#out + 1] = { id = r.id, k = r.d.k, n = r.d.n, go = amount(r.d.go), at = amount(r.d.at), by = r.o }
+			out[#out + 1] = { id = r.id, k = r.d.k, n = r.d.n, go = amount(r.d.go), at = amount(r.d.at), by = decidedBy(r) }
 		end
 	end
 	table.sort(out, function(a, b) if a.at ~= b.at then return a.at < b.at end; return a.id < b.id end)

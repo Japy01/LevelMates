@@ -120,9 +120,10 @@ function WP.AnnounceClaim(claimId, where)
 	local d, r = BT.Decision(claimId)
 	if not d or d.s ~= "ok" then return false end
 	if where ~= "discord" then return WP.SayGuild(WP.ClaimLines(d)) end
-	-- a "once" bounty ended with its claim: what this session kept of it, else what the decision says
-	local b = BT.Kept(BT.IdBounty(claimId)) or { id = BT.IdBounty(claimId), t = "p", n = d.n }
-	return WP.SendDiscord(WP.DiscordLine("claim", b, d, claimId, r.o))
+	-- a "once" bounty ended with its claim: what this session kept of it, else what the decision says (its kind, and
+	-- the guild of a guild bounty); by = the officer who accepted, whoever marked it paid
+	local b = BT.Kept(BT.IdBounty(claimId)) or { id = BT.IdBounty(claimId), t = d.t == "g" and d.g and "g" or "p", n = d.t == "g" and d.g or d.n }
+	return WP.SendDiscord(WP.DiscordLine("claim", b, d, claimId, BT.DecidedBy(claimId) or r.o))
 end
 -- An officer's withdrawal, said in Discord (ev=end) from the withdraw box's button: the line is made before it goes.
 function WP.WithdrawToDiscord(id)
