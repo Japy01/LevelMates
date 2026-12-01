@@ -107,4 +107,5 @@ War.lua
 WarWatch.lua
 WarDeath.lua
 WarView.lua
+Bounty.lua
 Sim.lua
