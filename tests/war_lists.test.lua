@@ -88,3 +88,13 @@ assert(War.RemovePersonal("Pesado") and not War.Find("Pesado") and not War.Remov
 War.Seen("Malo Feo", "Bosque")
 local at, zone = War.LastSeen("Malo Feo")
 assert(at == time() and zone == "Bosque" and War.LastSeen("Nadie") == nil, "where and when")
+
+-- the lists are the guild's: built while the game still hides my guild (first login), they are built again once it
+-- is known, with no record changing
+War.AddKiller("Sigue Aqui")
+local guildName = STUB.player.guild
+STUB.player.guild = nil
+War.dirty = true
+assert(War.Find("Sigue Aqui") == nil, "guild unknown: an empty list")
+STUB.player.guild = guildName
+assert(War.Find("Sigue Aqui") and War.Find("Sigue Aqui").killer, "guild known: built again for it")

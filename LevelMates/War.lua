@@ -156,8 +156,9 @@ local function build()
 	return x
 end
 local index
-local function idx()
-	if War.dirty or not index then index = build(); War.dirty = false end
+local function idx()   -- built for one guild's store: another guild key (or "?" at first login, then the real one) rebuilds
+	local guild = ns.GuildKey()
+	if War.dirty or not index or index.guild ~= guild then index = build(); index.guild = guild; War.dirty = false end
 	return index
 end
 local function lookup(byName, byFirst, name)
