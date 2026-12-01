@@ -185,10 +185,17 @@ ns.On("LM_LOADED", function()
 	Bool(notices, "rareNotices", L.OPT_RARE, L.OPT_RARE_TT)
 	Bool(notices, "trainerNotices", L.OPT_TRAINER, L.OPT_TRAINER_TT)
 	Bool(notices, "restedNotices", L.OPT_RESTED_NOTICE, L.OPT_RESTED_NOTICE_TT)
+	Header(notices, L.OPT_NOTICE_WAR)
+	Bool(notices, "warSkull", L.OPT_WAR_SKULL, L.OPT_WAR_SKULL_TT, function() ns.WarWatch.Remark() end)
+	Bool(notices, "warScreen", L.OPT_WAR_SCREEN, L.OPT_WAR_SCREEN_TT)
+	Bool(notices, "warSound", L.OPT_WAR_SOUND, L.OPT_WAR_SOUND_TT)
+	Bool(notices, "warChat", L.OPT_WAR_CHAT, L.OPT_WAR_CHAT_TT)
+	Bool(notices, "warSightScreen", L.OPT_WAR_SIGHT_SCREEN, L.OPT_WAR_SIGHT_SCREEN_TT)
+	Bool(notices, "warAsk", L.OPT_WAR_ASK, L.OPT_WAR_ASK_TT)
 	Settings.RegisterAddOnCategory(category)
 end)
 
-S.QUIET_KEYS = { "matchNotices", "palNotices", "restedNotices", "wishNotices", "wishRollAlerts", "wishLootAlerts", "levelNotices", "rareNotices", "askNotices", "trainerNotices", "screenNotices", "sound", "stripNotices", "dingBanner" }
+S.QUIET_KEYS = { "matchNotices", "palNotices", "restedNotices", "wishNotices", "wishRollAlerts", "wishLootAlerts", "levelNotices", "rareNotices", "askNotices", "trainerNotices", "screenNotices", "sound", "stripNotices", "dingBanner", "warSightScreen" }
 function S.IsQuiet() return ns.db.settings.quietSaved ~= nil end
 -- On: the lesser notices off, what they were kept to come back; off: as they were.
 function S.SetQuiet(on)
