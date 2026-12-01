@@ -192,7 +192,7 @@ L.BUILD_LINK = "%s's build"; L.BUILD_CLICK = "Click to view: %s"
 
 -- Cemetery
 L.FEED_DTH = "died at level %d in %s"; L.BTN_CEMETERY = "Cemetery"; L.BTN_WALL_ALL = "Whole wall"; L.FEED_CEMETERY_SUB = "Cemetery: %d deaths in the guild this week."
-L.OPT_DEATHS = "My deaths on the wall"; L.OPT_DEATHS_TT = "Your deaths appear on the guild wall with your level and zone. Nothing from combat."
+L.OPT_DEATHS = "My deaths on the wall"; L.OPT_DEATHS_TT = "Your deaths appear on the guild wall with your level and zone, and a killer already on the guild's war list counts one more death. Nothing else from combat."
 
 -- Trainer
 L.TRAINER_NEW = "Level %d: %d new spells at your trainer (%s)."; L.TRAINER_EVEN = "Level %d: visit your trainer for new spells."
@@ -527,6 +527,7 @@ L.WAR_DECLARE_PROMPT = "The guild to declare war on, and a note after a comma (o
 L.WAR_TO_MINE = "My list"; L.WAR_TO_GUILD = "Guild's list"; L.WAR_NO = "No"
 L.WAR_DEATH_ASK = "%s killed you. Where do you add them?\n(A note below, optional.)"
 L.WAR_DEATH_AGAIN = "%s killed you again: %d deaths to the guild."
+L.WAR_DEATH_AGAIN_MINE = "%s killed you again (not told to the guild: \"My deaths on the wall\" is off)."
 L.WAR_ADDED_MINE = "%s is on your list."; L.WAR_ADDED_GUILD = "%s is on the guild's list."; L.WAR_REMOVED = "%s removed (%d)."; L.WAR_REMOVED_MINE = "%s is off your list."
 L.WAR_DECLARED = "War declared on %s."; L.WAR_RETIRED = "The war with %s is over."; L.WAR_NOT_FOUND = "%s is not on the lists."
 L.WAR_WHICH = "%s could be %s: write the full name."

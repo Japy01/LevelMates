@@ -84,3 +84,20 @@ local logged = 0
 for i = p0 + 1, #STUB.printed do if STUB.printed[i]:find("death recap", 1, true) then logged = logged + 1 end end
 assert(logged == 1, "no recap API: logged once, got " .. logged)
 ns.db.settings.debug = false
+-- "My deaths on the wall" off: a killer already on the guild's list counts no more for the guild (nothing sent); a chat
+-- line here, and my own list counts it when they are on it
+ns.db.settings.shareDeaths = false
+STUB.Receive("LVLM2", C.Encode("wk", STUB.Rec{ id = War.KillerId("Callado Uno", "Mario"), n = "Callado Uno", k = 2, w = "Mario", z = "Durotar" }), "GUILD", "Mario-Testrealm")
+War.AddPersonal("Callado Uno")
+local sent0, p1 = #STUB.sent, #STUB.printed
+STUB.recaps = { { id = 200, events = { hit("Callado Uno", "Player-1-C1", 12000) } } }
+die()
+local wkSent = false
+for i = sent0 + 1, #STUB.sent do if (C.Decode(STUB.sent[i].msg)) == "wk" then wkSent = true end end
+assert(not wkSent and War.Find("Callado Uno").killer.k == 2, "nothing to the guild")
+assert(War.Find("Callado Uno").personal.k == 2, "my own list counts it")
+assert(said(p1, string.format(L.WAR_DEATH_AGAIN_MINE, "Callado Uno")) and #asked == 4, "a chat line here, no question")
+ns.db.settings.shareDeaths = true
+STUB.recaps = { { id = 201, events = { hit("Callado Uno", "Player-1-C1", 13000) } } }
+die()
+assert(War.Find("Callado Uno").killer.k == 3, "on: one more for the guild")

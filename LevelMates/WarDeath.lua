@@ -3,7 +3,8 @@
 -- It is the one written exception to "nothing from combat" (spec 2026-12-01-levelmates-war-list-design; README,
 -- Privacy; tests/policy.test.mjs allows the call only in this file). The killer is the player closest to the death
 -- within its last 20 seconds; an empty, hidden or repeated recap is no killer. A killer already on the guild's list
--- counts one more death at once; anyone else is offered to the lists (WarView asks).
+-- counts one more death at once while "My deaths on the wall" is on (off: a chat line here, my own list counts it);
+-- anyone else is offered to the lists (WarView asks).
 local _, ns = ...
 local WD = {}
 ns.WarDeath = WD
@@ -71,10 +72,15 @@ function WD.OnDead()
 	if War.UnitName("target") == killer.n then killer.c, killer.g = War.UnitClass("target"), War.UnitGuild("target") end
 	WD.last = { n = killer.n, at = GetTime() }
 	local found = War.Find(killer.n)
-	if found and found.killer then   -- already on the guild's list: one more death, no question
-		War.AddKiller(found.killer.n, { kill = true, c = killer.c, g = killer.g })
-		local now = War.Find(found.killer.n)
-		if now and now.killer then ns.Chat(L.WAR_DEATH_AGAIN, now.killer.n, now.killer.k) end
+	if found and found.killer then   -- already on the guild's list: no question
+		if ns.db.settings.shareDeaths then   -- one more death for the guild, only while my deaths are shared
+			War.AddKiller(found.killer.n, { kill = true, c = killer.c, g = killer.g })
+			local now = War.Find(found.killer.n)
+			if now and now.killer then ns.Chat(L.WAR_DEATH_AGAIN, now.killer.n, now.killer.k) end
+		else   -- here only: a chat line, and my own list counts it when they are on it
+			if found.personal then War.AddPersonal(found.personal.n, { kill = true }) end
+			ns.Chat(L.WAR_DEATH_AGAIN_MINE, found.killer.n)
+		end
 		return
 	end
 	if ns.db.settings.warAsk then ns.Fire("LM_WAR_KILLED_BY", killer) end

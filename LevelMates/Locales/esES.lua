@@ -193,7 +193,7 @@ L.BUILD_LINK = "Build de %s"; L.BUILD_CLICK = "Haz clic para verla: %s"
 
 -- Cementerio
 L.FEED_DTH = "murió a nivel %d en %s"; L.BTN_CEMETERY = "Cementerio"; L.BTN_WALL_ALL = "Todo el muro"; L.FEED_CEMETERY_SUB = "Cementerio: %d muertes en la hermandad esta semana."
-L.OPT_DEATHS = "Mis muertes en el muro"; L.OPT_DEATHS_TT = "Tus muertes salen en el muro de la hermandad con tu nivel y zona. Nada de combate."
+L.OPT_DEATHS = "Mis muertes en el muro"; L.OPT_DEATHS_TT = "Tus muertes salen en el muro de la hermandad con tu nivel y zona, y un asesino que ya está en la lista de guerra de la hermandad suma una muerte. Nada más de combate."
 
 -- Entrenador
 L.TRAINER_NEW = "Nivel %d: %d hechizos nuevos en tu entrenador (%s)."; L.TRAINER_EVEN = "Nivel %d: pasa por tu entrenador a por hechizos nuevos."
@@ -528,6 +528,7 @@ L.WAR_DECLARE_PROMPT = "La hermandad a la que declaras la guerra y, tras una com
 L.WAR_TO_MINE = "En mi lista"; L.WAR_TO_GUILD = "En la de la hermandad"; L.WAR_NO = "No"
 L.WAR_DEATH_ASK = "Te ha matado %s. ¿Dónde lo apuntas?\n(Debajo, una nota opcional.)"
 L.WAR_DEATH_AGAIN = "%s te ha vuelto a matar: %d muertes a la hermandad."
+L.WAR_DEATH_AGAIN_MINE = "%s te ha vuelto a matar (no se dice a la hermandad: «Mis muertes en el muro» está apagado)."
 L.WAR_ADDED_MINE = "%s está en tu lista."; L.WAR_ADDED_GUILD = "%s está en la lista de la hermandad."; L.WAR_REMOVED = "%s quitado (%d)."; L.WAR_REMOVED_MINE = "%s ya no está en tu lista."
 L.WAR_DECLARED = "Guerra declarada a %s."; L.WAR_RETIRED = "Se acabó la guerra con %s."; L.WAR_NOT_FOUND = "%s no está en las listas."
 L.WAR_WHICH = "%s puede ser %s: escribe el nombre completo."
