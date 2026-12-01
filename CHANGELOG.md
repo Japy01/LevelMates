@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Bounties** (Guild > War > Bounties): the guild master and officers put a price on a listed killer's head or on a guild at war: gold and/or DKP, once or each head (with a daily cap per hunter), ending in 1 day to 4 weeks or with no date. A **wanted poster** shows to everyone online (Options > Notices > "Show wanted posters"); notices and sightings of that enemy say the reward.
+- **Claim bounty**: kill an enemy with a bounty while they are your target and you were fighting in the last 10 seconds (only your target's death and your combat flag are looked at, never the combat log), and claim it then or from the tab for 15 minutes. Officers accept or reject (a claim accepted by the hunter himself shows as "self-approved"): accepted DKP goes to the loot book once, accepted gold is owed until marked paid (the addon never moves gold). The tab lists the claims, the gold owed and the hunters; the wall says who put a price on a head and who claimed it.
+- **Announce it**: officers say a bounty or a claimed head in guild chat (the poster in a few lines) or in the guild's Discord channel with a `[LMB1 ...]` line for a bot (docs/discord-tag.md), each from a click.
+
 ## 0.10.0
 
 - **War list** (Guild > War): the guild's killers and the guilds at war, plus your own list (this account only, never sent). Anyone adds a player who killed them, one record per victim, summed for the guild; whoever added it removes their own and officers remove any. Only the guild master and officers declare and end wars; any member of that guild counts.

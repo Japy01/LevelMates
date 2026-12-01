@@ -66,7 +66,7 @@ Todo lo compartido usa el sistema de registros del tablón (`Sync.lua`). Ids con
 
 - **Personal:** `ns.db.warPersonal[NameKey] = { n, c, g, nt, k, at }`, solo local.
 - **Muro:** el tipo `fe` amplía su lista con `bty` (recompensa puesta) y `bhd` (cabeza cobrada). Las versiones antiguas descartan esas entradas (la validación es estricta); no rompe nada.
-- **Discord (fase 2):** formato `[LMB1 id=<recompensa> ev=new|claim|end t=p|g n=<Nombre_Apellido> g=<Hermandad> c=<CLASE> go=<oro> dk=<dkp> by=<oficial> k=<cazador>]` + texto para personas. Mismas reglas que `docs/discord-tag.md` (valores sin espacios —`_`—, sin `[ ] = |`; la línea entera ≤ 236 bytes; la marca primero). Se documenta en `docs/discord-tag.md` como un segundo formato.
+- **Discord (fase 2):** formato `[LMB1 id=<recompensa> ev=new|claim|end t=p|g n=<Nombre_Apellido> g=<Hermandad> c=<CLASE> go=<oro> dk=<dkp> by=<oficial> k=<cazador> cl=<reclamación> rp=once|each ex=<fin>]` + texto para personas. `k` y `cl` (el id de la reclamación `wc`, ≤ 24 caracteres, para que el bot no cuente dos veces una reclamación anunciada dos veces) van solo en `ev=claim`; `ex` (fin en minutos desde 1970, UTC) solo en `ev=new`. Mismas reglas que `docs/discord-tag.md` (valores sin espacios —`_`—, sin `[ ] = |`; la línea entera ≤ 236 bytes; la marca primero). Se documenta en `docs/discord-tag.md` como un segundo formato.
 
 ## Piezas
 
