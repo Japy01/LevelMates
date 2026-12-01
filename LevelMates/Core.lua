@@ -8,7 +8,7 @@ local DEFAULTS = {
 	matchNotices = true, helpNotices = true, lfgNotices = true, palNotices = true, restedNotices = true, goalNotices = true, wishNotices = true, screenNotices = true, levelNotices = true, shareProfessions = true, shareFeed = true, feedLoot = true, rareNotices = true, mapPins = true, mapNames = true, shareBank = true, shareGear = true, readChatAds = true, shareBuild = true, shareDeaths = true, trainerNotices = true, groupXp = true, askNotices = true, shareAlts = true, sharePoints = true, shareAchievements = true, ink = 4, theme = "dark", sound = true, minimap = true, stripNotices = true, dingBanner = true, levelBar = true, boardScale = 100, discordTag = true, discordTagOff = false,
 	transport = "auto", debug = false, language = "auto",
 	wishRollAlerts = true, wishLootAlerts = true,
-	warSkull = true, warScreen = true, warSound = true, warChat = true, warSightScreen = false, warAsk = true,   -- the war list's notices (spec 2026-12-01)
+	warSkull = true, warScreen = true, warSound = true, warChat = true, warSightScreen = false, warAsk = true, warPoster = true,   -- the war list's notices and wanted posters (spec 2026-12-01)
 }
 
 ns.DEFAULTS = DEFAULTS
