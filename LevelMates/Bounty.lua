@@ -190,16 +190,18 @@ function BT.Claims()
 end
 -- An officer's decision on a claim: its data and its record, or nil.
 function BT.Decision(claimId) local r = claimId and S.Get("wa", claimId); return r and r.d or nil, r end
--- Accepted claims on a bounty: of one hunter (else anyone's), killed at or after a time (else ever), but one.
-function BT.Accepted(bountyId, hunter, since, except)
+-- Two kills on the same day for the daily cap: less than 24 h apart, before or after.
+local function sameDay(at1, at2) return math.abs(at1 - at2) < BT.DAY end
+-- Accepted claims on a bounty: of one hunter (else anyone's), killed within 24 h of a kill (else ever), but one.
+function BT.Accepted(bountyId, hunter, around, except)
 	local n, key = 0, hunter and ns.NameKey(hunter)
 	for _, r in ipairs(S.List("wa")) do
-		if r.d.s == "ok" and r.id ~= except and idBounty(r.id) == bountyId and (not key or idHunter(r.id) == key) and amount(r.d.at) >= (since or 0) then n = n + 1 end
+		if r.d.s == "ok" and r.id ~= except and idBounty(r.id) == bountyId and (not key or idHunter(r.id) == key) and (not around or sameDay(amount(r.d.at), around)) then n = n + 1 end
 	end
 	return n
 end
 -- Why a hunter may not claim this bounty for a kill at that time, or nil: "gone" (expired or withdrawn), "paid" (once,
--- and paid), "waiting" (once, and their claim waits), "cap" (each head: as many claims in the 24 h before as it allows).
+-- and paid), "waiting" (once, and their claim waits), "cap" (each head: as many claims within 24 h of it as it allows).
 function BT.Blocked(b, hunter, at)
 	if not b then return "gone" end
 	local key, mine = ns.NameKey(hunter), 0
@@ -209,7 +211,7 @@ function BT.Blocked(b, hunter, at)
 			local d = S.Get("wa", r.id)
 			if not (d and d.d.s == "no") then
 				if b.rp == "once" then return "waiting" end
-				if amount(r.d.at) > at - BT.DAY and amount(r.d.at) <= at then mine = mine + 1 end
+				if sameDay(amount(r.d.at), at) then mine = mine + 1 end
 			end
 		end
 	end
@@ -305,7 +307,7 @@ function BT.Accept(claimId)
 	if not b then ns.Say(L.BTY_GONE); return false, "gone" end
 	local at = amount(c.d.at)
 	if b.rp == "once" and BT.Accepted(b.id, nil, nil, claimId) > 0 then ns.Say(L.BTY_BLOCKED_PAID); return false, "paid" end
-	if b.rp == "each" and BT.Accepted(b.id, c.o, at - BT.DAY + 1, claimId) >= b.cap then ns.Say(L.BTY_BLOCKED_CAP); return false, "cap" end
+	if b.rp == "each" and BT.Accepted(b.id, c.o, at, claimId) >= b.cap then ns.Say(L.BTY_BLOCKED_CAP); return false, "cap" end
 	local lk
 	if b.dk > 0 then
 		lk = ns.Loot.Post(c.o, b.dk, "adj", ns.CutUtf8(string.format(L.BTY_DKP_REASON, c.d.n), 80), { operation = claimId })
