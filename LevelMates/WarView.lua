@@ -8,6 +8,7 @@ local L, War = ns.L, ns.War
 WV.view, WV.mine = "killers", false   -- "killers" | "guilds"; my own list in place of the guild's killers
 WV.SKULL_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 WV.GUILD_ICON = "Interface\\Icons\\Ability_DualWield"
+WV.LAST_KILLER = 600   -- /lm guerra apuntar with no name takes my last killer only within 10 minutes of that death
 
 local function found(q, ...)
 	if q == "" then return true end
@@ -68,7 +69,8 @@ function WV.Fill(rows, list)
 				r.group:SetText(e.by or "")
 				r.xph:SetText(date("%d/%m/%Y", e.v))
 			else
-				if e.c then B.SetClassIcon(r.icon, e.c); r.icon:SetDesaturated(false) else setIcon(r, WV.SKULL_ICON, false) end
+				if e.c then B.SetClassIcon(r.icon, e.c); r.icon:SetDesaturated(false) end
+				if not e.c or not r.icon:IsShown() then setIcon(r, WV.SKULL_ICON, false) end   -- no class, or one the client has no icon for
 				r.name:SetText(e.n)
 				if e.c then r.name:SetTextColor(B.ClassColor(e.c)) end
 				r.level:SetText(string.format("%d", e.k)); r.level:SetTextColor(1, 0.35, 0.3)
@@ -130,11 +132,14 @@ end
 -- A row's click: what can be done with it (each entry from a click).
 function WV.Click(item, owner)
 	local e = item.e
+	if item.kind == "guild" and not War.CanDeclare() then return end   -- a member can do nothing with a war: no empty menu
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle(e.n)
 		if item.kind == "killer" then
 			root:CreateButton(L.WAR_MENU_TO_MINE, function() if War.AddPersonal(e.n, { c = e.c, g = e.g, nt = e.nt }) then ns.Say(L.WAR_ADDED_MINE, e.n) end end)
-			if War.MayRemove(e) then root:CreateButton(L.WAR_MENU_REMOVE, function() ns.Say(L.WAR_REMOVED, e.n, War.RemoveKiller(e.n)) end) end
+			if War.MayRemove(e) then   -- an officer's takes every victim's record, and says so
+				root:CreateButton(War.CanDeclare() and L.WAR_MENU_REMOVE_ALL or L.WAR_MENU_REMOVE, function() ns.Say(L.WAR_REMOVED, e.n, War.RemoveKiller(e.n)) end)
+			end
 		elseif item.kind == "personal" then
 			root:CreateButton(L.WAR_MENU_TO_GUILD, function() if War.AddKiller(e.n, { c = e.c, g = e.g, nt = e.nt, k = e.k }) then ns.Say(L.WAR_ADDED_GUILD, e.n) end end)
 			root:CreateButton(L.WAR_MENU_REMOVE_MINE, function() if War.RemovePersonal(e.n) then ns.Say(L.WAR_REMOVED_MINE, e.n) end end)
@@ -154,6 +159,12 @@ local function boxText(dialog)
 	local eb = dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.EditBox)
 	return eb and eb:GetText() or ""
 end
+-- Longer than a record keeps (War.Clean cuts it): said once the record is written.
+local function long(text, max) text = strtrim(tostring(text or "")); return #text > max end
+local function sayCut(cut) if cut then ns.Say(L.WAR_CUT) end end
+-- The boxes: Enter does what the first button does and closes; Esc closes.
+local function onEnter(accept) return function(self) local dialog = self:GetParent(); accept(dialog); dialog:Hide() end end
+local function onEscape(self) self:GetParent():Hide() end
 -- My target, when it is a player who could be an enemy: { n, c, g }, or nil.
 function WV.Target()
 	if not War.UnitIsPlayer("target") then return nil end
@@ -167,17 +178,25 @@ end
 local function addFromBox(dialog, guild)
 	local raw, note = WV.SplitNote(boxText(dialog))
 	local name, info, t = War.CleanName(raw), { nt = note }, WV.addTarget
-	if t and name == t.n then info.c, info.g = t.c, t.g end
+	if t and War.SameName(name, t.n) then name, info.c, info.g = t.n, t.c, t.g end
+	local ok
 	if guild then
-		if War.AddKiller(name, info) then ns.Say(L.WAR_ADDED_GUILD, name) end
-	elseif War.AddPersonal(name, info) then ns.Say(L.WAR_ADDED_MINE, name) end
+		ok = War.AddKiller(name, info)
+		if ok then ns.Say(L.WAR_ADDED_GUILD, name) end
+	else
+		ok = War.AddPersonal(name, info)
+		if ok then ns.Say(L.WAR_ADDED_MINE, name) end
+	end
+	if ok then sayCut(long(raw, War.NAME) or long(note, War.NOTE)) end
 end
 function WV.AskAdd()
 	StaticPopupDialogs.LEVELMATES_WAR_ADD = StaticPopupDialogs.LEVELMATES_WAR_ADD or {
 		text = L.WAR_ADD_PROMPT, button1 = L.WAR_TO_MINE, button2 = CANCEL, button3 = L.WAR_TO_GUILD,
-		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, timeout = 0, whileDead = true, hideOnEscape = true,
+		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, maxBytes = War.NAME + War.NOTE + 3, timeout = 0, whileDead = true, hideOnEscape = true,
 		OnAccept = function(self) addFromBox(self, false) end,
 		OnAlt = function(self) addFromBox(self, true) end,
+		EditBoxOnEnterPressed = onEnter(function(dialog) addFromBox(dialog, false) end),
+		EditBoxOnEscapePressed = onEscape,
 	}
 	WV.addTarget = WV.Target()
 	local dialog = StaticPopup_Show("LEVELMATES_WAR_ADD")
@@ -186,15 +205,21 @@ function WV.AskAdd()
 end
 
 -- "Declare war" (officers): a guild and a note.
+function WV.DeclareFromBox(dialog)
+	local name, note = WV.SplitNote(boxText(dialog))
+	if War.Declare(name, note) then
+		ns.Say(L.WAR_DECLARED, War.Clean(name, War.NAME))
+		sayCut(long(name, War.NAME) or long(note, War.NOTE))
+	end
+end
 function WV.AskDeclare()
 	if not War.CanDeclare() then ns.Say(L.WAR_NOT_OFFICER); return end
 	StaticPopupDialogs.LEVELMATES_WAR_DECLARE = StaticPopupDialogs.LEVELMATES_WAR_DECLARE or {
 		text = L.WAR_DECLARE_PROMPT, button1 = L.WAR_DECLARE, button2 = CANCEL,
-		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self)
-			local name, note = WV.SplitNote(boxText(self))
-			if War.Declare(name, note) then ns.Say(L.WAR_DECLARED, War.Clean(name, War.NAME)) end
-		end,
+		hasEditBox = true, maxLetters = War.NAME + War.NOTE + 2, maxBytes = War.NAME + War.NOTE + 3, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) WV.DeclareFromBox(self) end,
+		EditBoxOnEnterPressed = onEnter(function(dialog) WV.DeclareFromBox(dialog) end),
+		EditBoxOnEscapePressed = onEscape,
 	}
 	StaticPopup_Show("LEVELMATES_WAR_DECLARE")
 end
@@ -204,21 +229,32 @@ end
 local function addFromDeath(dialog, guild)
 	local k = dialog and dialog.data or WV.pendingDeath
 	if not k then return end
-	local info = { c = k.c, g = k.g, nt = boxText(dialog), kill = true }
+	local note = boxText(dialog)
+	local info = { c = k.c, g = k.g, nt = note, kill = true }
+	local ok
 	if guild then
-		if War.AddKiller(k.n, info) then ns.Say(L.WAR_ADDED_GUILD, k.n) end
-	elseif War.AddPersonal(k.n, info) then ns.Say(L.WAR_ADDED_MINE, k.n) end
+		ok = War.AddKiller(k.n, info)
+		if ok then ns.Say(L.WAR_ADDED_GUILD, k.n) end
+	else
+		ok = War.AddPersonal(k.n, info)
+		if ok then ns.Say(L.WAR_ADDED_MINE, k.n) end
+	end
+	if ok then sayCut(long(note, War.NOTE)) end
 end
 function WV.AskDeath(killer)
 	if type(killer) ~= "table" or not killer.n then return end
 	StaticPopupDialogs.LEVELMATES_WAR_DEATH = StaticPopupDialogs.LEVELMATES_WAR_DEATH or {
 		text = L.WAR_DEATH_ASK, button1 = L.WAR_TO_MINE, button2 = L.WAR_NO, button3 = L.WAR_TO_GUILD,
-		hasEditBox = true, maxLetters = War.NOTE, timeout = 0, whileDead = true, hideOnEscape = true,
+		hasEditBox = true, maxLetters = War.NOTE, maxBytes = War.NOTE + 1, timeout = 0, whileDead = true, hideOnEscape = true,
 		OnAccept = function(self) addFromDeath(self, false) end,
 		OnAlt = function(self) addFromDeath(self, true) end,
+		OnCancel = function() WV.pendingDeath = nil end,   -- No: nothing
+		OnHide = function() WV.pendingDeath = nil end,     -- closed, whichever way
+		EditBoxOnEnterPressed = onEnter(function(dialog) addFromDeath(dialog, false) end),
+		EditBoxOnEscapePressed = onEscape,
 	}
-	WV.pendingDeath = killer
 	local dialog = StaticPopup_Show("LEVELMATES_WAR_DEATH", killer.n, nil, killer)
+	WV.pendingDeath = killer   -- after the show: a box replaced by this one clears it on hiding
 	if dialog then dialog.data = killer end
 end
 ns.On("LM_WAR_KILLED_BY", WV.AskDeath)
@@ -238,12 +274,12 @@ function WV.Slash(rest)
 		if guild then args = more end
 		local raw, note = WV.SplitNote(args)
 		local info = { nt = note }
-		local name = War.CleanName(raw)
-		if not name then
-			local t = WV.Target()
-			if t then name, info.c, info.g = t.n, t.c, t.g else name = ns.WarDeath.Last() end
+		local name, t = War.CleanName(raw), WV.Target()
+		if name and t and War.SameName(name, t.n) then name, info.c, info.g = t.n, t.c, t.g   -- typed my target's name
+		elseif not name then
+			if t then name, info.c, info.g = t.n, t.c, t.g else name = ns.WarDeath.Last(WV.LAST_KILLER) end
 		end
-		if not name then ns.Say(L.WAR_CMD_USAGE); return end
+		if not name then WV.AskAdd(); return end   -- nobody to add: the box asks a name
 		if guild then
 			if War.AddKiller(name, info) then ns.Say(L.WAR_ADDED_GUILD, name) end
 		elseif War.AddPersonal(name, info) then ns.Say(L.WAR_ADDED_MINE, name) end

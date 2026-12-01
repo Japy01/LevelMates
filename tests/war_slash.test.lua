@@ -24,15 +24,25 @@ lm("guerra apuntar hermandad Tercero, ladrón de menas")
 assert(War.Find("Tercero").killer and War.Find("Tercero").killer.nt == "ladrón de menas", "a name and a note to the guild's")
 lm("war add guild , campea")
 assert(War.Find("Objetivo Malo").killer and War.Find("Objetivo Malo").killer.nt == "campea" and War.Find("Objetivo Malo").killer.c == "HUNTER", "no name: my target, to the guild's")
--- no target: my last killer; nothing at all: the usage line
+-- no target: my last killer, when that death was in the last 10 minutes; else (or nothing at all) the box asks a name
 STUB.units.target = nil
-ns.WarDeath.last = { n = "Ultimo Asesino" }
+ns.WarDeath.last = { n = "Ultimo Asesino", at = GetTime() - 590 }
 lm("guerra apuntar")
 assert(War.Find("Ultimo Asesino") and War.Find("Ultimo Asesino").personal, "my last killer")
-ns.WarDeath.last = nil
-p = #STUB.printed
+ns.WarDeath.last = { n = "Viejo Asesino", at = GetTime() - 610 }
+STUB.lastPopup = nil
 lm("guerra apuntar")
-assert(said(p, L.WAR_CMD_USAGE), "nothing to add: the usage")
+assert(not War.Find("Viejo Asesino") and STUB.lastPopup == "LEVELMATES_WAR_ADD", "a death too long ago: the box asks a name")
+ns.WarDeath.last = nil
+STUB.lastPopup = nil
+lm("guerra apuntar")
+assert(STUB.lastPopup == "LEVELMATES_WAR_ADD", "nothing to add: the box asks a name")
+-- a typed name that is my target's: its class and guild come along
+STUB.units.target = { name = "Tecleado", surname = "Bien", player = true, classFile = "DRUID", guild = "Los Grises" }
+lm("guerra apuntar tecleado bien")
+m = War.Find("Tecleado Bien")
+assert(m and m.personal and m.personal.c == "DRUID" and m.personal.g == "Los Grises", "the target's class and guild")
+STUB.units.target = nil
 -- quitar
 p = #STUB.printed
 lm("guerra quitar Tercero")

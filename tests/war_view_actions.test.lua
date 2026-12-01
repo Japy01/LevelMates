@@ -26,7 +26,8 @@ click("Solo De Mario")
 assert(STUB.MenuEntry(L.WAR_MENU_TO_MINE) and not STUB.MenuEntry(L.WAR_MENU_REMOVE), "someone else's: no remove")
 STUB.iAmOfficer = true
 click("Solo De Mario")
-STUB.MenuEntry(L.WAR_MENU_REMOVE).cb()
+assert(not STUB.MenuEntry(L.WAR_MENU_REMOVE) and STUB.MenuEntry(L.WAR_MENU_REMOVE_ALL), "an officer's Remove says it takes every victim's record")
+STUB.MenuEntry(L.WAR_MENU_REMOVE_ALL).cb()
 STUB.iAmOfficer = false
 STUB.Advance(1)
 assert(not War.Find("Solo De Mario") and not row("Solo De Mario"), "an officer removes anyone's")
@@ -65,6 +66,29 @@ STUB.lastDialog.EditBox:SetText("Mario, broma")
 StaticPopupDialogs.LEVELMATES_WAR_ADD.OnAccept(STUB.lastDialog)
 assert(not War.Find("Mario"), "a guildmate is refused")
 
+-- Enter in the box adds to my list and closes; Esc closes; a name or a note too long is cut and said
+WV.addButton.scripts.OnClick(WV.addButton)
+STUB.lastDialog.EditBox:SetText("Con Enter, nota")
+StaticPopupDialogs.LEVELMATES_WAR_ADD.EditBoxOnEnterPressed(STUB.lastDialog.EditBox)
+assert(War.Find("Con Enter") and War.Find("Con Enter").personal and not STUB.lastDialog:IsShown(), "Enter: to my list, closed")
+WV.addButton.scripts.OnClick(WV.addButton)
+StaticPopupDialogs.LEVELMATES_WAR_ADD.EditBoxOnEscapePressed(STUB.lastDialog.EditBox)
+assert(not STUB.lastDialog:IsShown(), "Esc closes")
+WV.addButton.scripts.OnClick(WV.addButton)
+STUB.lastDialog.EditBox:SetText("Nombre Largo" .. string.rep("o", 60) .. ", corta")
+local printed = #STUB.printed
+B.frame:Hide()
+StaticPopupDialogs.LEVELMATES_WAR_ADD.OnAccept(STUB.lastDialog)
+local cutSaid = false
+for i = printed + 1, #STUB.printed do if STUB.printed[i]:find(L.WAR_CUT, 1, true) then cutSaid = true end end
+assert(cutSaid, "too long: said it was cut")
+B.ShowTab("war")
+-- an unknown class word: the skull
+STUB.Receive("LVLM2", C.Encode("wk", STUB.Rec{ id = War.KillerId("Clase Rara", "Mario"), n = "Clase Rara", c = "WIZARD", k = 1, w = "Mario", z = "Durotar" }), "GUILD", "Mario-Testrealm")
+STUB.Advance(1)
+r = row("Clase Rara")
+assert(r and r.icon.texture == WV.SKULL_ICON and r.icon:IsShown(), "an unknown class: the skull")
+
 -- "Declare war" and the guild's menu: officers only
 WV.view = "guilds"; B.Refresh()
 WV.AskDeclare()
@@ -77,6 +101,11 @@ StaticPopupDialogs.LEVELMATES_WAR_DECLARE.OnAccept(STUB.lastDialog)
 STUB.Advance(1)
 r = row("Los Rojos")
 assert(r and r.zone.text == "nos atacan en el cruce" and r.group.text == "Tester", "declared")
+STUB.iAmOfficer = false
+STUB.lastMenu = nil
+click("Los Rojos")
+assert(STUB.lastMenu == nil, "a member's click on a guild at war: no menu")
+STUB.iAmOfficer = true
 click("Los Rojos")
 STUB.MenuEntry(L.WAR_MENU_RETIRE).cb()
 assert(#War.Guilds() == 0, "an officer ends it")

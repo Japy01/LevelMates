@@ -67,8 +67,14 @@ function WD.IsMate(name)
 	return false
 end
 
--- The last killer read, for /lm guerra apuntar with no name and no target.
-function WD.Last() return WD.last and WD.last.n or nil end
+-- The last killer read, for /lm guerra apuntar with no name and no target; with within, only if that death was at
+-- most that many seconds ago.
+function WD.Last(within)
+	local l = WD.last
+	if not l then return nil end
+	if within and not (l.at and GetTime() - l.at <= within) then return nil end
+	return l.n
+end
 
 function WD.OnDead()
 	if not ns.db or inBattleground() then return end

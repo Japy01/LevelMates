@@ -350,13 +350,25 @@ AddonCompartmentFrame = { RegisterAddon = function(_, info) STUB.compartment = i
 C_QuestLog.GetTitleForQuestID = function(id) return "Quest " .. id end
 StaticPopupDialogs = {}
 -- Mainline dialogs expose their edit box as dialog.EditBox / dialog:GetEditBox() (GameDialog.xml, parentKey="EditBox").
-function StaticPopup_Show(which)
+-- The dialog's OnHide runs when it hides; STUB.PressPopup(1|2|3) clicks button1 (OnAccept), button2 (OnCancel) or
+-- button3 (OnAlt) of the last one and hides it unless the handler returns true, as the client does.
+function StaticPopup_Show(which, text1, text2, data)
 	local dialog = CreateFrame("Frame")
 	dialog.EditBox = setmetatable({ parent = dialog, shown = true }, Region)
 	function dialog:GetEditBox() return self.EditBox end
 	function dialog:GetEditBoxText() return self.EditBox:GetText() end
+	dialog.which, dialog.data = which, data
+	local info = StaticPopupDialogs[which]
+	if info and info.OnHide then dialog:SetScript("OnHide", function(self) info.OnHide(self) end) end
 	STUB.lastPopup, STUB.lastDialog = which, dialog
 	return dialog
+end
+function STUB.PressPopup(n)
+	local dialog = STUB.lastDialog
+	local info = dialog and StaticPopupDialogs[dialog.which]
+	local fn = info and ({ info.OnAccept, info.OnCancel, info.OnAlt })[n]
+	local keep = fn and fn(dialog, dialog.data)
+	if not keep then dialog:Hide() end
 end
 OKAY = "Okay"; CANCEL = "Cancel"
 STUB.sounds = {}
