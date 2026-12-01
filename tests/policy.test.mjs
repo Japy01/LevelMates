@@ -6,7 +6,10 @@ import path from 'node:path';
 const dir = process.argv[2] || 'LevelMates';
 const CLICK_ONLY = /\bpcall\(\s*SendChatMessage\b|\b(SendChatMessage|C_PartyInfo\.InviteUnit|InviteUnit|QuestLogPushQuest|ChatFrameUtil\.SendTell|ChatFrame_SendTell)\s*\(/;
 let bad = 0;
-for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.lua'))) {
+// every .lua of the addon, subfolders too (Locales/), as paths relative to it ("WarDeath.lua", "Locales/enUS.lua")
+const luaFiles = (sub = '') => fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap(e =>
+  e.isDirectory() ? luaFiles(path.join(sub, e.name)) : e.name.endsWith('.lua') ? [path.join(sub, e.name).split(path.sep).join('/')] : []);
+for (const f of luaFiles()) {
   const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/);
   lines.forEach((line, i) => {
     if (CLICK_ONLY.test(line)) {
@@ -16,8 +19,9 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.lua'))) {
       if (!ok) { bad++; console.error(`${f}:${i + 1}: click-only action outside a click handler: ${line.trim()}`); }
     }
     if (/COMBAT_LOG_EVENT|UNIT_SPELLCAST|UNIT_AURA|C_UnitAuras|C_Spell\.GetSpellCooldown/.test(line)) { bad++; console.error(`${f}:${i + 1}: combat API: ${line.trim()}`); }
-    // the one written exception (spec 2026-12-01, README Privacy): the death recap, read once after dying, only in WarDeath.lua
-    if (/C_DeathRecap/.test(line) && f !== 'WarDeath.lua') { bad++; console.error(`${f}:${i + 1}: C_DeathRecap outside WarDeath.lua: ${line.trim()}`); }
+    // the one written exception (spec 2026-12-01, README Privacy): the death recap, read once after dying, only in the
+    // addon's own WarDeath.lua; any mention elsewhere (C_DeathRecap, DeathRecap_GetEvents, DeathRecapFrame…) fails
+    if (/DeathRecap/.test(line) && f !== 'WarDeath.lua') { bad++; console.error(`${f}:${i + 1}: DeathRecap outside WarDeath.lua: ${line.trim()}`); }
   });
 }
 // Bindings.xml may only call global functions the addon defines.

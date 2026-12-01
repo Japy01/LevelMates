@@ -10,4 +10,5 @@ for (const t of fs.readdirSync('tests').filter(f => f.endsWith('.net.mjs'))) {
   const r = spawnSync('node', ['tests/' + t], { stdio: 'inherit' }); if (r.status) fail++;
 }
 const r1 = spawnSync('node', ['tests/policy.test.mjs'], { stdio: 'inherit' }); if (r1.status) fail++;
+const r2 = spawnSync('node', ['tests/policy_deathrecap.test.mjs'], { stdio: 'inherit' }); if (r2.status) fail++;
 process.exit(fail ? 1 : 0);
