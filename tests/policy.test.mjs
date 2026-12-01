@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 const dir = process.argv[2] || 'LevelMates';
 const CLICK_ONLY = /\bpcall\(\s*SendChatMessage\b|\b(SendChatMessage|C_PartyInfo\.InviteUnit|InviteUnit|QuestLogPushQuest|ChatFrameUtil\.SendTell|ChatFrame_SendTell)\s*\(/;
+// the war list's own chat (bounties: guild chat and Discord lines) goes through ns.SendChat: in its files that too is
+// click-only (spec 2026-12-01, phase 2)
+const WAR_FILE = /^(War|Bounty|WantedPoster)[^/]*\.lua$/;
+const WAR_CHAT = /\bns\.SendChat\s*\(/;
 let bad = 0;
 // every .lua of the addon, subfolders too (Locales/), as paths relative to it ("WarDeath.lua", "Locales/enUS.lua")
 const luaFiles = (sub = '') => fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap(e =>
@@ -12,7 +16,7 @@ const luaFiles = (sub = '') => fs.readdirSync(path.join(dir, sub), { withFileTyp
 for (const f of luaFiles()) {
   const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/);
   lines.forEach((line, i) => {
-    if (CLICK_ONLY.test(line)) {
+    if (CLICK_ONLY.test(line) || (WAR_FILE.test(f) && WAR_CHAT.test(line))) {
       // allowed only inside functions whose name says click/menu/slash, or the Board/Help action helpers
       const ctx = lines.slice(Math.max(0, i - 12), i + 1).join('\n');
       const ok = /OnClick|OnAccept|EditBoxOnEnterPressed|CreateButton\(|ns\.Slash\(|function [A-Z]\.(Invite|Whisper|Coming)\b|policy: click paths only/.test(ctx);
