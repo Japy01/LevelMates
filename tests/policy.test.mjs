@@ -16,6 +16,8 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.lua'))) {
       if (!ok) { bad++; console.error(`${f}:${i + 1}: click-only action outside a click handler: ${line.trim()}`); }
     }
     if (/COMBAT_LOG_EVENT|UNIT_SPELLCAST|UNIT_AURA|C_UnitAuras|C_Spell\.GetSpellCooldown/.test(line)) { bad++; console.error(`${f}:${i + 1}: combat API: ${line.trim()}`); }
+    // the one written exception (spec 2026-12-01, README Privacy): the death recap, read once after dying, only in WarDeath.lua
+    if (/C_DeathRecap/.test(line) && f !== 'WarDeath.lua') { bad++; console.error(`${f}:${i + 1}: C_DeathRecap outside WarDeath.lua: ${line.trim()}`); }
   });
 }
 // Bindings.xml may only call global functions the addon defines.
