@@ -162,3 +162,131 @@ function BT.Withdraw(id)
 	ended[id] = b
 	return true
 end
+------------------------------------------------------------------ claims
+-- "Died on my target": an enemy with a bounty dies while they are my target and I was in combat in the 10 s before.
+-- Only my target's basic state (UnitIsDead) and mine (UnitAffectingCombat), looked at twice a second while my target
+-- is an enemy with a bounty; nothing from the combat log (spec, the written exception, point 2). The officer who
+-- approves the claim is the proof.
+BT.COMBAT_WINDOW, BT.CLAIM_WINDOW, BT.POLL, BT.KEEP_KILLS = 10, 900, 0.5, 10
+BT.kills = {}   -- my kills of enemies with a bounty, this session, newest first: { b = the bounty's id, n, z, at = time(), claimed }
+local watching, ticker
+local lastCombat = -math.huge
+local function inCombat() local ok, yes = pcall(UnitAffectingCombat, "player"); return ok and ns.Plain(yes) == true end
+local function targetDead() local ok, yes = pcall(UnitIsDead, "target"); return ok and ns.Plain(yes) == true end
+local function stop() if ticker then ticker:Cancel(); ticker = nil end; watching = nil end
+
+-- Claims as the views want them, newest kill first: { id, b, n, z, at, hunter, v, s = nil (waiting) | "ok" | "no",
+-- pd, go, dk, by (who decided) }.
+function BT.Claims()
+	local out = {}
+	for _, r in ipairs(S.List("wc")) do
+		local c = { id = r.id, b = r.d.b, n = r.d.n, z = r.d.z, at = amount(r.d.at), hunter = r.o, v = r.v }
+		local dr = S.Get("wa", r.id)
+		if dr then c.s, c.pd, c.go, c.dk, c.by = dr.d.s, amount(dr.d.pd), amount(dr.d.go), amount(dr.d.dk), dr.o end
+		out[#out + 1] = c
+	end
+	table.sort(out, function(a, b) if a.at ~= b.at then return a.at > b.at end; return a.id < b.id end)
+	return out
+end
+-- An officer's decision on a claim: its data and its record, or nil.
+function BT.Decision(claimId) local r = claimId and S.Get("wa", claimId); return r and r.d or nil, r end
+-- Accepted claims on a bounty: of one hunter (else anyone's), killed at or after a time (else ever), but one.
+function BT.Accepted(bountyId, hunter, since, except)
+	local n, key = 0, hunter and ns.NameKey(hunter)
+	for _, r in ipairs(S.List("wa")) do
+		if r.d.s == "ok" and r.id ~= except and idBounty(r.id) == bountyId and (not key or idHunter(r.id) == key) and amount(r.d.at) >= (since or 0) then n = n + 1 end
+	end
+	return n
+end
+-- Why a hunter may not claim this bounty for a kill at that time, or nil: "gone" (expired or withdrawn), "paid" (once,
+-- and paid), "waiting" (once, and their claim waits), "cap" (each head: as many claims in the 24 h before as it allows).
+function BT.Blocked(b, hunter, at)
+	if not b then return "gone" end
+	local key, mine = ns.NameKey(hunter), 0
+	if b.rp == "once" and BT.Accepted(b.id) > 0 then return "paid" end
+	for _, r in ipairs(S.List("wc")) do
+		if r.d.b == b.id and idHunter(r.id) == key then
+			local d = S.Get("wa", r.id)
+			if not (d and d.d.s == "no") then
+				if b.rp == "once" then return "waiting" end
+				if amount(r.d.at) > at - BT.DAY and amount(r.d.at) <= at then mine = mine + 1 end
+			end
+		end
+	end
+	if b.rp == "each" and mine >= b.cap then return "cap" end
+	return nil
+end
+function BT.ClaimId(bountyId, hunter, at)
+	local minute = math.floor(at / 60) % 16777216
+	local id
+	repeat
+		id = string.format("%s.%s.%x", bountyId, ns.NameKey(hunter), minute)
+		minute = (minute + 1) % 16777216
+	until not S.Store("wc")[id] and not S.Store("wa")[id]
+	return id
+end
+
+-- My recent kill of a bounty's target that I may still claim (15 minutes, not claimed yet), or nil.
+function BT.KillFor(bountyId)
+	local now = time()
+	for _, k in ipairs(BT.kills) do if k.b == bountyId and not k.claimed and now - k.at <= BT.CLAIM_WINDOW then return k end end
+	return nil
+end
+-- My target, with a bounty, died: remembered for 15 minutes and offered ("Claim bounty", BountyView asks).
+function BT.Killed(w)
+	local b = BT.Get(w.b) or BT.For(w.n, w.g)
+	local at = time()
+	if not b or BT.Blocked(b, me(), at) then return nil end
+	local kill = { b = b.id, n = w.n, z = War.Zone(), at = at }
+	table.insert(BT.kills, 1, kill)
+	while #BT.kills > BT.KEEP_KILLS do table.remove(BT.kills) end
+	ns.Fire("LM_BOUNTY_KILL", kill, b)
+	return kill
+end
+function BT.Poll()
+	if not watching then stop(); return end
+	if inCombat() then lastCombat = GetTime() end
+	if not War.SameName(War.UnitName("target"), watching.n) then stop(); return end   -- another target meanwhile
+	if targetDead() then
+		local w = watching
+		stop()
+		if GetTime() - lastCombat <= BT.COMBAT_WINDOW then BT.Killed(w) end
+	end
+end
+-- My new target: an enemy player with a bounty, alive? Then watched until they die or I change target.
+function BT.Watch()
+	stop()
+	if not War.UnitIsPlayer("target") then return end
+	local name = War.UnitName("target")
+	if not name or ns.Same(name, me()) or R.IsGuildmate(name) then return end
+	local guild = War.UnitGuild("target")
+	if guild and guild == ns.GuildKey() then return end
+	local b = BT.For(name, guild)
+	if not b or targetDead() then return end   -- dead already when I targeted them: not my kill
+	watching = { n = name, g = guild, b = b.id }
+	if inCombat() then lastCombat = GetTime() end
+	ticker = C_Timer.NewTicker(BT.POLL, BT.Poll)
+end
+-- From a click (the box after the kill, or the tab's menu): the claim of a kill. Its id, or false and why.
+function BT.Claim(kill)
+	if type(kill) ~= "table" or kill.claimed then return false, "done" end
+	if time() - kill.at > BT.CLAIM_WINDOW then ns.Say(L.BTY_CLAIM_LATE); return false, "late" end
+	local b = BT.Get(kill.b)
+	local why = BT.Blocked(b, me(), kill.at)
+	if why then ns.Say(L["BTY_BLOCKED_" .. why:upper()]); return false, why end
+	local id = BT.ClaimId(b.id, me(), kill.at)
+	if not S.Put("wc", id, { b = b.id, n = kill.n, z = kill.z, at = kill.at }) then return false, "bad" end
+	kill.claimed = true
+	ns.Say(L.BTY_CLAIMED, kill.n)
+	return id
+end
+-- My own claim, while no officer has decided it: withdrawn.
+function BT.Unclaim(claimId)
+	local r = claimId and S.Get("wc", claimId)
+	if not r or r.o ~= me() or BT.Decision(claimId) then return false end
+	return S.Remove("wc", claimId) and true or false
+end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_TARGET_CHANGED")
+ev:SetScript("OnEvent", function() if ns.db then BT.Watch() end end)
