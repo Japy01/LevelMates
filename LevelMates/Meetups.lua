@@ -20,6 +20,9 @@ local function joinId(id, name) return id .. "." .. key(name) end
 local function changed() ns.Fire("LM_MEETUPS_CHANGED") end
 
 S.Define("qd", { class = "board", life = LIFE, lane = "urgent", max = M.MAX + 10,
+	-- a catch-up hands over every run and its tombstones: with the default newest 20, 20 runs cancelled since hid a run
+	-- still to come from whoever logged in later (and its summary never matched). 20 live at most, cancellations of 8 days.
+	relayMax = (M.MAX + 10) * 10,
 	fields = { d = C.V.int(1, 399), at = C.V.int(0, 100000000), n = C.V.text(40), r = C.V.oneOf("T", "H", "D", "A"), dc = C.V.int(0, 2),
 		x = C.V.int(2, 40), c = C.V.caps, t = C.V.text(60) },
 	required = { "d", "at" },
