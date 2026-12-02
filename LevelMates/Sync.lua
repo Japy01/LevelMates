@@ -358,7 +358,7 @@ local claimed = {}   -- [requester .. ":" .. type] = when someone claimed answer
 -- (war, bounties, notes, recipes…), and every later guildmate's, waited 10 minutes and was then dropped unsent.
 S.SLICE = 20
 S.RECLAIM = 60   -- a catch-up that handed over a record less than this ago is still going (see the "hi" handler)
-local jobs = {}   -- { t, to, ids (newest first), guild, at = when it last handed a record to my queue, turn }
+local jobs = {}   -- { t, to, ids (newest first), guild, at = when it last handed a record to my queue, turn, own }
 local moved = 0   -- when any catch-up last handed a record to my queue
 local turns = 0
 local stepping = false
@@ -404,11 +404,12 @@ local function step()
 		C_Timer.After(1, function() stepping = false; step() end)
 	end
 end
-local function startJob(t, to, list)
+-- own: my own records (own()), never claimed for (see the "hi" handler).
+local function startJob(t, to, list, own)
 	if #list == 0 then return false end
 	local ids = {}
 	for i, r in ipairs(list) do ids[i] = r.id end
-	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0 }
+	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0, own = own }
 	step()
 	return true
 end
@@ -455,7 +456,7 @@ local function own(t, to)
 	for _, r in pairs(store(t)) do if r.o == me() and kept(spec, r) then list[#list + 1] = r end end
 	table.sort(list, newestFirst)
 	for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
-	if startJob(t, to, list) then ownSent[key] = GetTime() end
+	if startJob(t, to, list, true) then ownSent[key] = GetTime() end
 end
 local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
@@ -500,13 +501,16 @@ C.OnMessage("hi", function(f, name)
 	if #differ == 0 then return end
 	-- A catch-up I am still handing them (it goes in slices, minutes for a long one): I claim it again at once, so
 	-- the others step back instead of starting the same catch-up a second time; mine goes on. Only while it really
-	-- goes on: a catch-up that has not handed over a record for S.RECLAIM seconds while no other catch-up did either
-	-- (my queue is stuck; one waiting its turn behind the others is still going) is dropped and left to the others.
+	-- goes on: my own records (own(), handed over without a claim) are never claimed for, as that made the guildmates
+	-- who can answer for the whole type step back and nobody handed over the rest; and a catch-up that has not handed
+	-- over a record for S.RECLAIM seconds while no other catch-up did either (my queue is stuck; one waiting its turn
+	-- behind the others is still going) is dropped and left to the others.
 	local later = {}
 	for _, t in ipairs(differ) do
 		local job = jobFor(name, t)
 		if not job then
 			later[#later + 1] = t
+		elseif job.own then   -- my own records on their way: nothing to claim, nothing to start (own() would find it busy)
 		elseif GetTime() - math.max(job.at, moved) < S.RECLAIM then
 			claimed[name .. ":" .. t] = GetTime()
 			C.Send("hc", { to = name, t = t }, "urgent")
@@ -535,7 +539,7 @@ C.OnMessage("hc", function(f, name)
 	-- waits behind the others (each ledger entry went to the newcomer from every claimer). The lower name keeps it, as
 	-- above; mine stops (what I already queued still goes).
 	local job = jobFor(f.to, f.t)
-	if job and name < me() then
+	if job and not job.own and name < me() then
 		for i = #jobs, 1, -1 do if jobs[i] == job then table.remove(jobs, i) end end
 	end
 	local spec = types[f.t]
