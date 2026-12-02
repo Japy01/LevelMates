@@ -413,8 +413,10 @@ local function pump()
 		else
 			-- invalid prefix/message/type, or the whisper target is gone: nothing a retry fixes. Out of the queue all the
 			-- same: its sender is told (onDrop, LM_COMM_DROPPED) as for any drop, or a record of mine stayed marked as
-			-- queued and never went again that session.
-			C.stats.bad = C.stats.bad + 1; drop(item)
+			-- queued and never went again that session. Counted once, as dropped (and under its kind in /lm informe's
+			-- "dropped by kind"): stats.bad counts the malformed messages I receive, and counting it there as well
+			-- showed one refusal twice in the report.
+			drop(item)
 			if item.blob then sweep(); break end   -- its other chunks left the queue: the indexes moved, go on next pump
 		end
 		end
