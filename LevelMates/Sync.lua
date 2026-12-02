@@ -250,7 +250,7 @@ function S.Spec(t) return types[t] end
 
 ------------------------------------------------------------------ catch-up
 -- At login I say hello with a digest of every board type. Whoever holds something different waits 1-6 s; the first
--- to finish claims the answer on GUILD (hc) and whispers me that type's records and tombstones, oldest first; the
+-- to finish claims the answer on GUILD (hc) and whispers me that type's records and tombstones, newest first; the
 -- Other eligible peers can advertise a digest. After the first batch, the newcomer may request one more copy.
 S.stats = { answered = 0 }
 C.SCHEMA.hc = { to = C.V.text(48), t = C.V.word(12) }; C.REQUIRED.hc = { "to", "t" }
@@ -311,9 +311,50 @@ ns.On("LM_HB_SENT", function()
 end)
 
 local claimed = {}   -- [requester .. ":" .. type] = when someone claimed answering it
+-- A catch-up goes in slices. Queued whole, one answer could be thousands of whispers (the loot ledger hands over up
+-- to 5000) into a queue of C.MAX_QUEUE: the overflow was dropped, other things with it, the newcomer never caught up
+-- and the next hello did it all again. Now a catch-up keeps at most S.SLICE messages waiting in my queue and adds
+-- more as it drains (checked every second), newest first, so what does not get through is the oldest; it stops when
+-- the peer goes away (offline, not a guildmate, another guild) or after 10 minutes without progress (my queue held).
+-- The catch-ups go one after the other, in the order they were asked (a run before its line-up).
+S.SLICE = 20
+local jobs = {}   -- { t, to, ids (newest first), guild, at = last progress }
+local stepping = false
+local function jobFor(to, t)
+	for _, job in ipairs(jobs) do if job.to == to and job.t == t then return job end end
+end
+local function step()
+	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
+	while jobs[1] do
+		local job = jobs[1]
+		local spec = types[job.t]
+		if #job.ids == 0 or job.guild ~= ns.GuildKey() or not R.IsGuildmate(job.to) or not C.TargetAvailable(job.to)
+			or GetTime() - job.at > 600 then
+			table.remove(jobs, 1)
+		else
+			while job.ids[1] and C.Backlog() < limit do
+				local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
+				if r and relayable(spec, r) and r.o ~= job.to and send(r, job.to) then job.at = GetTime() end
+			end
+			if job.ids[1] then break end   -- no room left: the rest after the queue drains
+		end
+	end
+	if jobs[1] and not stepping then
+		stepping = true
+		C_Timer.After(1, function() stepping = false; step() end)
+	end
+end
+local function startJob(t, to, list)
+	if #list == 0 then return false end
+	local ids = {}
+	for i, r in ipairs(list) do ids[i] = r.id end
+	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime() }
+	step()
+	return true
+end
+local function busyWith(to, t) return C.HasPendingSync(to, t) or jobFor(to, t) ~= nil end
 local function batch(t, to)
- if not C.TargetAvailable(to) then return end
- if C.HasPendingSync(to, t) then return end
+	if not C.TargetAvailable(to) or busyWith(to, t) then return end
 	local spec = types[t]
 	local list = {}
 	if spec.digest == "relayed" then   -- exactly the summary's window (what I may relay of it), so the summaries then match
@@ -322,13 +363,10 @@ local function batch(t, to)
 		for _, r in pairs(store(t)) do
 			if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end   -- not what the asker made: they have it
 		end
+		table.sort(list, newestFirst)
+		for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end   -- the newest relayMax
 	end
-	table.sort(list, function(a, b) if a.v ~= b.v then return a.v < b.v end; return a.id < b.id end)
-	local first = math.max(1, #list - (spec.relayMax or S.BATCH) + 1)   -- the newest, oldest first
- local accepted = 0
- for i = first, #list do if send(list[i], to) then accepted = accepted + 1 end end
-
- return accepted > 0
+	return startJob(t, to, list)
 end
 -- Two of us may claim in the same instant: the claimer waits 1.5 s and, if someone else claimed meanwhile, only the
 -- one whose name sorts first sends.
@@ -350,13 +388,12 @@ local ownSent = {}   -- [requester .. ":" .. type] = when I last whispered them 
 local function own(t, to)
 	local key = to .. ":" .. t
 	if ownSent[key] and GetTime() - ownSent[key] < 30 then return end
-	if not C.TargetAvailable(to) or C.HasPendingSync(to, t) then return end
+	if not C.TargetAvailable(to) or busyWith(to, t) then return end
 	local spec, list = types[t], {}
 	for _, r in pairs(store(t)) do if r.o == me() and kept(spec, r) then list[#list + 1] = r end end
-	if #list == 0 then return end
-	ownSent[key] = GetTime()
 	table.sort(list, newestFirst)
-	for i = 1, math.min(#list, spec.relayMax or S.BATCH) do send(list[i], to) end
+	for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
+	if startJob(t, to, list) then ownSent[key] = GetTime() end
 end
 local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
