@@ -243,6 +243,9 @@ end
 --    may relay them, so a member and an officer holding the same builds differed on every hello and the officer
 --    re-whispered them all every time. A client on 0.11.0 still sends the old summary for these types until it
 --    updates; an old officer and a new member agree (both count every record, while there are no more than relayMax).
+--    What lies past the window (bounty decisions older than the newest 500, say) is neither summed nor handed over,
+--    so a catch-up does not repair it: the same completeness as 0.11.0 (which handed over the same newest records),
+--    for far less traffic.
 local function each(spec, t, fn)
 	if spec.digest == "relayed" then
 		for _, r in ipairs(window(spec, t)) do fn(r) end

@@ -14,7 +14,10 @@ BT.EXPIRY = { 86400, 3 * 86400, 7 * 86400, 14 * 86400, 28 * 86400, 0 }   -- the 
 BT.EXPIRY_DEFAULT = 7 * 86400
 BT.CLAIM_LIFE, BT.DECISION_LIFE = 30 * 86400, 365 * 86400
 -- Kept at most: bounties, claims (30 days) and decisions (a year); live claims per hunter, so one member cannot fill
--- the store; a catch-up hands over the newest claims and decisions only.
+-- the store; a catch-up hands over the newest 300 claims and 500 decisions only (live first). What a catch-up does not
+-- hand over is not repaired by one either: a claim older than those 300, or a decision older than those 500, that a
+-- guildmate missed stays missed, as in 0.11.0, which handed over the same newest ones (with far more traffic, as its
+-- summary never matched).
 BT.MAX, BT.MAX_CLAIMS, BT.MAX_DECISIONS, BT.HUNTER_CLAIMS = 50, 1000, 5000, 60
 BT.RELAY_CLAIMS, BT.RELAY_DECISIONS = 300, 500
 

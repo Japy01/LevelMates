@@ -7,7 +7,12 @@
 - A member or hunter who holds guildmates' builds or bounty claims (which only officers relay) hands over their own: an officer who logs in later gets claims made while no officer was online, and one who missed a build gets it from its owner.
 - A run made days ahead is handed to a late login even after many runs were cancelled since.
 - A full queue no longer fills itself with copies of your own records (each drop used to queue all of them again); a record the server refused, or one of whose pieces was dropped, goes again whole with the next heartbeat; and a player whose queue is backed up leaves catch-up answers to guildmates with room.
-- `/lm informe` says what fills the send queue: what waits, what was dropped and what went, by kind (">kind" is a whisper), and the server's retries; for an action the game blocked without any line of ours, it also shows the game's path that made the call.
+- A guildmate logging in is no longer kept 10-12 minutes from a run or a note because the first to answer held only part of it (someone who had just logged in herself): once that partial answer has arrived, the guildmate holding more is asked.
+- Catch-ups take turns: a long one (a loot ledger of hundreds of entries) no longer holds back the war lists, bounties, notes or recipes asked for by the same or another guildmate, which used to wait 10 minutes behind it and were then dropped unsent. Runs and joins still go first. Two guildmates who claimed the same catch-up at once no longer both send it, a catch-up stuck in a full queue is left to others, and a guildmate still catching up on something leaves answering for it to others.
+- Your own builds and bounty claims, which you hand over when you cannot answer for everyone's, are not claimed as a whole catch-up (that made the officers step back), and go to a guildmate again only when they changed: with no officer online every summary brought them all again.
+- Runs still to come are handed over before cancelled ones; no catch-up starts inside an instance; a whisper the queue dropped (a recipe refresh to someone who logged off) no longer sends your whole recipe book or build to the guild.
+- A catch-up still hands over a bounded number of bounty claims (the newest 300) and decisions (the newest 500): one older than that which a guildmate missed is not repaired by a catch-up, as in 0.11.0.
+- `/lm informe` says what fills the send queue: what waits, what was dropped and what went, by kind (">kind" is a whisper), and the server's retries (a message the server refused counts once, as dropped); for an action the game blocked without any line of ours, it also shows the game's path that made the call.
 
 ## 0.11.0
 
