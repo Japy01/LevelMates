@@ -46,7 +46,8 @@ local function send(rec, target)
 	local spec = types[rec.t]
 	if spec.relayFrom and not spec.relayFrom(rec.o, me()) then return false end
 	local mine = rec.o == me() and not target
-	local opts = mine and { hold = true, onSent = function() inQueue[rec] = nil; rec.pending = nil end } or { hold = true, syncType = target and rec.t }
+	local opts = mine and { hold = true, onSent = function() inQueue[rec] = nil; rec.pending = nil end, onDrop = function() inQueue[rec] = nil end }
+		or { hold = true, syncType = target and rec.t }
 	local ok
 	if rec.dead then
 		local f = { t = rec.t, id = rec.id, v = rec.v, e = rec.e }
@@ -420,9 +421,10 @@ ns.Every("sync-prune", 60, function()
 		end
 	end
 end)
--- The queue dropped something (held too long, over its cap) or stopped: whatever of mine was waiting there is not
--- queued any more; still pending, it goes with the next heartbeat.
-ns.On("LM_COMM_DROPPED", function() for r in pairs(inQueue) do inQueue[r] = nil end end)
+-- The queue dropped a record of mine (held too long, over its cap: its onDrop above) or stopped: it is not queued
+-- any more; still pending, it goes with the next heartbeat. Only that one: forgetting every queued record on any
+-- drop queued them all again with the next heartbeat while the first copies still waited, and a full queue kept
+-- filling itself with copies.
 ns.On("LM_COMM_STOPPED", function() for r in pairs(inQueue) do inQueue[r] = nil end end)
 -- What did not go out (not ready, or lost with a /reload while held) goes with the next heartbeat.
 ns.On("LM_HB_SENT", function()

@@ -223,7 +223,11 @@ local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, h
 -- digest offer) counts as ">kind"; a blob chunk as the kind it carries, so the report names the state, not "bl".
 C.sentKinds, C.droppedKinds = {}, {}
 local function label(item) return (item.target and ">" or "") .. (item.of or item.kind) end
-local function countDrop(item) local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1 end
+-- A dropped item: counted, and its sender told (opts.onDrop) so it can send that one again; LM_COMM_DROPPED follows.
+local function countDrop(item)
+	local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1
+	if item.onDrop then item.onDrop() end
+end
 function C.QueueKinds()
 	local counts = {}
 	for _, item in ipairs(queue) do local k = label(item); counts[k] = (counts[k] or 0) + 1 end
@@ -432,17 +436,18 @@ function C.Whisper(kind, fields, target, prio, opts)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
  if not C.TargetAvailable(target) then return false end
 	local bare = ns.ShortName(target):match("^([^%-]+)") or target
-	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, of = opts and opts.of })
+	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of })
 	pump()
 	return true
 end
--- opts: { hold = true } to wait inside an instance instead of being refused; onSent = fn when it really went.
+-- opts: { hold = true } to wait inside an instance instead of being refused; onSent = fn when it really went;
+-- onDrop = fn when the queue dropped it (over its cap, held too long, its whisper target gone).
 function C.Send(kind, fields, prio, opts)
 	if active == "none" or not IsInGuild() then return false end
 	if inInstance() and not INSTANCE_OK[kind] and not (opts and opts.hold) then return false end
 	local text, why = C.Encode(kind, fields)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
-	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, of = opts and opts.of }
+	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of }
 	if kind == "hb" then   -- only the newest heartbeat waits, in the queued one's place: what followed it stays after it
 		local at
 		for i = 1, #queue do if queue[i].kind == "hb" then at = at or i end end
@@ -514,7 +519,7 @@ function C.SendBig(kind, fields, prio, target, opts)
 	end
 	local ok = true
 	for i = 1, total do
-		local o = opts and { hold = opts.hold, onSent = i == total and opts.onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, of = kind } or { of = kind }
+		local o = opts and { hold = opts.hold, onSent = i == total and opts.onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, onDrop = opts.onDrop, of = kind } or { of = kind }
 		if target then ok = C.Whisper("bl", parts[i], target, prio, o) and ok else ok = C.Send("bl", parts[i], prio, o) and ok end
 	end
 	return ok
