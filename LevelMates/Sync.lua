@@ -196,11 +196,18 @@ local function newestFirst(a, b) if a.v ~= b.v then return a.v > b.v end; return
 local function liveFirst(a, b) if (a.dead or false) ~= (b.dead or false) then return not a.dead end; return newestFirst(a, b) end
 -- digest = "relayed": what a catch-up of this type can hand over, the same for every holder, live first, at most
 -- relayMax. Both the summary and the catch-up (batch) use it, so after one catch-up they match.
-local function window(spec, t)
+-- The summary is worked out on every hello (mine and each guildmate's) and its sum does not depend on the order: a set
+-- no longer than the window is the whole window and is sorted only when the order matters (ordered: a catch-up).
+local function window(spec, t, ordered)
 	local list = {}
 	for _, r in pairs(store(t)) do if kept(spec, r) then list[#list + 1] = r end end
-	table.sort(list, liveFirst)
-	for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
+	local max = spec.relayMax or S.BATCH
+	if #list > max then
+		table.sort(list, liveFirst)
+		for i = #list, max + 1, -1 do list[i] = nil end
+	elseif ordered then
+		table.sort(list, liveFirst)
+	end
 	return list
 end
 -- A type's summary: count and a sum of its records. Mix each revision with its record identity before summing.
@@ -369,7 +376,7 @@ local function batch(t, to)
 	local spec = types[t]
 	local list = {}
 	if spec.digest == "relayed" then   -- exactly the summary's window (what I may relay of it), so the summaries then match
-		for _, r in ipairs(window(spec, t)) do if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end end
+		for _, r in ipairs(window(spec, t, true)) do if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end end
 	else
 		for _, r in pairs(store(t)) do
 			if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end   -- not what the asker made: they have it
