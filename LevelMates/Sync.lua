@@ -210,8 +210,9 @@ function S.Digest(t)
 	end
 	return n, sum
 end
--- A type only some may relay (builds: officers): whoever holds records they may not hand on cannot fix a gap, so
--- they leave the answer to those who can (their claim would make the others step back for nothing).
+-- A type only some may relay (builds: officers): whoever holds records they may not hand on cannot fix every gap, so
+-- they do not claim the answer (their claim would make the others step back for nothing); they still hand over their
+-- own records (own() below).
 local function mayAnswer(t)
 	local spec = types[t]
 	if not spec.relayFrom then return true end
@@ -316,10 +317,26 @@ local function offer(t, to, key)
 		offers[key] = { at = GetTime(), n = n, sum = sum }
 	end
 end
+-- Holding records I may not relay (builds of others, as a member; others' bounty claims, as a hunter), I cannot answer
+-- for the whole type, so I do not claim it (a claim makes those who can step back). But only I may hand over what is
+-- mine: an officer who logs in after my claims were made, or who missed my build, gets them from nobody else. So I
+-- whisper my own records, without a claim; the asker's summary then matches and the next hellos cost nothing.
+local ownSent = {}   -- [requester .. ":" .. type] = when I last whispered them my own records
+local function own(t, to)
+	local key = to .. ":" .. t
+	if ownSent[key] and GetTime() - ownSent[key] < 30 then return end
+	if not C.TargetAvailable(to) or C.HasPendingSync(to, t) then return end
+	local spec, list = types[t], {}
+	for _, r in pairs(store(t)) do if r.o == me() and kept(spec, r) then list[#list + 1] = r end end
+	if #list == 0 then return end
+	ownSent[key] = GetTime()
+	table.sort(list, newestFirst)
+	for i = 1, math.min(#list, spec.relayMax or S.BATCH) do send(list[i], to) end
+end
 local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
-	if not mayAnswer(t) then return end
 	if IsInInstance and IsInInstance() then return end   -- my claim could not go out there: others answer
+	if not mayAnswer(t) then own(t, to); return end
 	-- Backed up, my answer would wait at the back of the queue and be dropped from it, while my claim made the others
 	-- step back: a guildmate logging in never got a group made while its creator's queue was full. Others answer.
 	if C.Backlog() >= S.BUSY then return end
