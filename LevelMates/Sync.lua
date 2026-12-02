@@ -177,26 +177,44 @@ function S.List(t, keep)
 	return out
 end
 -- What a catch-up hands on: live records and tombstones, no samples, what the type keeps for newcomers.
-local function relayable(spec, r)
-	return r.e >= now() and (not spec.relayFrom or spec.relayFrom(r.o, me())) and not (r.d and r.d.sim) and (r.dead or not spec.relayKeep or spec.relayKeep(r))
+local function kept(spec, r)
+	return r.e >= now() and not (r.d and r.d.sim) and (r.dead or not spec.relayKeep or spec.relayKeep(r))
 end
--- Mix each revision with its record identity before summing. Summing the
--- revisions separately would hide differences when revisions swap between IDs.
+local function relayable(spec, r)
+	return kept(spec, r) and (not spec.relayFrom or spec.relayFrom(r.o, me()))
+end
+local function newestFirst(a, b) if a.v ~= b.v then return a.v > b.v end; return a.id > b.id end
+-- The summary covers what a catch-up could fix, the same for every holder, so two guildmates who hold the same can
+-- match: the type's newest relayMax (a catch-up hands over no more: a wall of 300 entries in two days and 40 handed
+-- over differed forever), whoever may relay them (a member and an officer holding the same builds differed forever,
+-- and the officer re-sent them on every hello). Mix each revision with its record identity before summing. Summing
+-- the revisions separately would hide differences when revisions swap between IDs.
 function S.Digest(t)
 	local spec, n, sum = types[t], 0, 0
-	for _, r in pairs(store(t)) do
-		if relayable(spec, r) then
-			n = n + 1
-			local author = 0
-			if spec.writerTieBreak then for i = 1, #r.o do author = (author * 31 + r.o:byte(i)) % 1000003 end end
-			local id = 0
-			for i = 1, #r.id do id = (id * 31 + r.id:byte(i)) % 1000003 end
-			local factor = 1 + (id * 31 + author) % 1000003
-			local revision = r.v * 2.0 + (r.dead and 1 or 0)
-			sum = (sum + revision * factor + id + author) % 2147483647
-		end
+	local list = {}
+	for _, r in pairs(store(t)) do if kept(spec, r) then list[#list + 1] = r end end
+	local max = spec.relayMax or S.BATCH
+	if #list > max then table.sort(list, newestFirst) end
+	for i = 1, math.min(#list, max) do
+		local r = list[i]
+		n = n + 1
+		local author = 0
+		if spec.writerTieBreak then for j = 1, #r.o do author = (author * 31 + r.o:byte(j)) % 1000003 end end
+		local id = 0
+		for j = 1, #r.id do id = (id * 31 + r.id:byte(j)) % 1000003 end
+		local factor = 1 + (id * 31 + author) % 1000003
+		local revision = r.v * 2.0 + (r.dead and 1 or 0)
+		sum = (sum + revision * factor + id + author) % 2147483647
 	end
 	return n, sum
+end
+-- A type only some may relay (builds: officers): whoever holds records they may not hand on cannot fix a gap, so
+-- they leave the answer to those who can (their claim would make the others step back for nothing).
+local function mayAnswer(t)
+	local spec = types[t]
+	if not spec.relayFrom then return true end
+	for _, r in pairs(store(t)) do if kept(spec, r) and not spec.relayFrom(r.o, me()) then return false end end
+	return true
 end
 function S.Types(class)
 	local out = {}
@@ -298,6 +316,7 @@ local function offer(t, to, key)
 end
 local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
+	if not mayAnswer(t) then return end
 	if IsInInstance and IsInInstance() then return end   -- my claim could not go out there: others answer
 	local key = to .. ":" .. t
 	if claimed[key] and GetTime() - claimed[key] < 30 then offer(t, to, key); return end
@@ -386,7 +405,7 @@ C.OnMessage("hw", function(f, name, _, channel)
 	local spec = types[f.t]
 	local key = name .. ":" .. f.t
 	if channel ~= "WHISPER" or not spec or spec.class ~= "board" or not R.IsGuildmate(name)
-		or (spec.canAnswer and not spec.canAnswer(name))
+		or (spec.canAnswer and not spec.canAnswer(name)) or not mayAnswer(f.t)
 		or (answeredRetry[key] and GetTime() - answeredRetry[key] < 10) then return end
 
 	if batch(f.t, name) then answeredRetry[key] = GetTime() end
