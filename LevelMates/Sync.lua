@@ -44,12 +44,13 @@ local function wire(rec, target)
 	for k, v in pairs(rec.d or {}) do f[k] = v end
 	return f
 end
-local function send(rec, target)
+-- onDrop (a catch-up whisper only): told if the queue drops it.
+local function send(rec, target, onDrop)
 	local spec = types[rec.t]
 	if spec.relayFrom and not spec.relayFrom(rec.o, me()) then return false end
 	local mine = rec.o == me() and not target
 	local opts = mine and { hold = true, onSent = function() inQueue[rec] = nil; rec.pending = nil end, onDrop = function() inQueue[rec] = nil end }
-		or { hold = true, syncType = target and rec.t }
+		or { hold = true, syncType = target and rec.t, onDrop = target and onDrop or nil }
 	-- Marked queued before the send: it may go out (onSent) or be dropped (onDrop) inside it, and a mark set after
 	-- would stick, so the record would never go again that session.
 	if mine then inQueue[rec] = true end
@@ -249,18 +250,18 @@ local function each(spec, t, fn)
 		for _, r in pairs(store(t)) do if relayable(spec, r) then fn(r) end end
 	end
 end
+local function mix(spec, sum, r)
+	local author = 0
+	if spec.writerTieBreak then for i = 1, #r.o do author = (author * 31 + r.o:byte(i)) % 1000003 end end
+	local id = 0
+	for i = 1, #r.id do id = (id * 31 + r.id:byte(i)) % 1000003 end
+	local factor = 1 + (id * 31 + author) % 1000003
+	local revision = r.v * 2.0 + (r.dead and 1 or 0)
+	return (sum + revision * factor + id + author) % 2147483647
+end
 function S.Digest(t)
 	local spec, n, sum = types[t], 0, 0
-	each(spec, t, function(r)
-		n = n + 1
-		local author = 0
-		if spec.writerTieBreak then for i = 1, #r.o do author = (author * 31 + r.o:byte(i)) % 1000003 end end
-		local id = 0
-		for i = 1, #r.id do id = (id * 31 + r.id:byte(i)) % 1000003 end
-		local factor = 1 + (id * 31 + author) % 1000003
-		local revision = r.v * 2.0 + (r.dead and 1 or 0)
-		sum = (sum + revision * factor + id + author) % 2147483647
-	end)
+	each(spec, t, function(r) n = n + 1; sum = mix(spec, sum, r) end)
 	return n, sum
 end
 -- A type only some may relay (builds: officers): whoever holds records they may not hand on cannot fix every gap, so
@@ -358,10 +359,22 @@ local claimed = {}   -- [requester .. ":" .. type] = when someone claimed answer
 -- (war, bounties, notes, recipes…), and every later guildmate's, waited 10 minutes and was then dropped unsent.
 S.SLICE = 20
 S.RECLAIM = 60   -- a catch-up that handed over a record less than this ago is still going (see the "hi" handler)
-local jobs = {}   -- { t, to, ids (newest first), guild, at = when it last handed a record to my queue, turn, own }
+local jobs = {}   -- { t, to, ids (newest first), guild, at = when it last handed a record to my queue, turn, own, key }
 local moved = 0   -- when any catch-up last handed a record to my queue
 local turns = 0
 local stepping = false
+-- Holding records I may not relay (builds of others, as a member; others' bounty claims, as a hunter), I cannot answer
+-- for the whole type, so I do not claim it (a claim makes those who can step back). But only I may hand over what is
+-- mine: an officer who logs in after my claims were made, or who missed my build, gets them from nobody else. So I
+-- whisper my own records, without a claim (own() below).
+-- With nobody online who may answer for the whole type (no officer), the summaries of two halves of the guild that
+-- heard different claims never match, and every hello made each hunter of the other half whisper all its own claims
+-- again (hunters x claims x hellos, for nothing). So I remember, per guildmate and type, which of my own records I
+-- handed over (a summary of them) and hand them over again only when they changed, when the hand-over did not get
+-- through (a whisper dropped, the catch-up stopped before the end), or when I have not heard that guildmate ask for
+-- 20 minutes (S.OWN_FORGET: a new session; while online a guildmate says hello every 10-12 minutes).
+S.OWN_FORGET = 1200
+local ownSent = {}   -- [requester .. ":" .. type] = { sig = summary of my own records handed over, seen = when last asked }
 local function jobFor(to, t)
 	for _, job in ipairs(jobs) do if job.to == to and job.t == t then return job end end
 end
@@ -385,6 +398,7 @@ local function step()
 		local job = jobs[i]
 		if not job.ids[1] or over(job) then
 			table.remove(jobs, i)
+			if job.ids[1] and job.key then ownSent[job.key] = nil end   -- my own records did not all go: again next time
 		end
 	end
 	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
@@ -394,7 +408,7 @@ local function step()
 		turns = turns + 1
 		job.turn = turns
 		local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
-		if r and relayable(types[job.t], r) and r.o ~= job.to and send(r, job.to) then
+		if r and relayable(types[job.t], r) and r.o ~= job.to and send(r, job.to, job.onDrop) then
 			job.at = GetTime(); moved = job.at
 		end
 	end
@@ -404,12 +418,17 @@ local function step()
 		C_Timer.After(1, function() stepping = false; step() end)
 	end
 end
--- own: my own records (own()), never claimed for (see the "hi" handler).
-local function startJob(t, to, list, own)
+-- key: my own records (own()), remembered in ownSent.
+local function startJob(t, to, list, key)
 	if #list == 0 then return false end
 	local ids = {}
 	for i, r in ipairs(list) do ids[i] = r.id end
-	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0, own = own }
+	local job = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0, own = key ~= nil, key = key }
+	if key then
+		local mark = ownSent[key]
+		job.onDrop = function() if ownSent[key] == mark then ownSent[key] = nil end end   -- did not get through: again next time
+	end
+	jobs[#jobs + 1] = job
 	step()
 	return true
 end
@@ -443,20 +462,20 @@ local function offer(t, to, key)
 		offers[key] = { at = GetTime(), n = n, sum = sum }
 	end
 end
--- Holding records I may not relay (builds of others, as a member; others' bounty claims, as a hunter), I cannot answer
--- for the whole type, so I do not claim it (a claim makes those who can step back). But only I may hand over what is
--- mine: an officer who logs in after my claims were made, or who missed my build, gets them from nobody else. So I
--- whisper my own records, without a claim; the asker's summary then matches and the next hellos cost nothing.
-local ownSent = {}   -- [requester .. ":" .. type] = when I last whispered them my own records
 local function own(t, to)
 	local key = to .. ":" .. t
-	if ownSent[key] and GetTime() - ownSent[key] < 30 then return end
 	if not C.TargetAvailable(to) or busyWith(to, t) then return end
 	local spec, list = types[t], {}
 	for _, r in pairs(store(t)) do if r.o == me() and kept(spec, r) then list[#list + 1] = r end end
 	table.sort(list, newestFirst)
 	for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
-	if startJob(t, to, list, true) then ownSent[key] = GetTime() end
+	local sum = 0
+	for _, r in ipairs(list) do sum = mix(spec, sum, r) end
+	local sig = #list .. ":" .. sum
+	local last = ownSent[key]
+	if last and last.sig == sig and GetTime() - last.seen < S.OWN_FORGET then last.seen = GetTime(); return end
+	ownSent[key] = { sig = sig, seen = GetTime() }   -- before the job: a drop inside its first step forgets it again
+	if not startJob(t, to, list, key) then ownSent[key] = nil end
 end
 local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
