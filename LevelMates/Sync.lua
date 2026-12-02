@@ -523,6 +523,7 @@ C.OnMessage("hw", function(f, name, _, channel)
 	local key = name .. ":" .. f.t
 	if channel ~= "WHISPER" or not spec or spec.class ~= "board" or not R.IsGuildmate(name)
 		or (spec.canAnswer and not spec.canAnswer(name)) or not mayAnswer(f.t) or C.Backlog() >= S.BUSY
+		or (IsInInstance and IsInInstance())   -- as every other path: no catch-up started inside an instance
 		or (answeredRetry[key] and GetTime() - answeredRetry[key] < 10) then return end
 
 	if batch(f.t, name) then answeredRetry[key] = GetTime() end
