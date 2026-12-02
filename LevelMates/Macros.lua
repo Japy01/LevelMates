@@ -255,7 +255,7 @@ end
 ns.On("LM_ANNOUNCED", function() if #shared() > 0 or next(withdrawals()) then resendAll() end end)
 ns.On("LM_HELLO_ANSWERED", function() if #shared() > 0 or next(withdrawals()) then resendAll() end end)
 ns.On("LM_HB_SENT", function() if ns.char.macroPending then resendAll() end end)
-ns.On("LM_COMM_DROPPED", function(kind) if kind == "mc" or kind == "mcx" then ns.char.macroPending = true end end)
+ns.On("LM_COMM_DROPPED", function(kind, target) if (kind == "mc" or kind == "mcx") and not target then ns.char.macroPending = true end end)   -- a dropped whisper: not a reason to resend to GUILD
 
 C.OnMessage("mc", function(f, name)
 	if S.Get(MACRO_RECORD, macroId(name, f.n)) then return end

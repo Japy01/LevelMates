@@ -153,7 +153,7 @@ end)
 ns.On("LM_ANNOUNCED", function() announced = true; if fields().p or withdrawal() then send() else lastSent = key({}) end end)   -- nothing to share: nothing sent
 ns.On("LM_HELLO_ANSWERED", function() if fields().p or withdrawal() then send() end end)
 ns.On("LM_HB_SENT", function() if ns.char.buildPending then send() end end)
-ns.On("LM_COMM_DROPPED", function(kind) if kind == "tb" then ns.char.buildPending = true end end)
+ns.On("LM_COMM_DROPPED", function(kind, target) if kind == "tb" and not target then ns.char.buildPending = true end end)   -- a dropped whisper: not a reason to resend to GUILD
 
 C.OnMessage("tb", function(f, name)
 	local rec = S.Get(BUILD_RECORD, S.OwnerRecordId(name))

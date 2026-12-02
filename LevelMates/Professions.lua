@@ -102,7 +102,7 @@ ns.On("LM_HELLO_ANSWERED", function() if encode() ~= "" then resend() end end)
 ns.On("LM_HB_SENT", function()
 	if ns.char.profPending or (dirty and GetTime() - (sentAt or -math.huge) >= 60) then dirty = false; send() end
 end)
-ns.On("LM_COMM_DROPPED", function(kind) if kind == "pf" then ns.char.profPending = true end end)
+ns.On("LM_COMM_DROPPED", function(kind, target) if kind == "pf" and not target then ns.char.profPending = true end end)   -- a dropped whisper: not a reason to resend to GUILD
 
 C.OnMessage("pf", function(f, name)
 	if not R.mates[name] then return end   -- only people the roster knows

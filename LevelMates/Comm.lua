@@ -224,8 +224,11 @@ local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, h
 C.sentKinds, C.droppedKinds = {}, {}
 local function label(item) return (item.target and ">" or "") .. (item.of or item.kind) end
 -- A dropped item (already out of the queue): counted, its sender told (opts.onDrop) so it can send that one again,
--- and LM_COMM_DROPPED with the kind it carries (a blob chunk: the blob's kind, so whole-state senders notice). A blob
--- is useless without any one of its chunks: its sender is told once, and sweep() takes the other chunks out.
+-- and LM_COMM_DROPPED with the kind it carries (a blob chunk: the blob's kind, so whole-state senders notice) and, for
+-- a whisper, its target. A blob is useless without any one of its chunks: its sender is told once, and sweep() takes
+-- the other chunks out. The whole-state senders (my build, my recipe book…) re-mark themselves pending only for a
+-- dropped GUILD message: a dropped whisper (a recipe refresh to a guildmate who logged off) is not a reason to send my
+-- whole state to the guild.
 local function drop(item)
 	C.stats.dropped = C.stats.dropped + 1
 	local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1
@@ -235,7 +238,7 @@ local function drop(item)
 		blob.dropped = true
 	end
 	if item.onDrop then item.onDrop() end
-	ns.Fire("LM_COMM_DROPPED", item.of or item.kind)
+	ns.Fire("LM_COMM_DROPPED", item.of or item.kind, item.target)
 end
 -- The chunks still queued of a blob one of whose chunks was dropped.
 local function sweep()
