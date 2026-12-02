@@ -74,6 +74,7 @@ function RP.Text()
 		for _, b in ipairs(blocked) do
 			add("  %s %s %s (%s%s)", date("%d/%m %H:%M", b.t), b.e == "ADDON_ACTION_FORBIDDEN" and "forbidden" or "blocked", tostring(b.f), tostring(b.v), b.c and ", combat" or "")
 			if b.s and b.s ~= "" then add("    %s", b.s) end
+			if b.g then add("    %s: %s", L.REPORT_BLOCKED_GAME, b.g) end
 		end
 	end
 	add("%s:", L.REPORT_ERRORS)
@@ -93,15 +94,25 @@ blockedEv:SetScript("OnEvent", function(_, event, addon, fn)
 	ns.db.blocked = ns.db.blocked or {}
 	local list = ns.db.blocked
 	-- the event fires inside the call itself: the stack shows which of our lines made it. Only our lines, the first few.
-	local where = {}
+	-- When none of our lines made the call (only this handler), the game's code made it while tainted by ours: then the
+	-- first three of the game's lines ("Blizzard_X/File.lua:n") say which of its paths it was (a unit menu, a nameplate,
+	-- a key binding), which tells where the taint came from.
+	local where, game, ours = {}, {}, false
 	local ok, stack = pcall(debugstack, 2, 12, 0)
 	if ok and type(stack) == "string" then
 		for line in stack:gmatch("[^\n]+") do
 			local file, num = line:match("AddOns[/\\]LevelMates[/\\](.-%.lua):(%d+)")
-			if file and #where < 4 then where[#where + 1] = file .. ":" .. num end
+			if file then
+				if #where < 4 then where[#where + 1] = file .. ":" .. num end
+				if file ~= "Report.lua" then ours = true end
+			else
+				local folder, other, n = line:match("AddOns[/\\]([%w_%-]+)[/\\].-([%w_%-]+%.lua):(%d+)")
+				if folder and #game < 3 then game[#game + 1] = folder .. "/" .. other .. ":" .. n end
+			end
 		end
 	end
-	list[#list + 1] = { e = event, f = tostring(fn or "?"), t = time(), v = tostring(ns.VERSION), c = InCombatLockdown and InCombatLockdown() or nil, s = table.concat(where, " < ") }
+	list[#list + 1] = { e = event, f = tostring(fn or "?"), t = time(), v = tostring(ns.VERSION), c = InCombatLockdown and InCombatLockdown() or nil, s = table.concat(where, " < "),
+		g = not ours and #game > 0 and table.concat(game, " < ") or nil }
 	while #list > RP.KEEP_BLOCKED do table.remove(list, 1) end
 	if not toldBlocked then   -- said a moment later: printing inside the blocked call itself would taint the chat frame
 		toldBlocked = true

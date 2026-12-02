@@ -371,6 +371,7 @@ L.GEAR_INSPECTING = "Inspeccionando…"; L.GEAR_SRC_SYNC = "compartido"; L.GEAR_
 L.GF_LEVEL = "Primero de la hermandad en nivel %d"; L.GF_PROF = "Primero de la hermandad con 300 en %s"; L.GF_TOLD = "¡%s: %s!"; L.GF_NOBODY = "Aún nadie"
 L.TL_REPORT_NONE = "Talentos: el juego no me da tu árbol ahora mismo."; L.TL_REPORT = "Talentos: %d nodos (%d ocultos). Por rama: %s"; L.TL_REPORT_POINTS = "Talentos: puntos leídos de tu build: %s"
 L.REPORT_BLOCKED = "Acciones bloqueadas por el juego"; L.BLOCKED_TOLD = "el juego bloqueó una acción del addon (%s). Escribe /lm informe, copia el texto y mándaselo al autor."
+L.REPORT_BLOCKED_GAME = "llamada del juego"
 L.SEEN_TODAY = "Vistos hoy"; L.SEEN_AGO = "visto hace %s"; L.J_DUR_H = "%d h"; L.J_DUR_D = "%d d"; L.HOME_TRAINER_ONE = "%s"; L.DB_ACH = "Logros %d/%d"; L.DB_FIRSTS = "Primeros de la hermandad: %d"; L.DB_GOAL = "Meta: nivel %d"; L.CHALLENGE_WEEK_d = "mazmorras en grupo esta semana"; L.CHALLENGE_WEEK_l = "niveles entre todos esta semana"; L.CHALLENGE_WEEK_h = "ayudas esta semana"; L.CHALLENGE_WEEK_q = "misiones entregadas esta semana"
 L.OPT_SIZE = "Tamaño del libro"; L.OPT_SIZE_TT = "El libro entero, más grande o más pequeño. Por comando, cualquier tamaño: /lm tamaño 80-150."; L.SIZE_NORMAL = "normal"; L.SIZE_BIG = "grande"; L.SIZE_HUGE = "muy grande"; L.SIZE_HELP = "Tamaño del libro: %d%%. Escribe /lm tamaño y un número de %d a %d."; L.SIZE_SET = "Tamaño del libro: %d%%."
 L.READY_SCOPE_ALL = "Todos"
