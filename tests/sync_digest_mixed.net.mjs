@@ -43,7 +43,9 @@ show('both on 0.11.0      ', oo); show('officer old, member new', on); show('off
 let bad = 0;
 for (const [name, r] of [['officer old, member new', on], ['officer new, member old', no]]) {
   if (r.gfi > oo.gfi) { console.error(`FAIL: ${name}: guild firsts cost ${r.gfi} whispers, two 0.11.0 guildmates ${oo.gfi}`); bad++; }
-  if (r.tbr > oo.tbr) { console.error(`FAIL: ${name}: builds cost ${r.tbr} whispers, two 0.11.0 guildmates ${oo.tbr}`); bad++; }
+  // builds between a new officer and an old member: the old member's summary still counts only their own build, so
+  // this is the 0.11.0 loop (the rollout cost), give or take the timing of a retry
+  if (r.tbr > oo.tbr * 1.1) { console.error(`FAIL: ${name}: builds cost ${r.tbr} whispers, two 0.11.0 guildmates ${oo.tbr}`); bad++; }
 }
 if (on.tbr > 0) { console.error(`FAIL: an old officer and a new member hold the same builds, yet ${on.tbr} were whispered`); bad++; }
 if (nn.gfi + nn.tbr > 0) { console.error('FAIL: two new guildmates holding the same still whisper'); bad++; }

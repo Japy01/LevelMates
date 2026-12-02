@@ -265,16 +265,17 @@ local recovery
 -- Each partial hello covers only its listed types. Send all pages in the
 -- same recovery round so a stale record can be repaired on the first hello.
 local function digestPages()
- local parts, nonempty = {}, {}
+ local parts, nonempty, start = {}, {}, {}
  for _, t in ipairs(S.Types("board")) do
   local n, sum = S.Digest(t)
-  local digest = t .. ":" .. string.format("%d:%d", n, sum)   -- whole numbers: a float sum reads "123.0" on Lua 5.3
+  start[t] = string.format("%d:%d", n, sum)   -- whole numbers: a float sum reads "123.0" on Lua 5.3
+  local digest = t .. ":" .. start[t]
   parts[#parts + 1] = digest
   if n > 0 then nonempty[#nonempty + 1] = digest end
  end
  -- In a complete hello, an omitted type already means no local records.
  local full = table.concat(nonempty, ",")
- if #full <= 200 then return { full } end
+ if #full <= 200 then return { full }, start end
  local pages, page = {}, "~"
  for _, part in ipairs(parts) do
   if #page + 1 + #part > 200 then
@@ -284,16 +285,17 @@ local function digestPages()
   page = page .. "," .. part
  end
  pages[#pages + 1] = page
- return pages
+ return pages, start
 end
 local nextRecovery = {}
 function S.Hello()
 	nextRecovery[ns.GuildKey()] = GetTime() + 600 + math.random(0, 120)
 	local sent = false
- for _, page in ipairs(digestPages()) do
+	local pages, start = digestPages()
+ for _, page in ipairs(pages) do
   if C.Send("hi", { s = page }, "urgent") then sent = true end
  end
-	if sent then recovery = { guild = ns.GuildKey(), at = GetTime(), types = {} } end
+	if sent then recovery = { guild = ns.GuildKey(), at = GetTime(), types = {}, start = start } end
 	return sent
 end
 
@@ -319,21 +321,27 @@ local claimed = {}   -- [requester .. ":" .. type] = when someone claimed answer
 -- and the next hello did it all again. Now a catch-up keeps at most S.SLICE messages waiting in my queue and adds
 -- more as it drains (checked every second), newest first, so what does not get through is the oldest; it stops when
 -- the peer goes away (offline, not a guildmate, another guild) or after 10 minutes without progress (my queue held).
--- The catch-ups go one after the other, in the order they were asked (a run before its line-up).
+-- The catch-ups go one after the other, in the order they were asked (a run before its line-up), those of an urgent
+-- type (runs, joins) first: a run must not wait behind a long loot-ledger catch-up.
 S.SLICE = 20
 local jobs = {}   -- { t, to, ids (newest first), guild, at = last progress }
 local stepping = false
 local function jobFor(to, t)
 	for _, job in ipairs(jobs) do if job.to == to and job.t == t then return job end end
 end
+local function nextJob()
+	for i, job in ipairs(jobs) do if types[job.t].lane == "urgent" then return i end end
+	return jobs[1] and 1
+end
 local function step()
 	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
-	while jobs[1] do
-		local job = jobs[1]
+	while nextJob() do
+		local i = nextJob()
+		local job = jobs[i]
 		local spec = types[job.t]
 		if #job.ids == 0 or job.guild ~= ns.GuildKey() or not R.IsGuildmate(job.to) or not C.TargetAvailable(job.to)
 			or GetTime() - job.at > 600 then
-			table.remove(jobs, 1)
+			table.remove(jobs, i)
 		else
 			while job.ids[1] and C.Backlog() < limit do
 				local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
@@ -435,11 +443,23 @@ C.OnMessage("hi", function(f, name)
 	end
 
 	if #differ == 0 then return end
+	-- A catch-up I am still handing them (it goes in slices, minutes for a long one): I claim it again at once, so
+	-- the others step back instead of starting the same catch-up a second time; mine goes on.
+	local later = {}
+	for _, t in ipairs(differ) do
+		if jobFor(name, t) then
+			claimed[name .. ":" .. t] = GetTime()
+			C.Send("hc", { to = name, t = t }, "urgent")
+		else
+			later[#later + 1] = t
+		end
+	end
+	if #later == 0 then return end
 	-- one wait for the whole hello, then the types in name order (a run's line-up never before the run)
 	local guild = ns.GuildKey()
 	C_Timer.After(1 + math.random() * 5, function()
 		if guild ~= ns.GuildKey() or not R.IsGuildmate(name) then return end
-		for _, t in ipairs(differ) do answer(t, name) end
+		for _, t in ipairs(later) do answer(t, name) end
 	end)
 end)
 local asked = {}
@@ -475,6 +495,9 @@ C.OnMessage("hd", function(f, name, _, channel)
 		C_Timer.After(12, function()
 			if round ~= recovery or round.guild ~= ns.GuildKey() then return end
 			local n, sum = S.Digest(f.t)
+			-- A catch-up is bringing me records (my summary moved since my hello): a long one goes in slices, and asking
+			-- a second guildmate would only start the same catch-up again. What it lacks, the next hello repairs.
+			if round.start and round.start[f.t] ~= string.format("%d:%d", n, sum) then return end
 			local best, count
 			for peer, advertised in pairs(state.offers) do
 				if (advertised.n ~= n or advertised.s ~= sum) and
