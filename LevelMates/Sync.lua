@@ -10,6 +10,7 @@ local types = {}
 S.FUTURE = 300
 S.BATCH = 20     -- records a catch-up hands over per type   -- a rev further ahead than this is a broken clock, not news
 S.BUSY = 100     -- messages waiting in my queue from which I leave catch-up answers to guildmates with room
+S.QUIET = 5      -- seconds since a catch-up last brought me a record of a type, below which it is still arriving
 local inQueue = setmetatable({}, { __mode = "k" })   -- records queued but not out yet (never saved)
 
 local function now() return GetServerTime() end
@@ -121,9 +122,23 @@ end
 
 local function trusted(name) return R.IsGuildmate(name) or R.mates[name] ~= nil end
 
+-- When a catch-up (a whisper) last brought me a record or tombstone of each type, kept or not, and the gap before it:
+-- while one is still arriving I do not ask a second guildmate for the same type (the "hd" handler below).
+local arrived = {}   -- [type] = { at = GetTime(), gap = seconds since the one before (0: none in the last minute) }
+local function note(t)
+	local at, last = GetTime(), arrived[t]
+	arrived[t] = { at = at, gap = (last and at - last.at < 60) and at - last.at or 0 }
+end
+-- Still arriving: the last one came less than S.QUIET seconds ago, or less than three of the gaps between them (a
+-- sender whose queue drains at the server's pace hands a long catch-up over a record every few seconds).
+local function arriving(t)
+	local a = arrived[t]
+	return a ~= nil and GetTime() - a.at < math.max(S.QUIET, 3 * a.gap)
+end
 function S.Receive(t, f, sender, catchup)
 	local spec = types[t]
 	if not spec then return end
+	if catchup then note(t) end
 	local owner = f.o or sender
 	if owner ~= sender and spec.class == "personal" then return end   -- personal state only from its owner
 	if owner ~= sender and spec.writerOwns and not catchup then return end   -- someone else's word, live: only its writer says it
@@ -153,9 +168,10 @@ end
 
 C.SCHEMA.x = { t = C.V.word(12), id = C.V.word(24), o = C.V.text(48), v = C.V.int(0, 4000000000), e = C.V.int(0, 4000000000) }
 C.REQUIRED.x = { "t", "id", "v", "e" }
-C.OnMessage("x", function(f, sender)
+C.OnMessage("x", function(f, sender, _, channel)
 	local spec = types[f.t]
 	if not spec then return end
+	if channel == "WHISPER" then note(f.t) end
 	local owner = f.o or sender
 	if owner ~= sender and spec.class == "personal" then return end
 	if owner == me() or not trusted(owner) or not trusted(sender) then return end
@@ -282,7 +298,7 @@ local function digestPages()
  end
  -- In a complete hello, an omitted type already means no local records.
  local full = table.concat(nonempty, ",")
- if #full <= 200 then return { full }, start end
+ if #full <= 200 then return { full } end
  local pages, page = {}, "~"
  for _, part in ipairs(parts) do
   if #page + 1 + #part > 200 then
@@ -292,17 +308,17 @@ local function digestPages()
   page = page .. "," .. part
  end
  pages[#pages + 1] = page
- return pages, start
+ return pages
 end
 local nextRecovery = {}
 function S.Hello()
 	nextRecovery[ns.GuildKey()] = GetTime() + 600 + math.random(0, 120)
 	local sent = false
-	local pages, start = digestPages()
+	local pages = digestPages()
  for _, page in ipairs(pages) do
   if C.Send("hi", { s = page }, "urgent") then sent = true end
  end
-	if sent then recovery = { guild = ns.GuildKey(), at = GetTime(), types = {}, start = start } end
+	if sent then recovery = { guild = ns.GuildKey(), at = GetTime(), types = {} } end
 	return sent
 end
 
@@ -472,6 +488,7 @@ C.OnMessage("hi", function(f, name)
 	end)
 end)
 local asked = {}
+local claimedForMe = {}   -- [type] = { at, name }: the last claim to hand me a catch-up of it (the lowest name of a burst)
 C.OnMessage("hc", function(f, name)
 	local key = f.to .. ":" .. f.t
 	if claimed[key] and GetTime() - claimed[key] < 2 then   -- I claimed it too, just now: the lower name sends
@@ -480,16 +497,23 @@ C.OnMessage("hc", function(f, name)
 	claimed[key] = GetTime()
 	local spec = types[f.t]
 	if f.to ~= me() or not spec or spec.class ~= "board" or not R.IsGuildmate(name) then return end
+	-- Several may claim it at once (see above): the lowest name keeps it, so that is the one asked again below.
+	local c = claimedForMe[f.t]
+	if not c or GetTime() - c.at >= 30 or name < c.name then claimedForMe[f.t] = { at = GetTime(), name = name } end
 	local guild = ns.GuildKey()
 	local retryKey = guild .. ":" .. f.t
 	if asked[retryKey] and GetTime() - asked[retryKey] < 30 then return end
 	asked[retryKey] = GetTime()
-	-- A same-size update changes the digest too. Retry only if no progress was made.
+	-- A same-size update changes the digest too. Retry only if no progress was made (nothing of it arrived either: a
+	-- catch-up of records I already hold does not move my summary).
+	local t0 = GetTime()
 	local n0, sum0 = S.Digest(f.t)
 	C_Timer.After(12, function()
-		if guild ~= ns.GuildKey() or not R.IsGuildmate(name) then return end
+		local claimer = claimedForMe[f.t] and claimedForMe[f.t].name or name
+		if guild ~= ns.GuildKey() or not R.IsGuildmate(claimer) then return end
+		if arrived[f.t] and arrived[f.t].at >= t0 then return end
 		local n, sum = S.Digest(f.t)
-		if n == n0 and sum == sum0 then C.Whisper("hw", { t = f.t }, name, "urgent") end
+		if n == n0 and sum == sum0 then C.Whisper("hw", { t = f.t }, claimer, "urgent") end
 	end)
 end)
 C.OnMessage("hd", function(f, name, _, channel)
@@ -504,9 +528,15 @@ C.OnMessage("hd", function(f, name, _, channel)
 		C_Timer.After(12, function()
 			if round ~= recovery or round.guild ~= ns.GuildKey() then return end
 			local n, sum = S.Digest(f.t)
-			-- A catch-up is bringing me records (my summary moved since my hello): a long one goes in slices, and asking
-			-- a second guildmate would only start the same catch-up again. What it lacks, the next hello repairs.
-			if round.start and round.start[f.t] ~= string.format("%d:%d", n, sum) then return end
+			-- A guildmate claimed this type for me and its catch-up is still to come or still arriving (arriving()
+			-- above): a long one goes in slices, from a queue the server may drain slowly, and asking a second
+			-- guildmate would only start the same catch-up again (if the claimer never sends, the "hc" handler asks it
+			-- again; what it lacks, the next hello repairs). Once it has arrived and stopped, I ask the best offer.
+			-- Skipping whenever my summary had moved since my hello meant that any partial answer (one tombstone from
+			-- a guildmate not caught up herself) kept me from asking the best offer, and a run or a note I lacked
+			-- waited 10-12 minutes for the next hello.
+			local claim, a = claimedForMe[f.t], arrived[f.t]
+			if claim and GetTime() - claim.at < 60 and (not a or a.at < claim.at or arriving(f.t)) then return end
 			local best, count
 			for peer, advertised in pairs(state.offers) do
 				if (advertised.n ~= n or advertised.s ~= sum) and
