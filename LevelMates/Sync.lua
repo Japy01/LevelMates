@@ -9,6 +9,7 @@ local C, R = ns.Comm, ns.Roster
 local types = {}
 S.FUTURE = 300
 S.BATCH = 20     -- records a catch-up hands over per type   -- a rev further ahead than this is a broken clock, not news
+S.BUSY = 100     -- messages waiting in my queue from which I leave catch-up answers to guildmates with room
 local inQueue = setmetatable({}, { __mode = "k" })   -- records queued but not out yet (never saved)
 
 local function now() return GetServerTime() end
@@ -319,6 +320,9 @@ local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
 	if not mayAnswer(t) then return end
 	if IsInInstance and IsInInstance() then return end   -- my claim could not go out there: others answer
+	-- Backed up, my answer would wait at the back of the queue and be dropped from it, while my claim made the others
+	-- step back: a guildmate logging in never got a group made while its creator's queue was full. Others answer.
+	if C.Backlog() >= S.BUSY then return end
 	local key = to .. ":" .. t
 	if claimed[key] and GetTime() - claimed[key] < 30 then offer(t, to, key); return end
 	claimed[key] = GetTime()
@@ -406,7 +410,7 @@ C.OnMessage("hw", function(f, name, _, channel)
 	local spec = types[f.t]
 	local key = name .. ":" .. f.t
 	if channel ~= "WHISPER" or not spec or spec.class ~= "board" or not R.IsGuildmate(name)
-		or (spec.canAnswer and not spec.canAnswer(name)) or not mayAnswer(f.t)
+		or (spec.canAnswer and not spec.canAnswer(name)) or not mayAnswer(f.t) or C.Backlog() >= S.BUSY
 		or (answeredRetry[key] and GetTime() - answeredRetry[key] < 10) then return end
 
 	if batch(f.t, name) then answeredRetry[key] = GetTime() end

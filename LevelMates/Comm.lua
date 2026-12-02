@@ -228,6 +228,8 @@ local function countDrop(item)
 	local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1
 	if item.onDrop then item.onDrop() end
 end
+-- How many messages wait (whatever their lane): a backed-up sender leaves optional work to others.
+function C.Backlog() return #queue end
 function C.QueueKinds()
 	local counts = {}
 	for _, item in ipairs(queue) do local k = label(item); counts[k] = (counts[k] or 0) + 1 end
