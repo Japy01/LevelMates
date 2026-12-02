@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Guildmates now see a group as soon as they log in, even when its creator's addon was busy. Every 10-12 minutes each player re-sends a summary of what they hold; the summary of the wall and of builds, wishlists and macros could never match between two players (the wall hands over its 40 newest entries but the summary counted all of the last two days; officers relay builds, members do not), so every summary brought whole batches of whispers again. That kept the send queue full (300 waiting, thousands dropped) and new things (a group, a join, a catch-up answer) were dropped from it. Summaries now cover only what a catch-up can hand over, so guildmates who hold the same send nothing. Guildmates still on 0.11.0 or older keep sending the old summaries until they update.
+- A full queue no longer fills itself with copies of your own records (each drop used to queue all of them again), and a player whose queue is backed up leaves catch-up answers to guildmates with room.
+- `/lm informe` says what fills the send queue: what waits, what was dropped and what went, by kind (">kind" is a whisper), and the server's retries; for an action the game blocked without any line of ours, it also shows the game's path that made the call.
+
 ## 0.11.0
 
 - **Bounties** (Guild > War > Bounties): the guild master and officers put a price on a listed killer's head or on a guild at war: gold and/or DKP, once or each head (with a daily cap per hunter), ending in 1 day to 4 weeks or with no date. A **wanted poster** shows to everyone online (Options > Notices > "Show wanted posters"); notices and sightings of that enemy say the reward.
