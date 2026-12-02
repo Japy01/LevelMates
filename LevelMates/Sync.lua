@@ -11,6 +11,7 @@ S.FUTURE = 300
 S.BATCH = 20     -- records a catch-up hands over per type   -- a rev further ahead than this is a broken clock, not news
 S.BUSY = 100     -- messages waiting in my queue from which I leave catch-up answers to guildmates with room
 S.QUIET = 5      -- seconds since a catch-up last brought me a record of a type, below which it is still arriving
+S.SETTLE = 120   -- seconds since a catch-up last brought me a record I lacked, below which I am still catching up
 local inQueue = setmetatable({}, { __mode = "k" })   -- records queued but not out yet (never saved)
 
 local function now() return GetServerTime() end
@@ -139,7 +140,10 @@ local function recent(t, when)
 	return a ~= nil and when ~= nil and GetTime() - when < math.max(S.QUIET, 3 * a.gap)
 end
 local function arriving(t) return recent(t, arrived[t] and arrived[t].at) end
-local function catchingUp(t) return recent(t, arrived[t] and arrived[t].changed) end
+-- Still catching up: a catch-up brought me a record I lacked less than S.SETTLE seconds ago. A fixed wait, not the
+-- gaps above: a long catch-up from a queue shared with others (and drained at the server's pace) can pause for a
+-- minute, and in that pause I answered every hello with my half copy.
+local function catchingUp(t) local a = arrived[t]; return a ~= nil and a.changed ~= nil and GetTime() - a.changed < S.SETTLE end
 function S.Receive(t, f, sender, catchup)
 	local spec = types[t]
 	if not spec then return end
