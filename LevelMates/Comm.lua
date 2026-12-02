@@ -223,10 +223,26 @@ local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, h
 -- digest offer) counts as ">kind"; a blob chunk as the kind it carries, so the report names the state, not "bl".
 C.sentKinds, C.droppedKinds = {}, {}
 local function label(item) return (item.target and ">" or "") .. (item.of or item.kind) end
--- A dropped item: counted, and its sender told (opts.onDrop) so it can send that one again; LM_COMM_DROPPED follows.
-local function countDrop(item)
+-- A dropped item (already out of the queue): counted, its sender told (opts.onDrop) so it can send that one again,
+-- and LM_COMM_DROPPED with the kind it carries (a blob chunk: the blob's kind, so whole-state senders notice). A blob
+-- is useless without any one of its chunks: its sender is told once, and sweep() takes the other chunks out.
+local function drop(item)
+	C.stats.dropped = C.stats.dropped + 1
 	local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1
+	local blob = item.blob
+	if blob then
+		if blob.dropped then return end
+		blob.dropped = true
+	end
 	if item.onDrop then item.onDrop() end
+	ns.Fire("LM_COMM_DROPPED", item.of or item.kind)
+end
+-- The chunks still queued of a blob one of whose chunks was dropped.
+local function sweep()
+	for i = #queue, 1, -1 do
+		local item = queue[i]
+		if item.blob and item.blob.dropped then table.remove(queue, i); drop(item) end
+	end
 end
 -- How many messages wait (whatever their lane): a backed-up sender leaves optional work to others.
 function C.Backlog() return #queue end
@@ -295,20 +311,14 @@ function C.CancelTarget(target)
  local key = targetKey(target)
  unavailable[key] = GetTime() + 120
  recentlyHeard[key] = nil
- local dropped = {}
  for i = #queue, 1, -1 do
-  if queue[i].target and targetKey(queue[i].target) == key then
-   local gone = table.remove(queue, i)
-   countDrop(gone)
-   dropped[#dropped + 1] = gone.kind
-  end
+  if queue[i].target and targetKey(queue[i].target) == key then drop(table.remove(queue, i)) end
  end
+ sweep()
  C.stats.queued = #queue
  local held = 0
  for _, item in ipairs(queue) do if item.heldAt then held = held + 1 end end
  C.stats.held = held
- C.stats.dropped = C.stats.dropped + #dropped
- for _, kind in ipairs(dropped) do ns.Fire("LM_COMM_DROPPED", kind) end
 end
 -- Read the live queue so sent, cancelled and evicted packets stop counting.
 function C.HasPendingSync(target, syncType)
@@ -352,9 +362,10 @@ local function pump()
 	for i = #queue, 1, -1 do
 		local item = queue[i]
 		if item.heldAt and now - item.heldAt > (C.LONG_HOLD[item.kind] and C.HOLD_LONG or item.lane == "urgent" and C.HOLD_URGENT or C.HOLD_NORMAL) then
-			table.remove(queue, i); C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
+			table.remove(queue, i); drop(item)
 		end
 	end
+	sweep()
  local offline, checked = {}, {}
  for _, item in ipairs(queue) do
   if item.target and not checked[item.target] then
@@ -368,9 +379,10 @@ local function pump()
 		for j = #queue, 1, -1 do
 			local item = queue[j]
 			if not INSTANCE_OK[item.kind] and not item.hold then
-				table.remove(queue, j); C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
+				table.remove(queue, j); drop(item)
 			end
 		end
+		sweep()
 	end
 	-- No pre-check of the restriction flags: on Forever they read true outside combat while sends still work
 	-- (spike). SendAddonMessage returns 11 under a real lockdown and the loop below keeps the queue.
@@ -399,7 +411,8 @@ local function pump()
 			-- invalid prefix/message/type, or the whisper target is gone: nothing a retry fixes. Out of the queue all the
 			-- same: its sender is told (onDrop, LM_COMM_DROPPED) as for any drop, or a record of mine stayed marked as
 			-- queued and never went again that session.
-			C.stats.bad = C.stats.bad + 1; C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
+			C.stats.bad = C.stats.bad + 1; drop(item)
+			if item.blob then sweep(); break end   -- its other chunks left the queue: the indexes moved, go on next pump
 		end
 		end
 	end
@@ -420,12 +433,10 @@ local function enqueue(item)
 		queue[#queue + 1] = item
 	end
 	while #queue > C.MAX_QUEUE do
-		local drop = #queue
-		for i = 1, #queue do if queue[i].lane ~= "urgent" then drop = i; break end end
-		local gone = table.remove(queue, drop)
-		C.stats.dropped = C.stats.dropped + 1
-		countDrop(gone)
-		ns.Fire("LM_COMM_DROPPED", gone.kind)
+		local at = #queue
+		for i = 1, #queue do if queue[i].lane ~= "urgent" then at = i; break end end
+		drop(table.remove(queue, at))
+		sweep()
 	end
 	C.stats.queued = #queue
 end
@@ -441,7 +452,7 @@ function C.Whisper(kind, fields, target, prio, opts)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
  if not C.TargetAvailable(target) then return false end
 	local bare = ns.ShortName(target):match("^([^%-]+)") or target
-	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of })
+	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob })
 	pump()
 	return true
 end
@@ -452,7 +463,7 @@ function C.Send(kind, fields, prio, opts)
 	if inInstance() and not INSTANCE_OK[kind] and not (opts and opts.hold) then return false end
 	local text, why = C.Encode(kind, fields)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
-	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of }
+	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob }
 	if kind == "hb" then   -- only the newest heartbeat waits, in the queued one's place: what followed it stays after it
 		local at
 		for i = 1, #queue do if queue[i].kind == "hb" then at = at or i end end
@@ -522,9 +533,13 @@ function C.SendBig(kind, fields, prio, target, opts)
 		parts[i] = { k = id, i = i .. "/" .. total, p = inner:sub((i - 1) * C.BLOB_PART + 1, i * C.BLOB_PART) }
 		if not C.Encode("bl", parts[i]) then return false end   -- escaping made a chunk too long: nothing rather than half
 	end
-	local ok = true
+	-- The chunks share one blob: one dropped takes the others out of the queue, its sender is told once, and the last
+	-- chunk's onSent does not fire when an earlier chunk was dropped (the blob never arrives whole).
+	local ok, blob = true, {}
+	local onSent = opts and opts.onSent and function() if not blob.dropped then opts.onSent() end end
 	for i = 1, total do
-		local o = opts and { hold = opts.hold, onSent = i == total and opts.onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, onDrop = opts.onDrop, of = kind } or { of = kind }
+		local o = opts and { hold = opts.hold, onSent = i == total and onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, onDrop = opts.onDrop, of = kind, blob = blob }
+			or { of = kind, blob = blob }
 		if target then ok = C.Whisper("bl", parts[i], target, prio, o) and ok else ok = C.Send("bl", parts[i], prio, o) and ok end
 	end
 	return ok
