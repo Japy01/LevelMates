@@ -49,6 +49,9 @@ local function send(rec, target)
 	local mine = rec.o == me() and not target
 	local opts = mine and { hold = true, onSent = function() inQueue[rec] = nil; rec.pending = nil end, onDrop = function() inQueue[rec] = nil end }
 		or { hold = true, syncType = target and rec.t }
+	-- Marked queued before the send: it may go out (onSent) or be dropped (onDrop) inside it, and a mark set after
+	-- would stick, so the record would never go again that session.
+	if mine then inQueue[rec] = true end
 	local ok
 	if rec.dead then
 		local f = { t = rec.t, id = rec.id, v = rec.v, e = rec.e }
@@ -57,7 +60,7 @@ local function send(rec, target)
 	else
 		ok = C.SendBig(rec.t, wire(rec, target), target and "normal" or spec.lane, target, opts)   -- catch-up never ahead of help
 	end
-	if ok and mine then inQueue[rec] = true end
+	if not ok and mine then inQueue[rec] = nil end
 	return ok
 end
 S.Send = send

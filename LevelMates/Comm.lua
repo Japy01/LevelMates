@@ -396,7 +396,10 @@ local function pump()
 			ns.Log("GUILD send failed (%s); switching to hidden channel", tostring(r))
 			active = "channel"; ensureChannel(); table.insert(queue, i, item); ns.Fire("LM_COMM_READY", active); break
 		else
-			C.stats.bad = C.stats.bad + 1   -- invalid prefix/message/type, or the whisper target is gone: nothing a retry fixes
+			-- invalid prefix/message/type, or the whisper target is gone: nothing a retry fixes. Out of the queue all the
+			-- same: its sender is told (onDrop, LM_COMM_DROPPED) as for any drop, or a record of mine stayed marked as
+			-- queued and never went again that session.
+			C.stats.bad = C.stats.bad + 1; C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
 		end
 		end
 	end
