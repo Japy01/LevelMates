@@ -8,9 +8,12 @@ const require = createRequire(import.meta.url);
 const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const addonDir = path.join(here, '..', 'LevelMates');
-const toc = fs.readdirSync(addonDir).find(f => f.endsWith('.toc'));
-const files = fs.readFileSync(path.join(addonDir, toc), 'utf8').split(/\r?\n/).map(l => l.trim())
-  .filter(l => l && !l.startsWith('#')).map(l => l.replace(/\\/g, '/'));
+// The files of an addon folder, in .toc order.
+function tocFiles(dir) {
+  const toc = fs.readdirSync(dir).find(f => f.endsWith('.toc'));
+  return fs.readFileSync(path.join(dir, toc), 'utf8').split(/\r?\n/).map(l => l.trim())
+    .filter(l => l && !l.startsWith('#')).map(l => l.replace(/\\/g, '/'));
+}
 
 // Load and run a chunk; with nsIndex, it gets the addon's varargs (name, namespace). Returns its first value.
 function load(L, file, src, nsIndex) {
@@ -26,8 +29,10 @@ function load(L, file, src, nsIndex) {
   return v;
 }
 
+// opts.dirs: { Name: '<addon folder>' } runs that client on another copy of the addon (an older release, to test
+// mixed versions); the rest run this checkout.
 export class Net {
-  constructor(names) {
+  constructor(names, opts = {}) {
     this.clients = new Map();
     this.gone = new Set();
     for (const name of names) {
@@ -36,7 +41,8 @@ export class Net {
       const roster = names.map(n => `[${JSON.stringify(n)}] = true`).join(', ');
       load(L, 'player', `STUB.player.name = ${JSON.stringify(name)}; STUB.guildMembers = { ${roster} }`);
       lua.lua_newtable(L); const ns = lua.lua_gettop(L);
-      for (const f of files) load(L, f, fs.readFileSync(path.join(addonDir, f), 'utf8'), ns);
+      const dir = (opts.dirs && opts.dirs[name]) || addonDir;
+      for (const f of tocFiles(dir)) load(L, f, fs.readFileSync(path.join(dir, f), 'utf8'), ns);
       this.clients.set(name, { L, ns });
       load(L, 'start', 'STUB.Fire("ADDON_LOADED", "LevelMates"); STUB.Fire("PLAYER_ENTERING_WORLD", true, false)');
     }
