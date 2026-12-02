@@ -218,7 +218,17 @@ end
 ------------------------------------------------------------------ transport
 local handlers = {}
 C.stats = { sent = 0, received = 0, bad = 0, queued = 0, lockdownSkips = 0, retries = 0, dropped = 0, held = 0 }
-local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, heldAt }
+local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, heldAt, of = the kind a blob chunk carries }
+-- For /lm informe: what waits, what went and what was dropped, by kind since login. A whisper (a catch-up answer, a
+-- digest offer) counts as ">kind"; a blob chunk as the kind it carries, so the report names the state, not "bl".
+C.sentKinds, C.droppedKinds = {}, {}
+local function label(item) return (item.target and ">" or "") .. (item.of or item.kind) end
+local function countDrop(item) local k = label(item); C.droppedKinds[k] = (C.droppedKinds[k] or 0) + 1 end
+function C.QueueKinds()
+	local counts = {}
+	for _, item in ipairs(queue) do local k = label(item); counts[k] = (counts[k] or 0) + 1 end
+	return counts
+end
 C.MAX_QUEUE, C.HOLD_URGENT, C.HOLD_NORMAL, C.HOLD_LONG = 300, 600, 3600, 4 * 3600
 C.LONG_HOLD = { lk = true, la = true }   -- the loot book: a raid night is longer than an hour
 -- Kinds that go ahead of everything else: help and groups are about now.
@@ -282,7 +292,9 @@ function C.CancelTarget(target)
  local dropped = {}
  for i = #queue, 1, -1 do
   if queue[i].target and targetKey(queue[i].target) == key then
-   dropped[#dropped + 1] = table.remove(queue, i).kind
+   local gone = table.remove(queue, i)
+   countDrop(gone)
+   dropped[#dropped + 1] = gone.kind
   end
  end
  C.stats.queued = #queue
@@ -334,7 +346,7 @@ local function pump()
 	for i = #queue, 1, -1 do
 		local item = queue[i]
 		if item.heldAt and now - item.heldAt > (C.LONG_HOLD[item.kind] and C.HOLD_LONG or item.lane == "urgent" and C.HOLD_URGENT or C.HOLD_NORMAL) then
-			table.remove(queue, i); C.stats.dropped = C.stats.dropped + 1; ns.Fire("LM_COMM_DROPPED", item.kind)
+			table.remove(queue, i); C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
 		end
 	end
  local offline, checked = {}, {}
@@ -350,7 +362,7 @@ local function pump()
 		for j = #queue, 1, -1 do
 			local item = queue[j]
 			if not INSTANCE_OK[item.kind] and not item.hold then
-				table.remove(queue, j); C.stats.dropped = C.stats.dropped + 1; ns.Fire("LM_COMM_DROPPED", item.kind)
+				table.remove(queue, j); C.stats.dropped = C.stats.dropped + 1; countDrop(item); ns.Fire("LM_COMM_DROPPED", item.kind)
 			end
 		end
 	end
@@ -367,6 +379,7 @@ local function pump()
 		local r = (not item.canSend or item.canSend()) and rawSend(item.text, item.target) or -1
 		if r == 0 then
 			C.stats.sent = C.stats.sent + 1; allowance = allowance - 1
+			local k = label(item); C.sentKinds[k] = (C.sentKinds[k] or 0) + 1
 			if item.onSent then item.onSent() end
 		elseif r == 11 then   -- lockdown: keep everything, try again later
 			item.heldAt = item.heldAt or now
@@ -402,6 +415,7 @@ local function enqueue(item)
 		for i = 1, #queue do if queue[i].lane ~= "urgent" then drop = i; break end end
 		local gone = table.remove(queue, drop)
 		C.stats.dropped = C.stats.dropped + 1
+		countDrop(gone)
 		ns.Fire("LM_COMM_DROPPED", gone.kind)
 	end
 	C.stats.queued = #queue
@@ -418,7 +432,7 @@ function C.Whisper(kind, fields, target, prio, opts)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
  if not C.TargetAvailable(target) then return false end
 	local bare = ns.ShortName(target):match("^([^%-]+)") or target
-	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent })
+	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, of = opts and opts.of })
 	pump()
 	return true
 end
@@ -428,7 +442,7 @@ function C.Send(kind, fields, prio, opts)
 	if inInstance() and not INSTANCE_OK[kind] and not (opts and opts.hold) then return false end
 	local text, why = C.Encode(kind, fields)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
-	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent }
+	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, of = opts and opts.of }
 	if kind == "hb" then   -- only the newest heartbeat waits, in the queued one's place: what followed it stays after it
 		local at
 		for i = 1, #queue do if queue[i].kind == "hb" then at = at or i end end
@@ -500,7 +514,7 @@ function C.SendBig(kind, fields, prio, target, opts)
 	end
 	local ok = true
 	for i = 1, total do
-		local o = opts and { hold = opts.hold, onSent = i == total and opts.onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend } or nil
+		local o = opts and { hold = opts.hold, onSent = i == total and opts.onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, of = kind } or { of = kind }
 		if target then ok = C.Whisper("bl", parts[i], target, prio, o) and ok else ok = C.Send("bl", parts[i], prio, o) and ok end
 	end
 	return ok

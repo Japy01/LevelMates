@@ -16,6 +16,17 @@ function ns.OnError(msg)
 	while #errors > RP.KEEP do table.remove(errors, 1) end
 end
 
+-- "kind=n kind=n …": the 8 biggest counts, then the name.
+function RP.TopKinds(counts)
+	local list = {}
+	for k, n in pairs(counts or {}) do list[#list + 1] = { k = k, n = n } end
+	if #list == 0 then return "-" end
+	table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end; return a.k < b.k end)
+	local out = {}
+	for i = 1, math.min(8, #list) do out[i] = list[i].k .. "=" .. list[i].n end
+	return table.concat(out, " ")
+end
+
 function RP.Text()
 	local lines = {}
 	local function add(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end
@@ -35,7 +46,11 @@ function RP.Text()
 	for v, k in pairs(versions) do parts[#parts + 1] = v .. " ×" .. k end
 	table.sort(parts)
 	add("%s (%d): %s", L.REPORT_MATES, count, #parts > 0 and table.concat(parts, ", ") or "-")
-	add("%s: %d %s, %d %s, %d %s", L.REPORT_QUEUE, s.queued, L.REPORT_QUEUED, s.held or 0, L.REPORT_HELD, s.dropped or 0, L.REPORT_DROPPED)
+	add("%s: %d %s, %d %s, %d %s, %d %s", L.REPORT_QUEUE, s.queued, L.REPORT_QUEUED, s.held or 0, L.REPORT_HELD, s.dropped or 0, L.REPORT_DROPPED, s.retries or 0, L.REPORT_RETRIES)
+	-- what fills the queue, by kind (">kind" = a whisper: catch-up answers and offers), the biggest first
+	add("%s: %s", L.REPORT_QUEUE_KINDS, RP.TopKinds(ns.Comm.QueueKinds()))
+	add("%s: %s", L.REPORT_DROPPED_KINDS, RP.TopKinds(ns.Comm.droppedKinds))
+	add("%s: %s", L.REPORT_SENT_KINDS, RP.TopKinds(ns.Comm.sentKinds))
 	local recs = {}
 	for _, t in ipairs(ns.Sync.Types()) do recs[#recs + 1] = t .. "=" .. #ns.Sync.List(t) end
 	add("%s: %s", L.REPORT_RECORDS, #recs > 0 and table.concat(recs, " ") or "-")

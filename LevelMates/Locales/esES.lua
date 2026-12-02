@@ -278,6 +278,7 @@ L.OPT_QUIET = "Modo tranquilo"; L.OPT_QUIET_TT = "Solo lo importante: ayudas, gr
 L.ROUTE_SET = "Ruta marcada hacia %s: %s (%.0f, %.0f). Sigue el marcador en pantalla o en el mapa."; L.ROUTE_FAIL = "El juego no permite poner marcadores en %s."; L.ROUTE_SPOT = "el avistamiento"
 L.CARD_OLD_VERSION = "Usa un Forever Guild antiguo (0.3): tiene que actualizar para veros."
 L.REPORT_QUEUE = "Cola"; L.REPORT_HELD = "retenidos"; L.REPORT_DROPPED = "descartados"; L.REPORT_RECORDS = "Registros"; L.REPORT_OLD = "Compañeros con versión antigua"
+L.REPORT_RETRIES = "reintentos del servidor"; L.REPORT_QUEUE_KINDS = "Cola por tipo"; L.REPORT_DROPPED_KINDS = "Descartados por tipo"; L.REPORT_SENT_KINDS = "Enviados por tipo"
 L.STATUS_QUEUE = "cola: %d esperando, %d retenidos, %d descartados"; L.STATUS_MEMORY = "memoria: %.0f KB (%.0f KB tras recoger)"
 L.RUN_ROLE_FULL = "Ese rol ya está completo en esta partida."
 L.INVITE_ALL = "Invitados %d: %s. No conectados: %s."

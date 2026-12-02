@@ -277,6 +277,7 @@ L.OPT_QUIET = "Quiet mode"; L.OPT_QUIET_TT = "Only what matters: help requests, 
 L.ROUTE_SET = "Route set to %s: %s (%.0f, %.0f). Follow the pin on screen or on the map."; L.ROUTE_FAIL = "The game does not allow a map pin in %s."; L.ROUTE_SPOT = "the sighting"
 L.CARD_OLD_VERSION = "Uses an old Forever Guild (0.3): they need to update to see you."
 L.REPORT_QUEUE = "Queue"; L.REPORT_HELD = "held"; L.REPORT_DROPPED = "dropped"; L.REPORT_RECORDS = "Records"; L.REPORT_OLD = "Guildmates on an old version"
+L.REPORT_RETRIES = "server retries"; L.REPORT_QUEUE_KINDS = "Queue by kind"; L.REPORT_DROPPED_KINDS = "Dropped by kind"; L.REPORT_SENT_KINDS = "Sent by kind"
 L.STATUS_QUEUE = "queue: %d waiting, %d held, %d dropped"; L.STATUS_MEMORY = "memory: %.0f KB (%.0f KB after a collect)"
 L.RUN_ROLE_FULL = "That role is full in this run."
 L.INVITE_ALL = "Invited %d: %s. Not online: %s."
