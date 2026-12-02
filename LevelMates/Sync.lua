@@ -122,19 +122,23 @@ end
 
 local function trusted(name) return R.IsGuildmate(name) or R.mates[name] ~= nil end
 
--- When a catch-up (a whisper) last brought me a record or tombstone of each type, kept or not, and the gap before it:
--- while one is still arriving I do not ask a second guildmate for the same type (the "hd" handler below).
-local arrived = {}   -- [type] = { at = GetTime(), gap = seconds since the one before (0: none in the last minute) }
+-- When a catch-up (a whisper) last brought me a record or tombstone of each type, kept or not, and the gap before it;
+-- and when one last changed my copy. While one is still arriving I do not ask a second guildmate for the same type
+-- (the "hd" handler below); while one is still changing my copy I do not answer for that type (answer()).
+local arrived = {}   -- [type] = { at = GetTime(), gap = seconds since the one before (0: none in the last minute), changed }
 local function note(t)
 	local at, last = GetTime(), arrived[t]
-	arrived[t] = { at = at, gap = (last and at - last.at < 60) and at - last.at or 0 }
+	arrived[t] = { at = at, gap = (last and at - last.at < 60) and at - last.at or 0, changed = last and last.changed }
 end
--- Still arriving: the last one came less than S.QUIET seconds ago, or less than three of the gaps between them (a
--- sender whose queue drains at the server's pace hands a long catch-up over a record every few seconds).
-local function arriving(t)
+local function changed(t) if arrived[t] then arrived[t].changed = GetTime() end end
+-- Recent: less than S.QUIET seconds ago, or less than three of the gaps between them (a sender whose queue drains at
+-- the server's pace hands a long catch-up over a record every few seconds, shared with its other catch-ups).
+local function recent(t, when)
 	local a = arrived[t]
-	return a ~= nil and GetTime() - a.at < math.max(S.QUIET, 3 * a.gap)
+	return a ~= nil and when ~= nil and GetTime() - when < math.max(S.QUIET, 3 * a.gap)
 end
+local function arriving(t) return recent(t, arrived[t] and arrived[t].at) end
+local function catchingUp(t) return recent(t, arrived[t] and arrived[t].changed) end
 function S.Receive(t, f, sender, catchup)
 	local spec = types[t]
 	if not spec then return end
@@ -163,6 +167,7 @@ function S.Receive(t, f, sender, catchup)
 	end
 	local rec = { t = t, id = f.id, o = (spec.writerOwns and owner) or (old and old.o or owner), v = f.v, e = math.min(f.e, now() + spec.life + S.FUTURE), d = d }   -- never longer than the type lives
 	s[f.id] = rec
+	if catchup then changed(t) end
 	fire(spec, rec, old and not old.dead and old or nil, catchup and "catchup" or "live")
 end
 
@@ -185,6 +190,7 @@ C.OnMessage("x", function(f, sender, _, channel)
 	end
 	if old and not spec.may(old, owner) then return end
 	s[f.id] = { t = f.t, id = f.id, o = (spec.removerOwns and owner) or (old and old.o or owner), v = f.v, e = math.min(f.e, now() + spec.life + S.FUTURE), dead = true }
+	if channel == "WHISPER" then changed(f.t) end
 	if old and not old.dead then fire(spec, s[f.id], old, "live") end
 end)
 
@@ -343,36 +349,56 @@ local claimed = {}   -- [requester .. ":" .. type] = when someone claimed answer
 -- to 5000) into a queue of C.MAX_QUEUE: the overflow was dropped, other things with it, the newcomer never caught up
 -- and the next hello did it all again. Now a catch-up keeps at most S.SLICE messages waiting in my queue and adds
 -- more as it drains (checked every second), newest first, so what does not get through is the oldest; it stops when
--- the peer goes away (offline, not a guildmate, another guild) or after 10 minutes without progress (my queue held).
--- The catch-ups go one after the other, in the order they were asked (a run before its line-up), those of an urgent
--- type (runs, joins) first: a run must not wait behind a long loot-ledger catch-up.
+-- the peer goes away (offline, not a guildmate, another guild) or when nothing at all could go for 10 minutes (my
+-- queue held: inside an instance, under a lockdown).
+-- Which catch-up goes next: those of an urgent type (runs, joins, line-ups) first, one after the other in the order
+-- they were asked (a line-up is only accepted once its run is known); the others take turns, one record each, as the
+-- queue drains. They used to go one after the other too, and a catch-up waiting its turn counted that time as "no
+-- progress": behind a long one (900 ledger entries take a quarter of an hour at the server's pace) every later type
+-- (war, bounties, notes, recipes…), and every later guildmate's, waited 10 minutes and was then dropped unsent.
 S.SLICE = 20
-local jobs = {}   -- { t, to, ids (newest first), guild, at = last progress }
+S.RECLAIM = 60   -- a catch-up that handed over a record less than this ago is still going (see the "hi" handler)
+local jobs = {}   -- { t, to, ids (newest first), guild, at = when it last handed a record to my queue, turn }
+local moved = 0   -- when any catch-up last handed a record to my queue
+local turns = 0
 local stepping = false
 local function jobFor(to, t)
 	for _, job in ipairs(jobs) do if job.to == to and job.t == t then return job end end
 end
 local function nextJob()
-	for i, job in ipairs(jobs) do if types[job.t].lane == "urgent" then return i end end
-	return jobs[1] and 1
-end
-local function step()
-	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
-	while nextJob() do
-		local i = nextJob()
-		local job = jobs[i]
-		local spec = types[job.t]
-		if #job.ids == 0 or job.guild ~= ns.GuildKey() or not R.IsGuildmate(job.to) or not C.TargetAvailable(job.to)
-			or GetTime() - job.at > 600 then
-			table.remove(jobs, i)
-		else
-			while job.ids[1] and C.Backlog() < limit do
-				local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
-				if r and relayable(spec, r) and r.o ~= job.to and send(r, job.to) then job.at = GetTime() end
-			end
-			if job.ids[1] then break end   -- no room left: the rest after the queue drains
+	local best
+	for _, job in ipairs(jobs) do
+		if job.ids[1] then
+			if types[job.t].lane == "urgent" then return job end
+			if not best or job.turn < best.turn then best = job end
 		end
 	end
+	return best
+end
+-- Stale: no progress for 10 minutes while no other catch-up made any either (a catch-up waiting its turn is not stuck).
+local function over(job)
+	return job.guild ~= ns.GuildKey() or not R.IsGuildmate(job.to) or not C.TargetAvailable(job.to)
+		or GetTime() - math.max(job.at, moved) > 600
+end
+local function step()
+	for i = #jobs, 1, -1 do
+		local job = jobs[i]
+		if not job.ids[1] or over(job) then
+			table.remove(jobs, i)
+		end
+	end
+	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
+	while C.Backlog() < limit do
+		local job = nextJob()
+		if not job then break end
+		turns = turns + 1
+		job.turn = turns
+		local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
+		if r and relayable(types[job.t], r) and r.o ~= job.to and send(r, job.to) then
+			job.at = GetTime(); moved = job.at
+		end
+	end
+	for i = #jobs, 1, -1 do if not jobs[i].ids[1] then table.remove(jobs, i) end end
 	if jobs[1] and not stepping then
 		stepping = true
 		C_Timer.After(1, function() stepping = false; step() end)
@@ -382,7 +408,7 @@ local function startJob(t, to, list)
 	if #list == 0 then return false end
 	local ids = {}
 	for i, r in ipairs(list) do ids[i] = r.id end
-	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime() }
+	jobs[#jobs + 1] = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0 }
 	step()
 	return true
 end
@@ -435,6 +461,10 @@ local function answer(t, to)
 	if types[t].canAnswer and not types[t].canAnswer(to) then return end
 	if IsInInstance and IsInInstance() then return end   -- my claim could not go out there: others answer
 	if not mayAnswer(t) then own(t, to); return end
+	-- Still catching up on this type myself (a catch-up of it is still bringing me records I lacked): my copy is not
+	-- whole yet and differs from everyone's, so I would hand my partial copy to each guildmate who says hello
+	-- meanwhile (a late officer handed her half ledger to all four who said hello). Others answer.
+	if catchingUp(t) then return end
 	-- Backed up, my answer would wait at the back of the queue and be dropped from it, while my claim made the others
 	-- step back: a guildmate logging in never got a group made while its creator's queue was full. Others answer.
 	if C.Backlog() >= S.BUSY then return end
@@ -469,14 +499,19 @@ C.OnMessage("hi", function(f, name)
 
 	if #differ == 0 then return end
 	-- A catch-up I am still handing them (it goes in slices, minutes for a long one): I claim it again at once, so
-	-- the others step back instead of starting the same catch-up a second time; mine goes on.
+	-- the others step back instead of starting the same catch-up a second time; mine goes on. Only while it really
+	-- goes on: a catch-up that has not handed over a record for S.RECLAIM seconds while no other catch-up did either
+	-- (my queue is stuck; one waiting its turn behind the others is still going) is dropped and left to the others.
 	local later = {}
 	for _, t in ipairs(differ) do
-		if jobFor(name, t) then
+		local job = jobFor(name, t)
+		if not job then
+			later[#later + 1] = t
+		elseif GetTime() - math.max(job.at, moved) < S.RECLAIM then
 			claimed[name .. ":" .. t] = GetTime()
 			C.Send("hc", { to = name, t = t }, "urgent")
 		else
-			later[#later + 1] = t
+			for i = #jobs, 1, -1 do if jobs[i] == job then table.remove(jobs, i) end end
 		end
 	end
 	if #later == 0 then return end
@@ -495,6 +530,14 @@ C.OnMessage("hc", function(f, name)
 		if not rivals[key] or name < rivals[key] then rivals[key] = name end
 	end
 	claimed[key] = GetTime()
+	-- Two of us handing the same catch-up: claims race when the server lets few messages through (mine and theirs
+	-- each waited longer than the 1.5 s above in our queues), and both catch-ups went on, now that a catch-up no longer
+	-- waits behind the others (each ledger entry went to the newcomer from every claimer). The lower name keeps it, as
+	-- above; mine stops (what I already queued still goes).
+	local job = jobFor(f.to, f.t)
+	if job and name < me() then
+		for i = #jobs, 1, -1 do if jobs[i] == job then table.remove(jobs, i) end end
+	end
 	local spec = types[f.t]
 	if f.to ~= me() or not spec or spec.class ~= "board" or not R.IsGuildmate(name) then return end
 	-- Several may claim it at once (see above): the lowest name keeps it, so that is the one asked again below.
@@ -556,6 +599,7 @@ C.OnMessage("hw", function(f, name, _, channel)
 	if channel ~= "WHISPER" or not spec or spec.class ~= "board" or not R.IsGuildmate(name)
 		or (spec.canAnswer and not spec.canAnswer(name)) or not mayAnswer(f.t) or C.Backlog() >= S.BUSY
 		or (IsInInstance and IsInInstance())   -- as every other path: no catch-up started inside an instance
+		or catchingUp(f.t)   -- still catching up on it myself (see answer())
 		or (answeredRetry[key] and GetTime() - answeredRetry[key] < 10) then return end
 
 	if batch(f.t, name) then answeredRetry[key] = GetTime() end
