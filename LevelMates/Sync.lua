@@ -223,7 +223,7 @@ local function digestPages()
  local parts, nonempty = {}, {}
  for _, t in ipairs(S.Types("board")) do
   local n, sum = S.Digest(t)
-  local digest = t .. ":" .. n .. ":" .. sum
+  local digest = t .. ":" .. string.format("%d:%d", n, sum)   -- whole numbers: a float sum reads "123.0" on Lua 5.3
   parts[#parts + 1] = digest
   if n > 0 then nonempty[#nonempty + 1] = digest end
  end
@@ -325,7 +325,7 @@ C.OnMessage("hi", function(f, name)
 	local differ = {}
 	for _, t in ipairs(S.Types("board")) do
 		local n, sum = S.Digest(t)
-		if n > 0 and (not partial or theirs[t]) and theirs[t] ~= n .. ":" .. sum then differ[#differ + 1] = t end
+		if n > 0 and (not partial or theirs[t]) and theirs[t] ~= string.format("%d:%d", n, sum) then differ[#differ + 1] = t end
 	end
 
 	if #differ == 0 then return end
