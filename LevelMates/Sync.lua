@@ -383,6 +383,8 @@ local function batch(t, to)
 		end
 		table.sort(list, newestFirst)
 		for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end   -- the newest relayMax
+		-- the live ones first (as the window does): a run still to come must not wait behind the ~200 cancelled since
+		table.sort(list, liveFirst)
 	end
 	return startJob(t, to, list)
 end
