@@ -76,7 +76,7 @@ S.Define("fe", { class = "board", life = F.DAYS * 86400,
 	relayKeep = function(r)
 		if r.o == me() and ((r.d.k == "dth" and not ns.db.settings.shareDeaths) or (r.d.k == "ach" and not ns.db.settings.shareAchievements) or not ns.db.settings.shareFeed) then return false end   -- switched off since: not handed on
 		return r.d.t and r.d.t >= F.Now() - 2 * 1440
-	end, relayMax = 40,
+	end, relayMax = 40, digest = "relayed",   -- the summary covers the 40 a catch-up hands over (Sync.lua, S.Digest)
 	onChange = function(rec, _, how)
 		if rec.dead or how == "mine" or how == "expired" then return end
 		local f, now = rec.d, F.Now()

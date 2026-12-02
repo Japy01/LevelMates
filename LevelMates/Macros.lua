@@ -151,7 +151,7 @@ local function macroId(owner, name)
 end
 
 S.Define(MACRO_RECORD, {
-	class = "board", life = MA.FORGET_DAYS * 86400, relayMax = 300, writerOwns = true,
+	class = "board", life = MA.FORGET_DAYS * 86400, relayMax = 300, writerOwns = true, digest = "relayed",   -- officers relay: see S.Digest
 	fields = { n = C.SCHEMA.mc.n, x = C.SCHEMA.mc.x, c = C.SCHEMA.tb.c },
 	required = { "n" },
 	idOwner = function(id, owner)

@@ -39,7 +39,7 @@ function BT.LiveClaims(hunter, except)
 	return n
 end
 
-S.Define("wb", { class = "board", life = BT.YEAR, max = BT.MAX, relayMax = BT.MAX, writerOwns = true, removerOwns = true,
+S.Define("wb", { class = "board", life = BT.YEAR, max = BT.MAX, relayMax = BT.MAX, writerOwns = true, removerOwns = true, digest = "relayed",   -- officers relay: see S.Digest
 	fields = { t = C.V.oneOf("p", "g"), n = C.V.text(War.NAME), go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX),
 		rp = C.V.oneOf("once", "each"), cap = C.V.int(1, BT.CAP_MAX), nt = C.V.text(War.NOTE) },
 	required = { "t", "n", "rp" },
@@ -52,7 +52,7 @@ S.Define("wb", { class = "board", life = BT.YEAR, max = BT.MAX, relayMax = BT.MA
 		changed()
 		if not rec.dead and not old and (how == "live" or how == "mine") then ns.Fire("LM_BOUNTY_NEW", rec.id, how) end
 	end })
-S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, relayMax = BT.RELAY_CLAIMS,
+S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, relayMax = BT.RELAY_CLAIMS, digest = "relayed",
 	fields = { b = C.V.word(8), n = C.V.text(War.NAME), z = C.V.text(War.ZONE), at = C.V.int(0, 4000000000) },
 	required = { "b", "n", "z", "at" },
 	idOwner = function(id, owner) return idHunter(id) == ns.NameKey(owner) end,   -- only the hunter the id names
@@ -62,7 +62,7 @@ S.Define("wc", { class = "board", life = BT.CLAIM_LIFE, max = BT.MAX_CLAIMS, rel
 		changed()
 		if how == "live" and not rec.dead and not old and officer(me()) then ns.NoticeAt("war", L.BTY_NEW_CLAIM, rec.o, rec.d.n) end
 	end })
-S.Define("wa", { class = "board", life = BT.DECISION_LIFE, max = BT.MAX_DECISIONS, relayMax = BT.RELAY_DECISIONS, writerOwns = true,
+S.Define("wa", { class = "board", life = BT.DECISION_LIFE, max = BT.MAX_DECISIONS, relayMax = BT.RELAY_DECISIONS, writerOwns = true, digest = "relayed",
 	fields = { s = C.V.oneOf("ok", "no"), pd = C.V.int(0, 1), lk = C.V.word(24), k = C.V.text(48), n = C.V.text(War.NAME),
 		go = C.V.int(0, BT.GOLD_MAX), dk = C.V.int(0, BT.DKP_MAX), at = C.V.int(0, 4000000000),
 		ab = C.V.text(48), t = C.V.oneOf("p", "g"), g = C.V.text(War.NAME) },   -- who accepted; the bounty's kind (and guild)

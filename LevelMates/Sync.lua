@@ -71,6 +71,8 @@ S.Send = send
 --         canAnswer = function(to) -> optional permission gate before claiming a catch-up response,
 --         writerTieBreak = true: resolve same-revision shared edits by author; include author in digest,
 --         relayFrom = function(owner, sender) -> optional trusted relay gate for records AND tombstones,
+--         digest = "relayed": the hello summary covers what a catch-up hands over (see S.Digest; the default is the
+--                  0.11.0 summary, which old clients still send),
 --         writerOwns = true: the last writer becomes the owner (shared notes: whoever may edit) }
 function S.Define(t, spec)
 	spec.class = spec.class or "board"
@@ -186,28 +188,47 @@ local function relayable(spec, r)
 	return kept(spec, r) and (not spec.relayFrom or spec.relayFrom(r.o, me()))
 end
 local function newestFirst(a, b) if a.v ~= b.v then return a.v > b.v end; return a.id > b.id end
--- The summary covers what a catch-up could fix, the same for every holder, so two guildmates who hold the same can
--- match: the type's newest relayMax (a catch-up hands over no more: a wall of 300 entries in two days and 40 handed
--- over differed forever), whoever may relay them (a member and an officer holding the same builds differed forever,
--- and the officer re-sent them on every hello). Mix each revision with its record identity before summing. Summing
--- the revisions separately would hide differences when revisions swap between IDs.
-function S.Digest(t)
-	local spec, n, sum = types[t], 0, 0
+-- The live ahead of the tombstones, each newest first: a window of the newest records must not let cancelled things
+-- push out one still live.
+local function liveFirst(a, b) if (a.dead or false) ~= (b.dead or false) then return not a.dead end; return newestFirst(a, b) end
+-- digest = "relayed": what a catch-up of this type can hand over, the same for every holder, live first, at most
+-- relayMax. Both the summary and the catch-up (batch) use it, so after one catch-up they match.
+local function window(spec, t)
 	local list = {}
 	for _, r in pairs(store(t)) do if kept(spec, r) then list[#list + 1] = r end end
-	local max = spec.relayMax or S.BATCH
-	if #list > max then table.sort(list, newestFirst) end
-	for i = 1, math.min(#list, max) do
-		local r = list[i]
+	table.sort(list, liveFirst)
+	for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
+	return list
+end
+-- A type's summary: count and a sum of its records. Mix each revision with its record identity before summing.
+-- Summing the revisions separately would hide differences when revisions swap between IDs.
+-- Which records it covers (two definitions, so a guildmate still on 0.11.0 or older keeps matching):
+--  * by default, as 0.11.0: every record I could relay. Unchanged, so old and new clients still agree on these types.
+--  * digest = "relayed" (opted in per type): the window above. For the types whose old summary could never match
+--    between two guildmates holding the same: the wall (fe) hands over its 40 newest but the summary counted every
+--    entry of the last two days, and the types only officers relay (builds, bounties…) were counted only as far as I
+--    may relay them, so a member and an officer holding the same builds differed on every hello and the officer
+--    re-whispered them all every time. A client on 0.11.0 still sends the old summary for these types until it
+--    updates; an old officer and a new member agree (both count every record, while there are no more than relayMax).
+local function each(spec, t, fn)
+	if spec.digest == "relayed" then
+		for _, r in ipairs(window(spec, t)) do fn(r) end
+	else
+		for _, r in pairs(store(t)) do if relayable(spec, r) then fn(r) end end
+	end
+end
+function S.Digest(t)
+	local spec, n, sum = types[t], 0, 0
+	each(spec, t, function(r)
 		n = n + 1
 		local author = 0
-		if spec.writerTieBreak then for j = 1, #r.o do author = (author * 31 + r.o:byte(j)) % 1000003 end end
+		if spec.writerTieBreak then for i = 1, #r.o do author = (author * 31 + r.o:byte(i)) % 1000003 end end
 		local id = 0
-		for j = 1, #r.id do id = (id * 31 + r.id:byte(j)) % 1000003 end
+		for i = 1, #r.id do id = (id * 31 + r.id:byte(i)) % 1000003 end
 		local factor = 1 + (id * 31 + author) % 1000003
 		local revision = r.v * 2.0 + (r.dead and 1 or 0)
 		sum = (sum + revision * factor + id + author) % 2147483647
-	end
+	end)
 	return n, sum
 end
 -- A type only some may relay (builds: officers): whoever holds records they may not hand on cannot fix every gap, so
@@ -295,8 +316,12 @@ local function batch(t, to)
  if C.HasPendingSync(to, t) then return end
 	local spec = types[t]
 	local list = {}
-	for _, r in pairs(store(t)) do
-		if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end   -- not what the asker made: they have it
+	if spec.digest == "relayed" then   -- exactly the summary's window (what I may relay of it), so the summaries then match
+		for _, r in ipairs(window(spec, t)) do if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end end
+	else
+		for _, r in pairs(store(t)) do
+			if relayable(spec, r) and r.o ~= to then list[#list + 1] = r end   -- not what the asker made: they have it
+		end
 	end
 	table.sort(list, function(a, b) if a.v ~= b.v then return a.v < b.v end; return a.id < b.id end)
 	local first = math.max(1, #list - (spec.relayMax or S.BATCH) + 1)   -- the newest, oldest first

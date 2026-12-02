@@ -67,7 +67,7 @@ local PP = ns.Sync.Personal("wp", priorityFields, { save = "wishPrioPending", wo
 local S = ns.Sync
 local WISH_RECORD = "wlr"
 S.Define(WISH_RECORD, {
-	class = "board", life = W.FORGET_DAYS * 86400, relayMax = 300, writerOwns = true,
+	class = "board", life = W.FORGET_DAYS * 86400, relayMax = 300, writerOwns = true, digest = "relayed",   -- officers relay: see S.Digest
 	fields = { ids = C.SCHEMA.wl.ids, p = C.SCHEMA.wp.p },
 	idOwner = function(id, owner) return id == S.OwnerRecordId(owner) and R.IsGuildmate(owner) end,
 	relayFrom = function(owner, sender)

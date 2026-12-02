@@ -37,14 +37,14 @@ local function note(value)
 end
 P.ValidNote = note
 local fields = { n = note, a = C.V.int(101, 199), s = function(v) return scopeSet[v] == true end, i = function(v) return type(v) == "string" and #v <= 220 and P.Parse(v) ~= nil end }
-S.Define("rpg", { class = "board", life = 365 * 86400, writerOwns = true, writerTieBreak = true, max = 256, relayMax = 256,
+S.Define("rpg", { class = "board", life = 365 * 86400, writerOwns = true, writerTieBreak = true, max = 256, relayMax = 256, digest = "relayed",   -- officers relay: see S.Digest
 	fields = fields, required = { "a", "s", "i" }, relayFrom = trustedRelay, canAnswer = function() return officer(ns.Me()) end,
 	idOwner = function(_, owner) return officer(owner) end,
 	accept = function(f, owner) return officer(owner) and activity(f.a) and f.id == key("guild", f.a, f.s) end,
 	may = function(_, who) return officer(who) end, onChange = changed })
 -- A leader profile belongs to its author. It is applied only when native group APIs identify that author
 -- as the current raid leader; no record can grant itself leadership. Profiles expire after eight hours.
-S.Define("rpl", { class = "board", life = 8 * 3600, writerOwns = true, max = 512, relayMax = 512,
+S.Define("rpl", { class = "board", life = 8 * 3600, writerOwns = true, max = 512, relayMax = 512, digest = "relayed",
 	fields = fields, required = { "a", "s", "i" }, relayFrom = trustedRelay, canAnswer = function() return officer(ns.Me()) end,
 	idOwner = function(id, owner) return id:sub(1, 10) == "p" .. ns.NameKey(owner) .. "." end,
 	accept = function(f, owner) return activity(f.a) and f.id == key("raid", f.a, f.s, owner) end,

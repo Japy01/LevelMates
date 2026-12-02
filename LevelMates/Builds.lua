@@ -89,7 +89,7 @@ local S = ns.Sync
 local BUILD_RECORD = "tbr"
 
 S.Define(BUILD_RECORD, {
-	class = "board", life = BU.FORGET_DAYS * 86400, relayMax = 300,
+	class = "board", life = BU.FORGET_DAYS * 86400, relayMax = 300, digest = "relayed",   -- officers relay: see S.Digest
 	fields = C.SCHEMA.tb,
 	writerOwns = true,
 	idOwner = function(id, owner) return id == S.OwnerRecordId(owner) and R.IsGuildmate(owner) end,

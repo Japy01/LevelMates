@@ -87,7 +87,7 @@ local function mineId(id) return idVictim(id) == ns.NameKey(me()) end
 
 War.dirty = true
 local function changed() War.dirty = true; ns.Fire("LM_WAR_CHANGED") end
-S.Define("wk", { class = "board", life = War.KILLER_LIFE, max = War.MAX_KILLERS, relayMax = War.MAX_KILLERS, writerOwns = true, removerOwns = true,
+S.Define("wk", { class = "board", life = War.KILLER_LIFE, max = War.MAX_KILLERS, relayMax = War.MAX_KILLERS, writerOwns = true, removerOwns = true, digest = "relayed",   -- officers relay: see S.Digest
 	fields = { n = C.V.text(War.NAME), c = C.V.word(16), g = C.V.text(War.NAME), k = C.V.int(1, 999), w = C.V.text(War.NAME), z = C.V.text(War.ZONE), nt = C.V.text(War.NOTE) },
 	required = { "n", "k", "w", "z" },
 	-- only the victim the id names writes it, and the id names the enemy it carries; the victim or an officer removes it
@@ -97,7 +97,7 @@ S.Define("wk", { class = "board", life = War.KILLER_LIFE, max = War.MAX_KILLERS,
 	-- relayed (a catch-up) or removed in someone else's name: only by an officer
 	relayFrom = function(owner, sender) return owner == sender or officer(sender) end,
 	onChange = changed })
-S.Define("wg", { class = "board", life = War.GUILD_LIFE, max = War.MAX_GUILDS, relayMax = War.MAX_GUILDS, writerOwns = true, removerOwns = true,
+S.Define("wg", { class = "board", life = War.GUILD_LIFE, max = War.MAX_GUILDS, relayMax = War.MAX_GUILDS, writerOwns = true, removerOwns = true, digest = "relayed",
 	fields = { n = C.V.text(War.NAME), nt = C.V.text(War.NOTE) }, required = { "n" },
 	idOwner = function(_, owner) return officer(owner) end,
 	accept = function(f, owner) return officer(owner) and f.id == ns.NameKey(f.n) end,

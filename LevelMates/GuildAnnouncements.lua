@@ -8,7 +8,7 @@ end
 local function valid(limit, multiline)
 	return function(value) return type(value) == "string" and #value > 0 and #value <= limit and not (multiline and value:gsub("\n", "") or value):find("[%c|]") end
 end
-S.Define("gan", { class = "board", life = 90 * 86400, max = 30, relayMax = 30, removerOwns = true,
+S.Define("gan", { class = "board", life = 90 * 86400, max = 30, relayMax = 30, removerOwns = true, digest = "relayed",   -- officers relay: see S.Digest
 	fields = { h = valid(60), b = valid(500, true) }, required = { "h", "b" },
 	idOwner = function(_, owner) return officer(owner) end,
 	accept = function(_, owner) return officer(owner) end,
@@ -55,7 +55,7 @@ local function isMaster(name)
 	end
 	return false
 end
-S.Define("gam", { class = "board", life = 365 * 86400, writerOwns = true, writerTieBreak = true,
+S.Define("gam", { class = "board", life = 365 * 86400, writerOwns = true, writerTieBreak = true, digest = "relayed",
 	fields = { r = C.V.int(0, 255), n = C.V.text(60) }, required = { "r", "n" },
 	idOwner = function(id, owner) return id == "moderation" and isMaster(owner) end,
 	accept = function(_, owner) return isMaster(owner) end,
