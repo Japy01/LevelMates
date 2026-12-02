@@ -14,15 +14,19 @@ S.Store("qd")["ab12cd34"] = { t = "qd", id = "ab12cd34", o = "Mario", v = now - 
 STUB.lockdown = true
 for i = 1, 150 do C.Send("rr", { n = "Raro" .. i, z = 1412, x = 1, y = 1 }) end
 assert(C.stats.queued >= 150, "backed up: " .. C.stats.queued)
+local first = #STUB.sent
 STUB.Receive(C.PREFIX, C.Encode("hi", { s = "fe:0:0" }), "GUILD", "Luis-Testrealm")   -- Luis has no group
 STUB.Advance(10)
-local q = C.QueueKinds()
-assert(not q.hc and not q[">hd"] and not q[">qd"], "a busy queue claimed or offered: hc=" .. tostring(q.hc) .. " hd=" .. tostring(q[">hd"]))
--- the queue drains: I answer again
+-- the queue drains: nothing of what went was a claim, an offer or the answer (counted on what really went out)
 STUB.lockdown = false
 STUB.Advance(400)
 assert(C.stats.queued < 10, "drained: " .. C.stats.queued)
-local first = #STUB.sent
+for i = first + 1, #STUB.sent do
+	local k, f = C.Decode(STUB.sent[i].msg)
+	assert(not (k == "hc" and f.t == "qd") and k ~= "hd" and not (k == "qd" and STUB.sent[i].chatType == "WHISPER"), "a busy queue claimed, offered or answered: " .. tostring(k))
+end
+-- with room, I answer again
+first = #STUB.sent
 STUB.Advance(31)
 STUB.Receive(C.PREFIX, C.Encode("hi", { s = "fe:0:0" }), "GUILD", "Luis-Testrealm")
 STUB.Advance(15)
