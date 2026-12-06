@@ -17,18 +17,21 @@ EP.LIFE = 365 * 86400
 
 local function me() return ns.Me() end
 local function officer(name) return R.IsOfficer(name) or (name == me() and R.IAmOfficer()) end
-local cache   -- everyone's EP and GP, replayed; dropped whenever an entry or a rule changes
+local cache, cacheGuild   -- everyone's EP and GP, replayed; dropped whenever an entry or a rule changes
 local function changed() cache = nil; ns.Fire("LM_LOOT_CHANGED") end
 
 S.Define("le", { class = "board", life = EP.LIFE, relayMax = 5000,
 	fields = { w = C.V.text(48), k = C.V.oneOf("ep", "gp", "adj", "refund", "decay"), ep = C.V.int(-100000, 100000), gp = C.V.int(-100000, 100000),
-		x = C.V.int(1, 100), r = C.V.text(80), i = C.V.int(1, 999999), g = C.V.word(24), f = C.V.word(24), s = C.V.oneOf("main", "os") },
+		x = C.V.int(1, 100), at = C.V.int(0, 4000000000), r = C.V.text(80), i = C.V.int(1, 999999), g = C.V.word(24), f = C.V.word(24), s = C.V.oneOf("main", "os") },
 	required = { "k", "r" },
 	accept = function(f, owner)
 		if not officer(owner) then return false end
-		if f.k == "decay" then return f.x ~= nil end
+		if f.k == "decay" then return f.x ~= nil and f.at ~= nil end
 		return f.w ~= nil
 	end,
+	-- Ordinary entries stay their writer's; any officer's newer copy of a decay replaces another's, so two officers
+	-- applying the same week's decay end with one copy on every client.
+	may = function(rec, who) return rec.o == who or (rec.d ~= nil and rec.d.k == "decay" and officer(who)) end,
 	onChange = changed })
 S.Define("lgp", { class = "board", life = EP.LIFE, writerOwns = true, fields = { i = C.V.int(1, 999999), p = C.V.int(0, 100000) }, required = { "i", "p" },
 	accept = function(f, owner) return officer(owner) end,
@@ -109,7 +112,7 @@ end
 function EP.SetPrice(item, gp)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	item, gp = tonumber(item), tonumber(gp)
-	if not (item and gp and gp >= 0) then return false end
+	if not (item and gp and gp >= 0 and gp <= 100000) then return false end
 	return S.Put("lgp", priceId(item), { i = item, p = math.floor(gp) }) and true or false
 end
 function EP.ClearPrice(item)
@@ -130,7 +133,13 @@ end
 -- Returns { [name] = { ep, gp, last } } and, when who is given, that person's entries with what was left after each.
 local function replay(who)
 	local by, trail = {}, who and {} or nil
-	for _, rec in ipairs(S.List("le")) do
+	-- A decay sits at its week's reset (at), whichever officer's copy a client holds, so every client replays the same
+	-- order; entries written after the reset are not decayed even if the click came later.
+	local list = {}
+	for i, rec in ipairs(S.List("le")) do list[i] = rec end
+	local function key(rec) return rec.d.k == "decay" and rec.d.at or rec.v or 0 end
+	table.sort(list, function(a, b) local ka, kb = key(a), key(b); if ka ~= kb then return ka < kb end; return a.id < b.id end)
+	for _, rec in ipairs(list) do
 		local d = rec.d
 		if d.k == "decay" then
 			local f = 1 - (d.x or 0) / 100
@@ -150,7 +159,7 @@ local function replay(who)
 	return by, trail
 end
 local function all()
-	if not cache then cache = replay() end
+	if not cache or cacheGuild ~= ns.GuildKey() then cache, cacheGuild = replay(), ns.GuildKey() end
 	return cache
 end
 function EP.PR(ep, gp) return ep / (gp + EP.Rules().baseGP) end
@@ -161,8 +170,8 @@ function EP.Of(name)
 	return ep, gp, EP.PR(ep, gp)
 end
 -- The order of a list of { name, ep, gp, pr }: those at or over the minimum EP first, then PR, then EP, then name.
-function EP.Before(a, b)
-	local min = EP.Rules().minEP
+function EP.Before(a, b, min)
+	min = min or EP.Rules().minEP
 	local ma, mb = a.ep >= min, b.ep >= min
 	if ma ~= mb then return ma end
 	if a.pr ~= b.pr then return a.pr > b.pr end
@@ -173,7 +182,8 @@ end
 function EP.Standings()
 	local out = {}
 	for name, e in pairs(all()) do out[#out + 1] = { name = name, ep = e.ep, gp = e.gp, pr = EP.PR(e.ep, e.gp), last = e.last } end
-	table.sort(out, EP.Before)
+	local min = EP.Rules().minEP
+	table.sort(out, function(a, b) return EP.Before(a, b, min) end)
 	return out
 end
 -- Someone's entries (decays included), newest first, each with ep and gp: what was left after it.
@@ -194,8 +204,8 @@ EP.KINDS = { ep = true, gp = true, adj = true, refund = true }
 function EP.Post(who, ep, gp, kind, reason, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	ep, gp = tonumber(ep) or 0, tonumber(gp) or 0
-	reason = strtrim(tostring(reason or ""))
-	if not (who and who ~= "" and EP.KINDS[kind] and ep == math.floor(ep) and gp == math.floor(gp) and (ep ~= 0 or gp ~= 0) and reason ~= "") then return false, "bad" end
+	reason = strtrim(tostring(reason or "")):sub(1, 80)
+	if not (who and math.abs(ep) <= 100000 and math.abs(gp) <= 100000 and who ~= "" and EP.KINDS[kind] and ep == math.floor(ep) and gp == math.floor(gp) and (ep ~= 0 or gp ~= 0) and reason ~= "") then return false, "bad" end
 	opts = opts or {}
 	local id
 	if opts.operation then
@@ -222,6 +232,7 @@ function EP.PostAll(names, ep, gp, kind, reason, opts)
 end
 -- An opposite entry that points to the original; once per entry; never of a refund or a decay.
 function EP.Refund(entryId, reason)
+	-- It takes back the whole original amount even if a decay shrank it since (the balance is floored at 0), as the spec allows.
 	local rec = S.Get("le", entryId)
 	if not rec or not rec.d.w or rec.d.k == "refund" then return false, "bad" end
 	for _, r in ipairs(S.List("le")) do if r.d.f == entryId then return false, "done" end end
@@ -232,49 +243,53 @@ function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end
 
 ------------------------------------------------------------------ the decay
 EP.RESET_HOUR = 7   -- EU's weekly reset, UTC
--- The week a moment falls in: weeks start on the rules' weekday at 07:00 UTC. The epoch (1/1/1970) was a
--- Thursday, weekday 5 (1 Sunday … 7 Saturday).
-function EP.Week(t)
+-- The server time at which the week containing t started: weeks start on the rules' weekday at 07:00 UTC. The epoch
+-- (1/1/1970) was a Thursday, weekday 5 (1 Sunday … 7 Saturday).
+function EP.WeekStart(t)
 	t = t or GetServerTime()
 	local start = ((EP.Rules().weekday - 5) % 7) * 86400 + EP.RESET_HOUR * 3600
-	return math.floor((t - start) / 604800)
+	return start + math.floor((t - start) / 604800) * 604800
 end
-local function decayId(week) return EP.OperationId("decay:" .. week, "*") end
--- The decay record of a week, or nil.
-function EP.DecayOf(week) return S.Get("le", decayId(week)) end
--- This week's decay (an officer's click). Returns the id, or false and why ("officer", "off", "done", "bad").
-function EP.ApplyDecay()
+local function decayId(start) return EP.OperationId("decay:" .. start, "*") end
+-- The decay record of the week that started at start, or nil.
+function EP.DecayOf(start) return S.Get("le", decayId(start)) end
+-- The decay of the week that started at start (default: this week's), an officer's click. Returns the id, or false
+-- and why ("officer", "off", "done", "bad").
+function EP.ApplyDecay(start)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	local rules = EP.Rules()
 	if rules.decay <= 0 then return false, "off" end
-	local id = decayId(EP.Week())
+	start = tonumber(start) or EP.WeekStart()
+	local id = decayId(start)
 	if S.Store("le")[id] then return false, "done" end
-	if not S.Put("le", id, { k = "decay", x = rules.decay, r = string.format(L.EPGP_DECAY_REASON, rules.decay) }) then return false, "bad" end
+	if not S.Put("le", id, { k = "decay", x = rules.decay, at = start, r = string.format(L.EPGP_DECAY_REASON, rules.decay) }) then return false, "bad" end
 	return id
 end
--- Is the reminder due: an officer, in EPGP, a decay above 0, nobody applied this week's, not silenced here for it.
--- Returns true and the week.
+-- Is the reminder due: an officer outside instances (records are held there, and boss EP is posted), in EPGP, a decay
+-- above 0, nobody applied this week's, not silenced here for it. Returns true and the week's start.
 function EP.DecayDue()
 	local rules = EP.Rules()
 	if not (rules.on and rules.decay > 0 and officer(me())) then return false end
-	local week = EP.Week()
-	if S.Store("le")[decayId(week)] or (ns.char and ns.char.epgpSkip == week) then return false end
-	return true, week
+	local ok, inside = pcall(IsInInstance)
+	if ok and ns.Plain(inside) then return false end
+	local start = EP.WeekStart()
+	if S.Store("le")[decayId(start)] or (ns.char and ns.char.epgpSkip == start) then return false end
+	return true, start
 end
 -- The reminder, once a session for a week: Apply, Later (asked again next session), Not this week.
 EP.asked = nil
 function EP.CheckDecay()
-	local due, week = EP.DecayDue()
-	if not due or EP.asked == week then return false end
-	EP.asked = week
+	local due, start = EP.DecayDue()
+	if not due or EP.asked == start then return false end
+	EP.asked = start
 	StaticPopupDialogs["LEVELMATES_EPGP_DECAY"] = StaticPopupDialogs["LEVELMATES_EPGP_DECAY"] or {
 		text = L.EPGP_DECAY_ASK, button1 = L.EPGP_DECAY_APPLY, button2 = L.EPGP_DECAY_LATER, button3 = L.EPGP_DECAY_SKIP,
 		timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function() if EP.ApplyDecay() then ns.Say(L.EPGP_DECAY_DONE, EP.Rules().decay) end end,
+		OnAccept = function(_, data) if EP.ApplyDecay(data) then ns.Say(L.EPGP_DECAY_DONE, EP.Rules().decay) end end,
 		OnCancel = function() end,
 		OnAlt = function(_, data) if ns.char then ns.char.epgpSkip = data end end,
 	}
-	StaticPopup_Show("LEVELMATES_EPGP_DECAY", tostring(EP.Rules().decay), nil, week)
+	StaticPopup_Show("LEVELMATES_EPGP_DECAY", tostring(EP.Rules().decay), nil, start)
 	return true
 end
 ns.On("LM_WORLD", function()
