@@ -146,7 +146,6 @@ function LS.Rank(item, name)
 	local s = LS.session
 	return LS.RankOf(s and s.responses[item] and s.responses[item][name])
 end
--- An answer's words from its record (the window, the master's or the council's).
 -- An answer's word: in EPGP, main and off-spec are "principal" and "secundario".
 function LS.Word(r, mode)
 	if mode == "epgp" and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
@@ -158,6 +157,7 @@ function LS.EpgpRankOf(r)
 	if not r then return LS.SILENT_RANK end
 	return EPGP_RANK[r.r] or LS.SILENT_RANK
 end
+-- An answer's words from its record (the window, the master's or the council's).
 function LS.WordsOf(r, mode)
 	if not r then return "" end
 	local text

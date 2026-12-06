@@ -49,10 +49,16 @@ assert(a.to == "Luis" and a.c == 56 and EP.IsEntry(a.k) and S.Get("le", a.k).d.s
 -- the helmet: the master types a cost; a refresh keeps it; Give charges it
 rows = shown()
 assert(rows[1].candidate.name == "Mario" and rows[1].cost:GetText() == "28", "the helmet, Mario's main")
-rows[1].cost:SetText("10")
+rows[1].cost:SetText("10"); rows[1].cost.scripts.OnTextChanged(rows[1].cost, true)
 LW.Refresh()
 assert(shown()[1].cost:GetText() == "10", "a typed cost stays")
-assert(LW.Give(shown()[1]) and select(2, EP.Of("Mario")) == 10, "10 GP charged")
+-- Luis answers main on the helmet and Mario changes to off-spec: Mario moves to row 2 and the 10 goes with him
+STUB.Receive("LVLM2", C.Encode("lb", { s = sid, i = 9102, r = "main" }), "WHISPER", "Luis-Testrealm")
+STUB.Receive("LVLM2", C.Encode("lb", { s = sid, i = 9102, r = "os" }), "WHISPER", "Mario-Testrealm")
+rows = shown()
+assert(rows[1].candidate.name == "Luis" and rows[2].candidate.name == "Mario", "Mario moved to row 2: " .. rows[1].candidate.name)
+assert(rows[2].cost:GetText() == "10" and rows[1].cost:GetText() == "28", "10 stays on Mario, the auto cost on Luis: " .. rows[1].cost:GetText())
+assert(LW.Give(shown()[2]) and select(2, EP.Of("Mario")) == 10, "10 GP charged")
 LS.Close(); STUB.Fire("LOOT_CLOSED")
 
 -- the candidate's side
