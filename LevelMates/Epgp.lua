@@ -123,3 +123,109 @@ function EP.SpecialPrices()
 	table.sort(out, function(a, b) return a.i < b.i end)
 	return out
 end
+
+------------------------------------------------------------------ the book
+-- Replay every entry, oldest first (by server time, then id: the same order on every client): ep, gp, adj and
+-- refund add to their person, a decay multiplies everyone's EP and GP by (1 − x%); nothing goes below zero.
+-- Returns { [name] = { ep, gp, last } } and, when who is given, that person's entries with what was left after each.
+local function replay(who)
+	local by, trail = {}, who and {} or nil
+	for _, rec in ipairs(S.List("le")) do
+		local d = rec.d
+		if d.k == "decay" then
+			local f = 1 - (d.x or 0) / 100
+			for _, e in pairs(by) do e.ep, e.gp = e.ep * f, e.gp * f end
+			local mine = trail and by[who]
+			if mine then trail[#trail + 1] = { id = rec.id, k = "decay", x = d.x, r = d.r, by = rec.o, v = rec.v, ep = mine.ep, gp = mine.gp } end
+		elseif d.w then
+			local e = by[d.w]
+			if not e then e = { ep = 0, gp = 0, last = 0 }; by[d.w] = e end
+			e.ep, e.gp = math.max(0, e.ep + (d.ep or 0)), math.max(0, e.gp + (d.gp or 0))
+			e.last = math.max(e.last, rec.v or 0)
+			if trail and d.w == who then
+				trail[#trail + 1] = { id = rec.id, k = d.k, e = d.ep, p = d.gp, r = d.r, i = d.i, f = d.f, s = d.s, by = rec.o, v = rec.v, ep = e.ep, gp = e.gp }
+			end
+		end
+	end
+	return by, trail
+end
+local function all()
+	if not cache then cache = replay() end
+	return cache
+end
+function EP.PR(ep, gp) return ep / (gp + EP.Rules().baseGP) end
+-- Someone's EP, GP and PR (0, 0, 0 for nobody).
+function EP.Of(name)
+	local e = all()[name]
+	local ep, gp = e and e.ep or 0, e and e.gp or 0
+	return ep, gp, EP.PR(ep, gp)
+end
+-- The order of a list of { name, ep, gp, pr }: those at or over the minimum EP first, then PR, then EP, then name.
+function EP.Before(a, b)
+	local min = EP.Rules().minEP
+	local ma, mb = a.ep >= min, b.ep >= min
+	if ma ~= mb then return ma end
+	if a.pr ~= b.pr then return a.pr > b.pr end
+	if a.ep ~= b.ep then return a.ep > b.ep end
+	return a.name < b.name
+end
+-- Everyone with an entry: { name, ep, gp, pr, last }, in EP.Before's order.
+function EP.Standings()
+	local out = {}
+	for name, e in pairs(all()) do out[#out + 1] = { name = name, ep = e.ep, gp = e.gp, pr = EP.PR(e.ep, e.gp), last = e.last } end
+	table.sort(out, EP.Before)
+	return out
+end
+-- Someone's entries (decays included), newest first, each with ep and gp: what was left after it.
+function EP.Ledger(name)
+	local _, trail = replay(name)
+	local out = {}
+	for i = #trail, 1, -1 do out[#out + 1] = trail[i] end
+	return out
+end
+function EP.Fmt(v) return string.format("%.1f", v or 0) end
+function EP.FmtPR(v) return string.format("%.2f", v or 0) end
+-- The id of the one entry an operation (a boss kill, an attendance) writes for someone: the same on every client.
+function EP.OperationId(operation, who) return "ke" .. S.OwnerRecordId(operation .. ":" .. who) end
+EP.KINDS = { ep = true, gp = true, adj = true, refund = true }
+-- An entry (an officer's click): whole ep and gp, not both 0, and a reason. opts: item, raid, ref (the entry it
+-- undoes), response (main or os), operation (ep only: one entry per operation and person). Returns the id, or
+-- false and why ("officer", "bad", "conflict").
+function EP.Post(who, ep, gp, kind, reason, opts)
+	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
+	ep, gp = tonumber(ep) or 0, tonumber(gp) or 0
+	reason = strtrim(tostring(reason or ""))
+	if not (who and who ~= "" and EP.KINDS[kind] and ep == math.floor(ep) and gp == math.floor(gp) and (ep ~= 0 or gp ~= 0) and reason ~= "") then return false, "bad" end
+	opts = opts or {}
+	local id
+	if opts.operation then
+		if kind ~= "ep" then return false, "bad" end
+		id = EP.OperationId(opts.operation, who)
+		local existing = S.Store("le")[id]
+		if existing then
+			local d = existing.d
+			if d and d.w == who and d.k == kind and d.ep == ep and d.g == opts.raid then return id end
+			return false, "conflict"
+		end
+	else
+		id = LT.NewId("e")
+	end
+	local data = { w = who, k = kind, ep = ep ~= 0 and ep or nil, gp = gp ~= 0 and gp or nil, r = reason, i = opts.item, g = opts.raid, f = opts.ref, s = opts.response }
+	if not S.Put("le", id, data) then return false, "bad" end
+	return id
+end
+-- The same entry for several people (everyone present at a boss). Returns how many were written.
+function EP.PostAll(names, ep, gp, kind, reason, opts)
+	local n = 0
+	for _, name in ipairs(names or {}) do if EP.Post(name, ep, gp, kind, reason, opts) then n = n + 1 end end
+	return n
+end
+-- An opposite entry that points to the original; once per entry; never of a refund or a decay.
+function EP.Refund(entryId, reason)
+	local rec = S.Get("le", entryId)
+	if not rec or not rec.d.w or rec.d.k == "refund" then return false, "bad" end
+	for _, r in ipairs(S.List("le")) do if r.d.f == entryId then return false, "done" end end
+	return EP.Post(rec.d.w, -(rec.d.ep or 0), -(rec.d.gp or 0), "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
+end
+-- Is this id an entry of the EPGP book (an award's cost may be one, or a DKP entry)?
+function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end
