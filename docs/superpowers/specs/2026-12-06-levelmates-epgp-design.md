@@ -50,6 +50,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
      | 0,5 | muñecas, cuello, capa, anillo, mano izquierda, sostenible, escudo, distancia, arrojadiza y reliquia |
      | sin precio | camisa, tabardo y objetos que no se equipan |
 
+   - Ejemplos con la fórmula: un épico de nivel 66 sale a 56 GP a dos manos, 28 en cabeza y 14 en anillo; un azul de nivel 63 en cabeza, a 13. Con GP base 100, una pieza encarece la prioridad lo justo para que el reparto rote sin hundir a nadie.
    - Los oficiales fijan precios especiales por objeto (registro `lgp`), que mandan sobre la fórmula.
    - Si el cliente aún no tiene el nivel del objeto, el precio es «desconocido» y el maestro lo escribe. Nunca se inventa.
 5. **Bajada semanal pulsada por un oficial, con aviso.**
@@ -75,8 +76,8 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   |---|---|
   | `w` | quién; `*` en la bajada |
   | `k` | `ep`, `gp`, `adj`, `refund` o `decay` |
-  | `e` | ±EP, entero |
-  | `p` | ±GP, entero |
+  | `ep` | ±EP, entero |
+  | `gp` | ±GP, entero |
   | `x` | % de la bajada, de 1 a 100 |
   | `r` | motivo |
   | `i` | objeto |
@@ -84,7 +85,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   | `f` | apunte al que deshace |
   | `s` | respuesta: `main` u `os` |
 
-  Obligatorios: `k` y `r`, además de `w` salvo en `decay`.
+  Obligatorios: `k` y `r`, además de `w` salvo en `decay`. EP y GP se llaman `ep` y `gp`, no `e` y `p`: un registro viaja en una tabla plana junto a su `id`, `v` y `e` (caducidad).
 
   Los EP automáticos de jefe y de asistencia usan el mismo `OperationId` que hoy usa `lk` para no apuntarse dos veces.
 - **`lgp`** (board, solo oficiales, vida 365 d): una excepción de precio. El id sale del objeto; campos `i` (objeto) y `p` (GP). Un oficial la quita con el borrado normal del tablón.
@@ -103,6 +104,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   - `lre` lleva además `on` (0 o 1): con `on = 1` el modo es EPGP, mande lo que mande `lru.md`;
   - al pasar a EPGP, `lru.md` conserva el modo anterior y lo vuelve a ser al quitar EPGP;
   - un oficial con un cliente antiguo seguiría viendo el modo anterior, y si dirige la banda apuntaría DKP. El aviso de versión nueva (`Version.lua`) basta. Se documenta en el README: los oficiales tienen que actualizar.
+- **`ls`** (abrir sesión) admite `m = "epgp"`. Un cliente antiguo rechaza ese mensaje entero y no ve la tarjeta: en modo EPGP, todos los de la banda tienen que llevar la versión nueva. Se documenta en el README junto al aviso a los oficiales.
 - **`lb`** (respuesta en la sesión): en modo `epgp` los botones envían `main`, `os` o `pass`, ya admitidos por el esquema. No hace falta tipo nuevo.
 
 ## Pantallas
@@ -126,7 +128,8 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 
 ## Casos difíciles
 
-- **Hora distinta entre oficiales**: un apunte se ordena por la hora de quien lo escribió. Una asignación escrita pocos minutos antes o después de la bajada puede quedar al otro lado si los relojes difieren. Es un límite conocido y se documenta en el README; la diferencia es de un 10 % sobre ese apunte.
+- **Orden de los apuntes**: el tablón fecha cada registro con la hora del servidor (`GetServerTime`), la misma para todos los clientes. Dos apuntes del mismo segundo se ordenan por id. Si dos oficiales aplican la bajada de una semana a la vez, queda una sola copia: gana la más reciente y la bajada se coloca en su hora.
+- **Día de reinicio cambiado a media semana**: la numeración de semanas se mueve y puede permitir una segunda bajada esa semana. Se avisa en la página de Reglas al cambiar el día.
 - **Cliente que llega tarde**: recibe el libro completo por la sincronización de siempre y recalcula. Hasta tenerlo, sus saldos pueden ser parciales, igual que con DKP.
 - **El maestro no es oficial**: igual que hoy, solo apunta el líder de banda si es oficial (CHANGELOG 0.8.0). Si no, la asignación sale y un oficial apunta el GP a mano.
 - **Objeto sin precio** (camisa, tabardo o nivel desconocido): la tarjeta no muestra GP y el maestro escribe el coste. Con 0, se asigna sin apunte `gp`.
