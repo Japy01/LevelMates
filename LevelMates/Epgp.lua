@@ -229,3 +229,55 @@ function EP.Refund(entryId, reason)
 end
 -- Is this id an entry of the EPGP book (an award's cost may be one, or a DKP entry)?
 function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end
+
+------------------------------------------------------------------ the decay
+EP.RESET_HOUR = 7   -- EU's weekly reset, UTC
+-- The week a moment falls in: weeks start on the rules' weekday at 07:00 UTC. The epoch (1/1/1970) was a
+-- Thursday, weekday 5 (1 Sunday … 7 Saturday).
+function EP.Week(t)
+	t = t or GetServerTime()
+	local start = ((EP.Rules().weekday - 5) % 7) * 86400 + EP.RESET_HOUR * 3600
+	return math.floor((t - start) / 604800)
+end
+local function decayId(week) return EP.OperationId("decay:" .. week, "*") end
+-- The decay record of a week, or nil.
+function EP.DecayOf(week) return S.Get("le", decayId(week)) end
+-- This week's decay (an officer's click). Returns the id, or false and why ("officer", "off", "done", "bad").
+function EP.ApplyDecay()
+	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
+	local rules = EP.Rules()
+	if rules.decay <= 0 then return false, "off" end
+	local id = decayId(EP.Week())
+	if S.Store("le")[id] then return false, "done" end
+	if not S.Put("le", id, { k = "decay", x = rules.decay, r = string.format(L.EPGP_DECAY_REASON, rules.decay) }) then return false, "bad" end
+	return id
+end
+-- Is the reminder due: an officer, in EPGP, a decay above 0, nobody applied this week's, not silenced here for it.
+-- Returns true and the week.
+function EP.DecayDue()
+	local rules = EP.Rules()
+	if not (rules.on and rules.decay > 0 and officer(me())) then return false end
+	local week = EP.Week()
+	if S.Store("le")[decayId(week)] or (ns.char and ns.char.epgpSkip == week) then return false end
+	return true, week
+end
+-- The reminder, once a session for a week: Apply, Later (asked again next session), Not this week.
+EP.asked = nil
+function EP.CheckDecay()
+	local due, week = EP.DecayDue()
+	if not due or EP.asked == week then return false end
+	EP.asked = week
+	StaticPopupDialogs["LEVELMATES_EPGP_DECAY"] = StaticPopupDialogs["LEVELMATES_EPGP_DECAY"] or {
+		text = L.EPGP_DECAY_ASK, button1 = L.EPGP_DECAY_APPLY, button2 = L.EPGP_DECAY_LATER, button3 = L.EPGP_DECAY_SKIP,
+		timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function() if EP.ApplyDecay() then ns.Say(L.EPGP_DECAY_DONE, EP.Rules().decay) end end,
+		OnCancel = function() end,
+		OnAlt = function(_, data) if ns.char then ns.char.epgpSkip = data end end,
+	}
+	StaticPopup_Show("LEVELMATES_EPGP_DECAY", tostring(EP.Rules().decay), nil, week)
+	return true
+end
+ns.On("LM_WORLD", function()
+	ns.Every("epgpDecay", 3600, EP.CheckDecay)   -- a reset passing while playing
+	C_Timer.After(10, EP.CheckDecay)
+end)

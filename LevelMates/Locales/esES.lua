@@ -602,3 +602,7 @@ L.OPT_WAR_POSTER = "Mostrar carteles de se busca"; L.OPT_WAR_POSTER_TT = "Cuando
 
 -- EPGP (spec 2026-12-06)
 L.LC_MODE_epgp = "EPGP"
+L.EPGP_DECAY_REASON = "Bajada semanal del %d%%"
+L.EPGP_DECAY_ASK = "La bajada semanal de EPGP (%s%%) de esta semana está sin aplicar. ¿La aplicas ahora?"
+L.EPGP_DECAY_APPLY = "Aplicar"; L.EPGP_DECAY_LATER = "Más tarde"; L.EPGP_DECAY_SKIP = "Esta semana no"
+L.EPGP_DECAY_DONE = "Bajada del %d%% aplicada."

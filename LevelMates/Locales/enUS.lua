@@ -601,3 +601,7 @@ L.OPT_WAR_POSTER = "Show wanted posters"; L.OPT_WAR_POSTER_TT = "When an officer
 
 -- EPGP (spec 2026-12-06)
 L.LC_MODE_epgp = "EPGP"
+L.EPGP_DECAY_REASON = "Weekly decay of %d%%"
+L.EPGP_DECAY_ASK = "This week's EPGP decay (%s%%) has not been applied. Apply it now?"
+L.EPGP_DECAY_APPLY = "Apply"; L.EPGP_DECAY_LATER = "Later"; L.EPGP_DECAY_SKIP = "Not this week"
+L.EPGP_DECAY_DONE = "Decay of %d%% applied."
