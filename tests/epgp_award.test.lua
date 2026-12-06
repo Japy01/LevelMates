@@ -15,6 +15,8 @@ local h = LT.History()[1]
 assert(h.c == 56 and EP.IsEntry(h.k), "the award points to its GP entry")
 local d = S.Get("le", h.k).d
 assert(d.k == "gp" and d.gp == 56 and d.i == 9101 and d.s == "main" and d.g == "r1" and d.r == "Mandoble", "the entry: item, answer, raid, the item's name")
+local nt = ns.Loot.NightText("r1")
+assert(nt:find("56 " .. ns.L.EPGP_GP, 1, true) and not nt:find(ns.L.LOOT_PTS, 1, true), "night text says GP: " .. nt)
 -- no cost: no entry
 local free = LT.Award(9101, "Mario", { proof = "manual" })
 assert(free and not LT.History()[1].k and select(2, EP.Of("Mario")) == 0, "free: nothing charged")

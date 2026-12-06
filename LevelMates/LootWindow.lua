@@ -6,13 +6,6 @@
 -- rolls are said in the raid chat; this window only decides. Nothing here sends chat.
 local _, ns = ...
 local LW = {}
--- Costs the master typed, by drop and candidate: a new answer re-sorts the rows, so a row's box is not their home.
-LW.typed = {}
-local function typedKey(it, c) return (it.slot or it.id) .. ":" .. c.name end
-function LW.ClearTyped(it)
-	local prefix = tostring(it.slot or it.id) .. ":"
-	for k in pairs(LW.typed) do if k:sub(1, #prefix) == prefix then LW.typed[k] = nil end end
-end
 ns.LootWindow = LW
 local L, R, LT, LR, SK = ns.L, ns.Roster, ns.Loot, ns.LootRaid, ns.Skin
 LW.ROWS, LW.ITEMS = 12, 8
@@ -109,8 +102,8 @@ local function build()
 		r.cost = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
 		r.cost:SetSize(40, 20); r.cost:SetPoint("LEFT", 340, 0); r.cost:SetAutoFocus(false); r.cost:SetMaxLetters(5)
 		if r.cost.SetNumeric then r.cost:SetNumeric(true) end
-		r.cost:SetScript("OnTextChanged", function(self, userInput)   -- a typed cost belongs to the candidate and the drop, not to the row
-			if userInput and r.candidate and r.item then LW.typed[typedKey(r.item, r.candidate)] = self:GetText() end
+		r.cost:SetScript("OnTextChanged", function(self, userInput)   -- a typed cost belongs to the candidate and the drop (kept on the item), not to the row
+			if userInput and r.candidate and r.item then r.item.typed = r.item.typed or {}; r.item.typed[r.candidate.name] = self:GetText() end
 		end)
 		r.give = SK.Button(r)
 		r.give:SetSize(60, 20); r.give:SetPoint("LEFT", r.cost, "RIGHT", 6, 0); r.give:SetText(L.LW_GIVE)
@@ -122,7 +115,7 @@ local function build()
 	-- the session ends when the master says so (or on its own once everything was handed out)
 	LW.closeSession = SK.Button(f)
 	LW.closeSession:SetSize(130, 22); LW.closeSession:SetPoint("BOTTOMRIGHT", -12, 10); LW.closeSession:SetText(L.LW_CLOSE_SESSION)
-	LW.closeSession:SetScript("OnClick", function() if ns.LootSession then ns.LootSession.Close() end; LW.typed = {}; LW.items = {}; f:Hide() end)
+	LW.closeSession:SetScript("OnClick", function() if ns.LootSession then ns.LootSession.Close() end; LW.items = {}; f:Hide() end)
 	SK.Tip(LW.closeSession, L.TIP_LW_CLOSE)
 	LW.voteNote = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	LW.voteNote:SetPoint("BOTTOMLEFT", 12, 34); LW.voteNote:SetText(""); LW.voteNote:Hide()
@@ -185,7 +178,6 @@ function LW.Refresh()
 	elseif it then list = candidates(it.slot) end
 	local answerOf = function(name) if council then return it and council.answers[it.id] and council.answers[it.id][name] end; local s = LS.session; return s and it and s.responses[it.id] and s.responses[it.id][name] end
 	local epgp = LS.session and LS.session.mode == "epgp"
-	if not LS.session then LW.typed = {} end   -- the session closed: typed costs go with it
 	LW.head:SetText(epgp and L.LW_HEAD_EPGP or L.LW_HEAD)
 	if it and epgp then   -- EPGP: main, off-spec, the silent, passes; PR within each (under the minimum EP last)
 		local EP = ns.Epgp
@@ -241,7 +233,7 @@ function LW.Refresh()
 			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
 			if epgp then   -- the cost of this answer, unless the master typed another for this candidate
 				local want = ns.Epgp.CostFor(it.id, answer and answer.r == "os" and "os" or "main")
-				r.cost:SetText(LW.typed[typedKey(it, c)] or (want and tostring(want) or "")); r.epgpCost = true
+				r.cost:SetText((it.typed and it.typed[c.name]) or (want and tostring(want) or "")); r.epgpCost = true
 			elseif r.epgpCost then r.cost:SetText(""); r.epgpCost = nil end   -- a later DKP session must not charge it
 			local votes = count[c.name] or 0
 			r.votes:SetText(votes > 0 and tostring(votes) or "")
@@ -260,26 +252,27 @@ end
 function LW.Give(r)
 	local c, it = r.candidate, r.item
 	if not (c and it) or not officer() then return false end
-	local cost = tonumber(r.cost:GetText()) or 0
+	local text = r.cost:GetText()
+	local cost = tonumber(text) or 0
 	if cost < 0 then cost = 0 end
 	local LS = ns.LootSession
 	local epgp = LS.session and LS.session.mode == "epgp"
+	if epgp and (text == nil or text == "") then ns.Say(L.EPGP_COST_NEEDED); return false end   -- an unknown price is typed, not guessed (0 gives it free)
+	local ledger = LS.session and (LS.session.mode == "epgp" and "ep" or "dkp") or nil   -- the book follows the session's mode, not today's rules
 	local answer = LS.session and LS.session.responses[it.id] and LS.session.responses[it.id][c.name]
 	local response = epgp and (answer and answer.r == "os" and "os" or "main") or nil
 	if not epgp and cost > 0 and LT.Balance(c.name) < cost then ns.Say(L.LOOT_LOW, c.name, LT.Balance(c.name)); return false end   -- GP needs no balance
 	if GiveMasterLoot and c.index then
-		LR.NextCost(it.slot, cost, response)
+		LR.NextCost(it.slot, cost, response, ledger)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
-		if not ok then LR.NextCost(it.slot, nil); ns.Say(L.LW_GIVE_FAILED); return false end
-		LW.ClearTyped(it)
+		if not ok then LR.NextCost(it.slot, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
 		return true
 	end
 	local boss = LR.BossNow()
 	local raid = LR.raid
-	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response })
+	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger })
 	if id then
 		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end
-		LW.ClearTyped(it)
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end
 		LW.current = 1
 		if #LW.items == 0 then LW.frame:Hide() else LW.Refresh() end

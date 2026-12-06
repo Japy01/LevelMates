@@ -249,7 +249,8 @@ function LT.NightText(raidId)
 	for _, a in ipairs(LT.History()) do if (not raidId or a.g == raidId) and a.s ~= "x" and a.s ~= "c" then list[#list + 1] = a end end
 	for i = #list, 1, -1 do
 		local a = list[i]
-		lines[#lines + 1] = string.format("%s: %s%s%s", ns.ItemInfo(a.i) or ("#" .. a.i), a.to, (a.c or 0) > 0 and (" (" .. a.c .. " " .. L.LOOT_PTS .. ")") or "", a.b and (" · " .. a.b) or "")
+		local unit = a.k and a.k:sub(1, 1) == "e" and L.EPGP_GP or L.LOOT_PTS   -- an EPGP entry costs GP, not points
+		lines[#lines + 1] = string.format("%s: %s%s%s", ns.ItemInfo(a.i) or ("#" .. a.i), a.to, (a.c or 0) > 0 and (" (" .. a.c .. " " .. unit .. ")") or "", a.b and (" · " .. a.b) or "")
 	end
 	if #lines == 1 then lines[2] = L.LOOT_HISTORY_EMPTY end
 	return table.concat(lines, "\n")

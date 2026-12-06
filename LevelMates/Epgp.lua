@@ -199,7 +199,7 @@ function EP.FmtPR(v) return string.format("%.2f", v or 0) end
 function EP.OperationId(operation, who) return "ke" .. S.OwnerRecordId(operation .. ":" .. who) end
 EP.KINDS = { ep = true, gp = true, adj = true, refund = true }
 -- An entry (an officer's click): whole ep and gp, not both 0, and a reason. opts: item, raid, ref (the entry it
--- undoes), response (main or os), operation (ep only: one entry per operation and person). Returns the id, or
+-- undoes), response (main or os), operation (ep and refund: one entry per operation and person). Returns the id, or
 -- false and why ("officer", "bad", "conflict").
 function EP.Post(who, ep, gp, kind, reason, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
@@ -210,12 +210,12 @@ function EP.Post(who, ep, gp, kind, reason, opts)
 	opts = opts or {}
 	local id
 	if opts.operation then
-		if kind ~= "ep" then return false, "bad" end
+		if kind ~= "ep" and kind ~= "refund" then return false, "bad" end
 		id = EP.OperationId(opts.operation, who)
 		local existing = S.Store("le")[id]
 		if existing then
 			local d = existing.d
-			if d and d.w == who and d.k == kind and d.ep == ep and d.g == opts.raid then return id end
+			if d and d.w == who and d.k == kind and d.ep == ep and d.g == opts.raid and (kind ~= "refund" or (d.gp or 0) == gp) then return id end   -- a refund also compares its GP
 			return false, "conflict"
 		end
 	else
@@ -237,7 +237,7 @@ function EP.Refund(entryId, reason)
 	local rec = S.Get("le", entryId)
 	if not rec or not rec.d.w or rec.d.k == "refund" then return false, "bad" end
 	for _, r in ipairs(S.List("le")) do if r.d.f == entryId then return false, "done" end end
-	return EP.Post(rec.d.w, -(rec.d.ep or 0), -(rec.d.gp or 0), "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
+	return EP.Post(rec.d.w, -(rec.d.ep or 0), -(rec.d.gp or 0), "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId, operation = "refund:" .. entryId })   -- the same id for every officer
 end
 -- Is this id an entry of the EPGP book (an award's cost may be one, or a DKP entry)?
 function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end

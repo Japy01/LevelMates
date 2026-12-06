@@ -343,8 +343,8 @@ end
 function LR.BossNow() return bossNow() end
 function LR.GroupNames() return groupNames() end
 -- The cost the master looter's window set for a slot before giving it (LootWindow): the award carries it.
-local nextCost, nextResponse = {}, {}
-function LR.NextCost(slot, cost, response) nextCost[slot] = cost; nextResponse[slot] = response end
+local nextCost, nextResponse, nextLedger = {}, {}, {}
+function LR.NextCost(slot, cost, response, ledger) nextCost[slot] = cost; nextResponse[slot] = response; nextLedger[slot] = ledger end
 
 ------------------------------------------------------------------ master loot
 local slots, given, recorded, hooked = {}, {}, {}, false
@@ -379,8 +379,8 @@ local function onSlotCleared(slot)
 	recorded[key] = GetTime()
 	local boss = bossNow()
 	local r = raid()
-	local cost, response = nextCost[slot], nextResponse[slot]; nextCost[slot], nextResponse[slot] = nil, nil
-	local id = LT.Award(s.id, ns.ShortName(to), { boss = boss and boss.name, enc = boss and boss.id, proof = "ml", cost = cost, raid = r and r.id, response = response })
+	local cost, response, ledger = nextCost[slot], nextResponse[slot], nextLedger[slot]; nextCost[slot], nextResponse[slot], nextLedger[slot] = nil, nil, nil
+	local id = LT.Award(s.id, ns.ShortName(to), { boss = boss and boss.name, enc = boss and boss.id, proof = "ml", cost = cost, raid = r and r.id, response = response, ledger = ledger })
 	if id then LT.Confirm(id, "ml"); if ns.LootSession then ns.LootSession.Awarded(s.id, ns.ShortName(to), cost) end end
 end
 

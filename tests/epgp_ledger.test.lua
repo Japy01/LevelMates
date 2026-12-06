@@ -44,6 +44,7 @@ assert(select(2, EP.Of("Mario")) == 38, "charged 10")
 local rid = EP.Refund(gid, "no era suyo")
 assert(rid and select(2, EP.Of("Mario")) == 28 and S.Get("le", rid).d.f == gid and S.Get("le", rid).d.k == "refund", "refunded")
 assert(not EP.Refund(gid, "otra vez") and not EP.Refund(rid, "x"), "not twice, not a refund")
+assert(rid == EP.OperationId("refund:" .. gid, "Mario"), "the refund id is the same for every officer")
 assert(EP.IsEntry(gid) and not EP.IsEntry("nope") and not EP.IsEntry(nil), "IsEntry")
 -- one entry per operation and person: the same call twice writes once; a different figure conflicts
 local a1 = EP.Post("Sara", 10, 0, "ep", "Jefe", { operation = "r1:boss:1", raid = "r1" })
