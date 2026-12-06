@@ -1964,7 +1964,7 @@ assert(P.summary.text:find(string.format(L.EPGP_RULE_TEXT, 15, L.EPGP_DAY_3, 80,
 -- the decay button and its state
 assert(P.ep.decayState.text == L.EPGP_DECAY_STATE_DUE, "due this week")
 P.ep.decayNow.scripts.OnClick(P.ep.decayNow)
-assert(EP.DecayOf(EP.Week()) and P.ep.decayState.text:find(ns.Me(), 1, true), "applied, by me: " .. tostring(P.ep.decayState.text))
+assert(EP.DecayOf(EP.WeekStart()) and P.ep.decayState.text:find(ns.Me(), 1, true), "applied, by me: " .. tostring(P.ep.decayState.text))
 -- special prices: add, listed with the formula's, remove
 P.ep.addPrice.scripts.OnClick(P.ep.addPrice)
 assert(STUB.lastPopup == "LEVELMATES_EPGP_PRICE", "the price box")
@@ -2143,7 +2143,7 @@ with:
 	P.summary:SetWidth(showEp and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
 	if not showEp then return end
 	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
-	local dec = EP.DecayOf(EP.Week())
+	local dec = EP.DecayOf(EP.WeekStart())
 	P.ep.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or er.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
 	P.ep.decayNow:SetEnabled(not dec and er.decay > 0)
 	local prices = EP.SpecialPrices()
@@ -2303,7 +2303,7 @@ console.log('ok tests/epgp_sync.net.mjs');
 
 Run: `node tests/epgp_sync.net.mjs`
 Expected: `ok tests/epgp_sync.net.mjs`.
-If the decay count is 2: the two officers' records did not share an id — check that `EP.ApplyDecay` uses `EP.OperationId("decay:" .. EP.Week(), "*")` and that both clients compute the same week (same rules). If Cris's balances differ: print `ns.Sync.List("le")` ids and `v` on both clients and compare the order.
+If the decay count is 2: the two officers' records did not share an id — check that `EP.ApplyDecay` uses `EP.OperationId("decay:" .. EP.WeekStart(), "*")` and that both clients compute the same week (same rules). If Cris's balances differ: print `ns.Sync.List("le")` ids and `v` on both clients and compare the order.
 
 - [ ] **Step 3: Commit**
 

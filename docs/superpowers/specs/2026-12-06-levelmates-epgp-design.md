@@ -55,12 +55,12 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
    - Si el cliente aún no tiene el nivel del objeto, el precio es «desconocido» y el maestro lo escribe. Nunca se inventa.
 5. **Bajada semanal pulsada por un oficial, con aviso.**
    - El día del reinicio, por defecto el miércoles de EU, a los oficiales les sale un aviso con «Aplicar» y «Esta semana no».
-   - «Aplicar» escribe un apunte `decay` cuyo id sale de la semana (`LT.OperationId("decay:" .. semana, "*")`): aunque dos oficiales lo pulsen, cuenta uno.
+   - «Aplicar» escribe un apunte `decay` cuyo id sale de la semana (`EP.OperationId("decay:" .. inicio de la semana, "*")`): aunque dos oficiales lo pulsen, cuenta uno.
    - «Esta semana no» solo calla el aviso en ese cliente.
    - Si nadie aplica la bajada, el aviso vuelve al entrar hasta que se aplique o se descarte esa semana.
    - En Reglas hay además «Aplicar bajada ahora».
 6. **Cálculo determinista.**
-   - Todos los clientes ordenan los apuntes `le` por (hora `v`, id) y los recorren.
+   - Todos los clientes ordenan los apuntes `le` por (hora, id) y los recorren: la hora de un apunte es su `v`; la de una bajada, el reinicio de su semana (`at`).
    - `ep`, `gp`, `adj` y `refund` suman al jugador; `decay` multiplica el EP y el GP de todos por (1 − %).
    - El EP y el GP nunca bajan de 0.
    - Se guarda con decimales, se muestra con uno y el PR con dos.
@@ -84,6 +84,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   | `g` | banda |
   | `f` | apunte al que deshace |
   | `s` | respuesta: `main` u `os` |
+  | `at` | en la bajada: el reinicio de su semana (hora del servidor); ordena la bajada y forma su id |
 
   Obligatorios: `k` y `r`, además de `w` salvo en `decay`. EP y GP se llaman `ep` y `gp`, no `e` y `p`: un registro viaja en una tabla plana junto a su `id`, `v` y `e` (caducidad).
 
@@ -128,7 +129,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 
 ## Casos difíciles
 
-- **Orden de los apuntes**: el tablón fecha cada registro con la hora del servidor (`GetServerTime`), la misma para todos los clientes. Dos apuntes del mismo segundo se ordenan por id. Si dos oficiales aplican la bajada de una semana a la vez, queda una sola copia: gana la más reciente y la bajada se coloca en su hora.
+- **Orden de los apuntes**: el tablón fecha cada registro con la hora del servidor (`GetServerTime`), la misma para todos los clientes; dos apuntes del mismo segundo se ordenan por id. Una bajada no se coloca en la hora del clic, sino en el **reinicio de su semana** (campo `at`): lo apuntado antes del reinicio se rebaja y lo de después no, aunque el oficial pulse el jueves. Si dos oficiales aplican la misma semana sin verse, las dos copias tienen el mismo id y el mismo `at`, así que todos los clientes calculan lo mismo; además, la copia más reciente de una bajada sustituye a la otra (cualquier oficial puede), y el tablón acaba con una sola.
 - **Día de reinicio cambiado a media semana**: la numeración de semanas se mueve y puede permitir una segunda bajada esa semana. Se avisa en la página de Reglas al cambiar el día.
 - **Cliente que llega tarde**: recibe el libro completo por la sincronización de siempre y recalcula. Hasta tenerlo, sus saldos pueden ser parciales, igual que con DKP.
 - **El maestro no es oficial**: igual que hoy, solo apunta el líder de banda si es oficial (CHANGELOG 0.8.0). Si no, la asignación sale y un oficial apunta el GP a mano.
