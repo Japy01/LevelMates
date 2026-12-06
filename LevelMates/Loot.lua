@@ -27,9 +27,10 @@ local function newId(prefix)
 		if not seq or seq < 0 or seq >= 2147483647 or seq ~= math.floor(seq) then seq = 0 end
 		ns.char.lootSeq = seq + 1
 		id = string.format("%s%s%x%x", prefix, ns.NameKey(me()):sub(1, 6), time() % 100000, ns.char.lootSeq)
-	until not S.Store("lk")[id] and not S.Store("la")[id] and not S.Store("lp")[id]
+	until not S.Store("lk")[id] and not S.Store("la")[id] and not S.Store("lp")[id] and not S.Store("le")[id]
 	return id
 end
+LT.NewId = newId   -- the EPGP book (Epgp.lua) makes its ids the same way, from the same counter
 local function changed() ns.Fire("LM_LOOT_CHANGED") end
 
 S.Define("lk", { class = "board", life = LT.LEDGER_LIFE, relayMax = 5000,   -- a raid night is ~225 entries: whoever joins late still gets whole balances for many nights

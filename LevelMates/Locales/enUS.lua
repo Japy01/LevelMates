@@ -598,3 +598,6 @@ L.BTY_DC_SENT = "Sent to the guild's Discord."; L.BTY_DC_FAILED = "Could not sen
 L.BTY_DC_TITLE = "Bounty for Discord"; L.BTY_DC_COPY = "Ctrl+C to copy, then paste it in Discord."
 L.FEED_BTY = "put a price on the head of %s"; L.FEED_BHD = "claimed the head of %s"
 L.OPT_WAR_POSTER = "Show wanted posters"; L.OPT_WAR_POSTER_TT = "When an officer posts a bounty, show its wanted poster. It can always be opened from Guild > War > Bounties."
+
+-- EPGP (spec 2026-12-06)
+L.LC_MODE_epgp = "EPGP"

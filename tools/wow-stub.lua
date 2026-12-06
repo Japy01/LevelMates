@@ -436,13 +436,18 @@ Enum.TooltipDataType = { Item = 0, Unit = 2 }
 TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) STUB.tooltipPost[#STUB.tooltipPost + 1] = { kind = kind, fn = fn } end }
 function STUB.TooltipPost(kind, tooltip, data) for _, p in ipairs(STUB.tooltipPost) do if p.kind == kind then p.fn(tooltip, data) end end end
 ItemRefTooltip = {}
-STUB.items, STUB.itemLoads = {}, {}
--- the client has only C_Item.GetItemInfo (the old global GetItemInfo is gone on Forever)
+STUB.items, STUB.itemLoads, STUB.itemInfo = {}, {}, {}
+-- the client has only C_Item.GetItemInfo (the old global GetItemInfo is gone on Forever). STUB.itemInfo[id] =
+-- { q = quality, il = item level, loc = "INVTYPE_…" } adds the 3rd, 4th and 9th returns; without it they are nil
+-- (the client has not loaded them yet).
 C_Item = C_Item or {}
 function C_Item.GetItemInfo(x)
 	local id = tonumber(x) or tonumber(tostring(x):match("item:(%d+)") or "")
 	local link = id and STUB.items[id]
-	if link then return link:match("%[(.-)%]"), link end
+	if not link then return end
+	local info = STUB.itemInfo[id]
+	if info then return link:match("%[(.-)%]"), link, info.q, info.il, nil, nil, nil, nil, info.loc end
+	return link:match("%[(.-)%]"), link
 end
 Item = { CreateFromItemID = function(_, id) return { ContinueOnItemLoad = function(_, fn) STUB.itemLoads[id] = fn end } end }
 

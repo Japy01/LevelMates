@@ -599,3 +599,6 @@ L.BTY_DC_SENT = "Enviado al Discord de la hermandad."; L.BTY_DC_FAILED = "No se 
 L.BTY_DC_TITLE = "Recompensa para Discord"; L.BTY_DC_COPY = "Ctrl+C para copiar y pégalo en Discord."
 L.FEED_BTY = "puso precio a la cabeza de %s"; L.FEED_BHD = "cobró la cabeza de %s"
 L.OPT_WAR_POSTER = "Mostrar carteles de se busca"; L.OPT_WAR_POSTER_TT = "Cuando un oficial pone una recompensa, muestra su cartel de se busca. Siempre se puede abrir en Hermandad > Guerra > Recompensas."
+
+-- EPGP (spec 2026-12-06)
+L.LC_MODE_epgp = "EPGP"

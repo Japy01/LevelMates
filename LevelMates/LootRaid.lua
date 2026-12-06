@@ -46,15 +46,20 @@ function LR.Rules()
 	local d = rec and rec.d or {}
 	local x = S.Get("lrx", "rules")
 	x = x and x.d or {}
-	return { boss = d.bp or 0, att = d.ap or 0, quality = d.mq or 3, minBid = d.mb or 1, reserves = d.rl or 2, mode = d.md or "council",
-		timer = x.tm or 0, scope = x.sc or "guild", responses = responseSet(x.rs), voters = x.vr or "officers" }
+	local epgp = ns.Epgp and ns.Epgp.Rules().on
+	-- mode: what the session asks; baseMode: lru's own, which EPGP leaves in place for older clients and for later
+	return { boss = d.bp or 0, att = d.ap or 0, quality = d.mq or 3, minBid = d.mb or 1, reserves = d.rl or 2, mode = epgp and "epgp" or (d.md or "council"),
+		baseMode = d.md or "council", timer = x.tm or 0, scope = x.sc or "guild", responses = responseSet(x.rs), voters = x.vr or "officers" }
 end
 function LR.SetRules(r)
 	if not officer() then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	local cur = LR.Rules()
-	local extra = false
+	cur.mode = cur.baseMode   -- lru never holds "epgp" (older clients would refuse the record): EPGP is lre's on
+	local extra, epgp = false, nil
 	for k, v in pairs(r or {}) do
-		if k == "mode" then if v == "council" or v == "dkp" or v == "roll" then cur.mode = v end
+		if k == "mode" then
+			if v == "council" or v == "dkp" or v == "roll" then cur.mode = v; epgp = false
+			elseif v == "epgp" then epgp = true end
 		elseif k == "scope" then if v == "guild" or v == "raid" then cur.scope = v; extra = true end
 		elseif k == "voters" then if v == "officers" or v == "master" or v == "all" then cur.voters = v; extra = true end
 		elseif k == "responses" and type(v) == "table" then cur.responses = responseSet(table.concat((function() local t = {}; for _, w in ipairs(LR.RESPONSES) do if v[w] then t[#t + 1] = w end end; return t end)(), ",")); extra = true
@@ -62,6 +67,7 @@ function LR.SetRules(r)
 		elseif cur[k] ~= nil and tonumber(v) then cur[k] = math.floor(tonumber(v)) end
 	end
 	local ok = S.Put("lru", "rules", { bp = cur.boss, ap = cur.att, mq = cur.quality, mb = cur.minBid, rl = cur.reserves, md = cur.mode }) and true or false
+	if epgp ~= nil and epgp ~= ns.Epgp.Rules().on then ok = ns.Epgp.SetRules({ on = epgp }) and ok end
 	if extra then
 		local list = {}
 		for _, w in ipairs(LR.RESPONSES) do if cur.responses[w] then list[#list + 1] = w end end
