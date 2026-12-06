@@ -60,6 +60,8 @@ Optional NeedRoll wishlist source: `/lm wishsource needroll` reads and shares th
 
 Raid loot/points reports: `/lm raidexport` lists retained raid IDs; `/lm raidexport <ID> csv` opens a detailed local export. [Formats and completeness limits](docs/postraid-export.md).
 
+**EPGP** (Guild > Loot > Rules, choose EPGP): EP from boss and attendance points, GP for items (a formula by item level, quality and slot, or an officer's special price; off-spec pays a percent), priority PR = EP ÷ (GP + base GP). Officers apply the weekly decay from a reminder on reset day (Wednesday 07:00 UTC by default). The EPGP book is separate from DKP. In EPGP mode, officers and raiders need this version: older versions do not see the EPGP loot card.
+
 ### War list
 - **Guild > War**: who kills the guild, and the guilds you are at war with. **Killers**: anyone adds a player who killed them; each victim keeps their own record and the guild sees them summed ("killed the guild 5 times", and whom). Whoever added it removes their own; officers remove any. **Guilds at war**: only the guild master and officers declare and end them, and any member of that guild counts. **My list** keeps your own, on this account only, never sent.
 - **When a player kills you** outside battlegrounds and arenas, a box asks where to add them (your list, the guild's, or no) with an optional note; a killer already on the guild's list just counts one more death (only while "My deaths on the wall" is on; see Privacy). By hand: `/lm guerra apuntar [hermandad] [name][, note]` (your target, your last killer or a name) and `/lm guerra quitar <name>`.
@@ -174,6 +176,8 @@ El tablón se abre en **Inicio**, un panel: el nivel de la hermandad, los conect
 - **Copiar para Discord**: el botón "Discord" pone la pestaña actual en un cuadro como texto listo para pegar en Discord. No se envía nada a ningún sitio.
 
 Informes de botín y puntos: `/lm raidexport` lista los IDs de banda conservados; `/lm raidexport <ID> csv` abre una exportación local detallada. [Formatos y límites](docs/postraid-export.md).
+
+**EPGP** (Hermandad > Botín > Reglas, elige EPGP): EP por los puntos de jefe y asistencia, GP por los objetos (una fórmula por nivel de objeto, calidad y ranura, o el precio especial de un oficial; el secundario paga un porcentaje), prioridad PR = EP ÷ (GP + GP base). Los oficiales aplican la bajada semanal desde un aviso el día del reinicio (miércoles a las 07:00 UTC por defecto). El libro EPGP va aparte del DKP. En modo EPGP, oficiales y jugadores de la banda necesitan esta versión: las anteriores no ven la tarjeta de reparto EPGP.
 
 ### Lista de guerra
 - **Hermandad > Guerra**: quién mata a la hermandad y las hermandades con las que estáis en guerra. **Asesinos**: cualquiera apunta a un jugador que lo ha matado; cada víctima lleva su propio registro y la hermandad los ve sumados («ha matado 5 veces a la hermandad», y a quién). Quien lo apuntó quita el suyo; los oficiales quitan cualquiera. **Hermandades en guerra**: solo las declaran y retiran el maestro y los oficiales, y cualquier miembro de esa hermandad cuenta. **Mi lista** guarda la tuya, solo en esta cuenta, y nunca se envía.
