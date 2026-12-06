@@ -174,7 +174,17 @@ function LW.Refresh()
 	if council then for _, n in ipairs(LR.GroupNames()) do list[#list + 1] = { name = n } end
 	elseif it then list = candidates(it.slot) end
 	local answerOf = function(name) if council then return it and council.answers[it.id] and council.answers[it.id][name] end; local s = LS.session; return s and it and s.responses[it.id] and s.responses[it.id][name] end
-	if it and (LS.session or council) then   -- answered first, by what they said; the silent next; passes last
+	local epgp = LS.session and LS.session.mode == "epgp"
+	LW.head:SetText(epgp and L.LW_HEAD_EPGP or L.LW_HEAD)
+	if it and epgp then   -- EPGP: main, off-spec, the silent, passes; PR within each (under the minimum EP last)
+		local EP = ns.Epgp
+		local function entry(name) local ep, gp, pr = EP.Of(name); return { name = name, ep = ep, gp = gp, pr = pr } end
+		table.sort(list, function(a, b)
+			local ra, rb = LS.EpgpRankOf(answerOf(a.name)), LS.EpgpRankOf(answerOf(b.name))
+			if ra ~= rb then return ra < rb end
+			return EP.Before(entry(a.name), entry(b.name))
+		end)
+	elseif it and (LS.session or council) then   -- answered first, by what they said; the silent next; passes last
 		table.sort(list, function(a, b)
 			local ra, va = LS.RankOf(answerOf(a.name))
 			local rb, vb = LS.RankOf(answerOf(b.name))
@@ -209,13 +219,20 @@ function LW.Refresh()
 			r.name:SetText(c.name)
 			local col = RAID_CLASS_COLORS and R.mates[c.name] and RAID_CLASS_COLORS[R.mates[c.name].class or ""]
 			if col then r.name:SetTextColor(SK.Ink(col.r, col.g, col.b)) else r.name:SetTextColor(SK.Ink(1, 1, 1)) end   -- in ink: the page is parchment
-			r.points:SetText(LT.Balance(c.name))
+			r.points:SetText(epgp and ns.Epgp.FmtPR(select(3, ns.Epgp.Of(c.name))) or LT.Balance(c.name))
 			r.plus:SetText(LT.PlusOne(c.name))
 			local prio = wanted[c.name] and ns.Wishlist.PriorityOf(c.name, it.id)
 			r.wish:SetText(reserved[c.name] and L.LW_RESERVED or wanted[c.name] and (L.LW_WANTS .. (prio and (" " .. prio) or "")) or "")
 			local il = wornLevel(c.name, it.id)
 			r.worn:SetText(il and tostring(il) or "")
-			r.resp:SetText(LS.WordsOf(answerOf(c.name)))
+			local answer = answerOf(c.name)
+			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
+			if epgp then   -- the cost of this answer, unless the master typed another for this row
+				local want = ns.Epgp.CostFor(it.id, answer and answer.r == "os" and "os" or "main")
+				local text, key = want and tostring(want) or "", it.id .. ":" .. c.name
+				if r.costKey ~= key or r.cost:GetText() == (r.autoCost or "") then r.cost:SetText(text) end
+				r.costKey, r.autoCost = key, text
+			end
 			local votes = count[c.name] or 0
 			r.votes:SetText(votes > 0 and tostring(votes) or "")
 			r.vote:SetShown(iVote); r.vote:SetText(myVote == c.name and L.LW_VOTED or L.LW_VOTE)
@@ -235,16 +252,20 @@ function LW.Give(r)
 	if not (c and it) or not officer() then return false end
 	local cost = tonumber(r.cost:GetText()) or 0
 	if cost < 0 then cost = 0 end
-	if cost > 0 and LT.Balance(c.name) < cost then ns.Say(L.LOOT_LOW, c.name, LT.Balance(c.name)); return false end
+	local LS = ns.LootSession
+	local epgp = LS.session and LS.session.mode == "epgp"
+	local answer = LS.session and LS.session.responses[it.id] and LS.session.responses[it.id][c.name]
+	local response = epgp and (answer and answer.r == "os" and "os" or "main") or nil
+	if not epgp and cost > 0 and LT.Balance(c.name) < cost then ns.Say(L.LOOT_LOW, c.name, LT.Balance(c.name)); return false end   -- GP needs no balance
 	if GiveMasterLoot and c.index then
-		LR.NextCost(it.slot, cost)
+		LR.NextCost(it.slot, cost, response)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
 		if not ok then LR.NextCost(it.slot, nil); ns.Say(L.LW_GIVE_FAILED); return false end
 		return true
 	end
 	local boss = LR.BossNow()
 	local raid = LR.raid
-	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id })
+	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response })
 	if id then
 		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end

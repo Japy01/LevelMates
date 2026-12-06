@@ -9,9 +9,11 @@ local LS = {}
 ns.LootSession = LS
 local L, C, R = ns.L, ns.Comm, ns.Roster
 LS.RETRY, LS.HOLD = 30, 600
-LS.MODES = { council = true, dkp = true, roll = true }
+LS.MODES = { council = true, dkp = true, roll = true, epgp = true }
 
-C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
+-- m = "epgp" (spec 2026-12-06): an older client refuses the whole message and sees no card, so in EPGP the raid
+-- needs this version
+C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll", "epgp"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
 C.SCHEMA.lb = { s = C.V.word(16), i = C.V.int(1, 999999), r = C.V.oneOf("bis", "main", "minor", "os", "tm", "pass", "bid", "roll"), v = C.V.int(0, 100000), n = C.V.text(60), m = C.V.int(0, 100) }; C.REQUIRED.lb = { "s", "i", "r" }
 -- the council: a vote to the master (lv), and the master's relay of an item's answers and tally to the council (lq)
 C.SCHEMA.lv = { s = C.V.word(16), i = C.V.int(1, 999999), to = C.V.text(48) }; C.REQUIRED.lv = { "s", "i", "to" }
@@ -145,12 +147,23 @@ function LS.Rank(item, name)
 	return LS.RankOf(s and s.responses[item] and s.responses[item][name])
 end
 -- An answer's words from its record (the window, the master's or the council's).
-function LS.WordsOf(r)
+-- An answer's word: in EPGP, main and off-spec are "principal" and "secundario".
+function LS.Word(r, mode)
+	if mode == "epgp" and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
+	return L["LS_R_" .. r] or r
+end
+-- EPGP's rank of an answer: main, off-spec, the silent, passes last (PR decides within each: LootWindow).
+local EPGP_RANK = { main = 1, os = 2, pass = 9 }
+function LS.EpgpRankOf(r)
+	if not r then return LS.SILENT_RANK end
+	return EPGP_RANK[r.r] or LS.SILENT_RANK
+end
+function LS.WordsOf(r, mode)
 	if not r then return "" end
 	local text
 	if r.r == "bid" then text = string.format(L.LS_BID_OF, r.v or 0)
 	elseif r.r == "roll" then text = string.format(L.LS_ROLL_OF, r.v or 0, r.m or 100)
-	else text = L["LS_R_" .. r.r] or r.r end
+	else text = LS.Word(r.r, mode) end
 	if r.n and r.n ~= "" then text = text .. " · " .. r.n end
 	return text
 end

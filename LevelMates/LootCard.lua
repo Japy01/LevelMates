@@ -141,6 +141,7 @@ function LC.Refresh()
 			local reservers = LT.ReservedBy(item)
 			r.worn:SetText(wornText(item) .. (#reservers > 0 and (" · " .. string.format(L.LC_RESERVED_BY, table.concat(reservers, ", "))) or ""))
 			for _, b in ipairs({ r.bis, r.main, r.minor, r.os, r.tm, r.pass, r.bid, r.roll100, r.roll50, r.roll25, r.withdraw }) do b:Hide() end
+			r.main:SetText(L.LC_MAIN); r.main:SetWidth(64); r.os:SetText(L.LC_OS); r.os:SetWidth(60)   -- EPGP puts prices on them
 			r.bidBox:Hide()
 			local given, mine = o.given[item], o.mine[item]
 			local refused = mine and mine.r == "bid" and mine.ack and mine.ack.ok == 0
@@ -154,23 +155,27 @@ function LC.Refresh()
 				elseif mine.ack and mine.ack.ok == 1 then words = words .. " · " .. L.LS_ACK_OK end
 				r.status:SetText(string.format(L.LC_SENT, words))
 			elseif mine then
-				r.status:SetText(string.format(L.LC_SENT, mine.r == "roll" and string.format(L.LS_ROLL_OF, mine.v or 0, mine.m or 100) or L["LS_R_" .. mine.r] or mine.r))
+				r.status:SetText(string.format(L.LC_SENT, mine.r == "roll" and string.format(L.LS_ROLL_OF, mine.v or 0, mine.m or 100) or LS.Word(mine.r, o.mode)))
 			elseif LS.RollPending(item) then
 				r.status:SetText(L.LC_ROLLING)
 			else
 				r.status:SetText("")
 			end
-			-- the council buttons sit right of each other, only the ones on: re-anchor the chain
-			local chain, prev = { r.tm, r.os, r.minor, r.main, r.bis }, r.pass
-			for _, b in ipairs(chain) do if b:IsShown() then b:ClearAllPoints(); b:SetPoint("RIGHT", prev, "LEFT", -4, 0); prev = b end end
 			if not given and mine and mine.r == "bid" and not refused then
 				r.withdraw:Show()   -- a standing bid: take it back (a pass goes in its place)
 			elseif not given then
 				r.pass:Show()
 				if o.mode == "dkp" then r.bidBox:Show(); r.bid:Show()
 				elseif o.mode == "roll" then r.roll100:Show(); r.roll50:Show(); r.roll25:Show()
+				elseif o.mode == "epgp" then   -- main and off-spec with what each costs (no price: the plain word)
+					local main, os = ns.Epgp.CostFor(item, "main"), ns.Epgp.CostFor(item, "os")
+					r.main:SetText(main and string.format(L.EPGP_BTN_MAIN, main) or L.EPGP_R_main); r.main:SetWidth(118); r.main:Show()
+					r.os:SetText(os and string.format(L.EPGP_BTN_OS, os) or L.EPGP_R_os); r.os:SetWidth(118); r.os:Show()
 				else if rs.bis then r.bis:Show() end; if rs.main then r.main:Show() end; if rs.minor then r.minor:Show() end; if rs.os then r.os:Show() end; if rs.tm then r.tm:Show() end end
 			end
+			-- the answer buttons sit right of each other, only the ones on: re-anchor the chain
+			local chain, prev = { r.tm, r.os, r.minor, r.main, r.bis }, r.pass
+			for _, b in ipairs(chain) do if b:IsShown() then b:ClearAllPoints(); b:SetPoint("RIGHT", prev, "LEFT", -4, 0); prev = b end end
 			r:Show()
 		else
 			r.item = nil
