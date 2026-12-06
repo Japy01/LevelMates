@@ -13,6 +13,7 @@ assert(EP.SetRules({ decay = 15, baseGP = 50, osPct = 40, minEP = 20, weekday = 
 r = EP.Rules()
 assert(r.decay == 15 and r.baseGP == 50 and r.osPct == 40 and r.minEP == 20 and r.weekday == 3, "read back")
 assert(EP.SetRules({ decay = 300, baseGP = 0 }) and EP.Rules().decay == 100 and EP.Rules().baseGP == 1, "clamped")
+assert(EP.SetRules({ on = 0 }) and not EP.Rules().on, "on = 0 is off")
 -- the mode: in lre; lru keeps the one before
 assert(LR.SetRules({ mode = "dkp" }) and LR.Rules().mode == "dkp" and LR.Rules().baseMode == "dkp", "dkp first")
 assert(LR.SetRules({ mode = "epgp" }), "to epgp")
@@ -23,7 +24,7 @@ assert(LR.SetRules({ mode = "council" }) and LR.Rules().mode == "council" and no
 -- a member cannot; a stranger's record is refused
 STUB.guildRoles.Tester = 4; STUB.iAmOfficer = false; R.InvalidateGuildRoster()
 assert(not EP.SetRules({ decay = 5 }) and EP.Rules().decay == 100, "a member cannot")
-STUB.Receive("LVLM2", C.Encode("lre", STUB.Rec{ id = "rules", dc = 1, bg = 1, os = 1, me = 0, wd = 1, on = 1 }), "GUILD", "Mario-Testrealm")
+STUB.Receive("LVLM2", C.Encode("lre", STUB.Rec{ v = GetServerTime() + 60, id = "rules", dc = 1, bg = 1, os = 1, me = 0, wd = 1, on = 1 }), "GUILD", "Mario-Testrealm")
 assert(EP.Rules().decay == 100 and not EP.Rules().on, "Mario is no officer")
 STUB.Receive("LVLM2", C.Encode("lre", STUB.Rec{ v = GetServerTime() + 60, id = "rules", dc = 20, bg = 100, os = 50, me = 0, wd = 4, on = 1 }), "GUILD", "Ana-Testrealm")
 assert(EP.Rules().decay == 20 and LR.Rules().mode == "epgp", "Ana's is taken")

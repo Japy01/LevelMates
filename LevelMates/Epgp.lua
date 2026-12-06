@@ -37,7 +37,7 @@ S.Define("lgp", { class = "board", life = EP.LIFE, writerOwns = true, fields = {
 S.Define("lre", { class = "board", life = EP.LIFE, writerOwns = true,
 	fields = { dc = C.V.int(0, 100), bg = C.V.int(1, 100000), os = C.V.int(0, 100), me = C.V.int(0, 100000), wd = C.V.int(1, 7), on = C.V.int(0, 1) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
-	may = function(rec, who) return R.IsOfficer(who) or officer(who) end,
+	may = function(rec, who) return officer(who) end,
 	onChange = changed })
 C.LONG_HOLD.le = true   -- like the DKP book: a raid night is longer than an hour
 -- (the EP and GP fields are ep and gp, never e: a record travels flat beside its id, v and e, its expiry)
@@ -65,6 +65,6 @@ function EP.SetRules(r)
 	cur.osPct = clamp(r.osPct, 0, 100) or cur.osPct
 	cur.minEP = clamp(r.minEP, 0, 100000) or cur.minEP
 	cur.weekday = clamp(r.weekday, 1, 7) or cur.weekday
-	if r.on ~= nil then cur.on = r.on and true or false end
+	if r.on ~= nil then cur.on = (r.on == true or r.on == 1) end
 	return S.Put("lre", "rules", { dc = cur.decay, bg = cur.baseGP, os = cur.osPct, me = cur.minEP, wd = cur.weekday, on = cur.on and 1 or 0 }) and true or false
 end
