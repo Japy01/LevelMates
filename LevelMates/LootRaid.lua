@@ -148,6 +148,9 @@ end
 C.SCHEMA.dka = { g = C.V.word(24), b = C.V.int(0, 10000), p = C.V.int(1, 100000),
 	r = C.V.text(80), n = validRecipients }
 C.REQUIRED.dka = { "g", "b", "p", "r", "n" }
+-- The same request for an EPGP kill. Older clients ignore dke and never ack, so the rotation reaches an officer who can post EP.
+C.SCHEMA.dke = C.SCHEMA.dka
+C.REQUIRED.dke = C.REQUIRED.dka
 C.SCHEMA.dkk = { g = C.V.word(24), b = C.V.int(0, 10000) }
 C.REQUIRED.dkk = { "g", "b" }
 
@@ -175,7 +178,7 @@ local function delegate(award)
 	local peer = candidates[index]
 	award.attempt, award.nextAttempt = (award.attempt or 0) + 1, GetServerTime() + 30
 	award.sentTo = award.sentTo or {}
-	if C.SendBig("dka", { g = award.raid, b = award.boss, p = award.points,
+	if C.SendBig(award.ledger == "ep" and "dke" or "dka", { g = award.raid, b = award.boss, p = award.points,
 		r = award.reason, n = table.concat(award.names, ",") }, "normal", peer, { hold = true }) then
 		award.sentTo[peer] = true
 	end
@@ -193,19 +196,19 @@ local function reviews()
 	return inbox
 end
 
-local function applyDelegation(f, sender, names)
+local function applyDelegation(f, sender, names, ledger)
 	local kind = f.b == 0 and "att" or "boss"
 	if f.p ~= LR.Rules()[kind] then return false end
 	local operation = operationId(f.g, f.b)
 	local posted
-	if LR.Rules().mode == "epgp" then posted = ns.Epgp.PostAll(names, f.p, 0, "ep", f.r, { raid = f.g, operation = operation })
+	if ledger == "ep" then posted = ns.Epgp.PostAll(names, f.p, 0, "ep", f.r, { raid = f.g, operation = operation })
 	else posted = LT.PostAll(names, f.p, kind, f.r, { raid = f.g, operation = operation }) end
 	if posted ~= #names then return false end
 	C.Whisper("dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true })
 	return true
 end
 
-C.OnMessage("dka", function(f, sender, _, channel)
+local function onDelegated(f, sender, channel, ledger)
 	if channel ~= "WHISPER" or not officer() or not R.IsGuildmate(sender) then return end
 	local unit = raidUnit(sender)
 	if unit and not isRaidLeader(unit) then return end
@@ -219,11 +222,11 @@ C.OnMessage("dka", function(f, sender, _, channel)
 		names[#names + 1] = name
 	end
 	if #names == 0 or #names > 40 or not seen[sender] then return end
-	if unit then applyDelegation(f, sender, names); return end
+	if unit then applyDelegation(f, sender, names, ledger); return end
 
 	-- Outside the raid, the guild roster cannot prove that the sender is its leader.
 	local inbox = reviews()
-	local key = S.OwnerRecordId(sender .. ":" .. operationId(f.g, f.b))
+	local key = S.OwnerRecordId(sender .. ":" .. ledger .. ":" .. operationId(f.g, f.b))
 	local existing = inbox[key]
 	if existing then
 		if existing.approved then C.Whisper("dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true }) end
@@ -232,9 +235,11 @@ C.OnMessage("dka", function(f, sender, _, channel)
 	local count = 0
 	for _ in pairs(inbox) do count = count + 1 end
 	if count >= 40 then return end
-	inbox[key] = { sender = sender, fields = f, names = names, at = GetServerTime() }
+	inbox[key] = { sender = sender, fields = f, names = names, ledger = ledger, at = GetServerTime() }
 	ns.Say(L.DKP_REVIEW_NEW, sender)
-end)
+end
+C.OnMessage("dka", function(f, sender, _, channel) onDelegated(f, sender, channel, "dkp") end)
+C.OnMessage("dke", function(f, sender, _, channel) onDelegated(f, sender, channel, "ep") end)
 
 ns.Slash("dkpreview", function(args)
 	if not officer() then return end
@@ -244,7 +249,7 @@ ns.Slash("dkpreview", function(args)
 	if action == "approve" or action == "reject" then
 		if not award then ns.Say(L.DKP_REVIEW_MISSING); return end
 		if action == "reject" then award.rejected = true; return end
-		if award.rejected or not R.IsGuildmate(award.sender) or not applyDelegation(award.fields, award.sender, award.names) then
+		if award.rejected or not R.IsGuildmate(award.sender) or not applyDelegation(award.fields, award.sender, award.names, award.ledger or "dkp") then
 			ns.Say(L.DKP_REVIEW_MISSING)
 			return
 		end

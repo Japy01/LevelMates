@@ -204,7 +204,8 @@ EP.KINDS = { ep = true, gp = true, adj = true, refund = true }
 function EP.Post(who, ep, gp, kind, reason, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	ep, gp = tonumber(ep) or 0, tonumber(gp) or 0
-	reason = strtrim(tostring(reason or "")):sub(1, 80)
+	reason = strtrim(tostring(reason or ""))
+	if #reason > 80 then reason = (reason:sub(1, 80):gsub("[\192-\255][\128-\191]*$", "")) end   -- never half a UTF-8 character
 	if not (who and math.abs(ep) <= 100000 and math.abs(gp) <= 100000 and who ~= "" and EP.KINDS[kind] and ep == math.floor(ep) and gp == math.floor(gp) and (ep ~= 0 or gp ~= 0) and reason ~= "") then return false, "bad" end
 	opts = opts or {}
 	local id
@@ -317,7 +318,10 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
 		if not ns.db or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or type(data) ~= "table" or not data.id then return end
 		if not EP.Rules().on then return end
+		local quality = select(3, ns.ItemInfo(data.id))
+		quality = ns.Plain(quality)
+		if not quality or quality < ns.LootRaid.Rules().quality then return end
 		local p = EP.Price(data.id)
-		if p then tooltip:AddLine(string.format(L.EPGP_TOOLTIP, p, EP.CostFor(data.id, "os")), 1, 0.82, 0) end
+		if p then tooltip:AddLine(string.format(L.EPGP_TOOLTIP, p, math.floor(p * EP.Rules().osPct / 100 + 0.5)), 1, 0.82, 0) end
 	end)
 end

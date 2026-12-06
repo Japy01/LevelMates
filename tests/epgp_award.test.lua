@@ -29,4 +29,16 @@ LT.Post("Ana", 20, "adj", "inicio")
 local aw3 = LT.Award(9101, "Ana", { cost = 5, proof = "manual" })
 assert(aw3 and LT.Balance("Ana") == 15 and select(2, EP.Of("Ana")) == 0, "DKP spend")
 assert(LT.Cancel(aw3, "x") and LT.Balance("Ana") == 20, "DKP refund")
+-- the book comes from the entry id: an EPGP entry that has not synced here still corrects in EPGP
+assert(LR.SetRules({ mode = "epgp" }))
+local aw4 = LT.Award(9101, "Luis", { cost = 56, proof = "manual" })
+local k4 = LT.History()[1].k
+assert(k4:sub(1, 1) == "e")
+LT.Post("Mario", 100, "adj", "inicio")
+local dkpBefore = LT.Balance("Mario")
+local gpBefore = select(2, EP.Of("Mario"))
+ns.Sync.Store("le")[k4] = nil
+assert(LR.SetRules({ mode = "dkp" }))
+local aw5 = LT.Correct(aw4, "Mario", "era de Mario")
+assert(aw5 and select(2, EP.Of("Mario")) == gpBefore + 56 and LT.Balance("Mario") == dkpBefore, "unsynced entry: GP, no DKP")
 print("ok")

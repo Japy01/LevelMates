@@ -336,7 +336,8 @@ end
 function LT.Correct(id, newTo, reason)
 	local d = award(id)
 	if not d or not LT.NEXT[d.s].c then return false end
-	local ledger = d.k and (ns.Epgp and ns.Epgp.IsEntry(d.k) and "ep" or "dkp") or nil
+	-- The book comes from the entry id (EPGP entries are made with prefix "e", DKP ones "k"): known even if the entry has not synced here.
+	local ledger = d.k and (d.k:sub(1, 1) == "e" and "ep" or "dkp") or nil
 	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger })
 	if not n then return false end
 	move(id, "c", { r = reason })
