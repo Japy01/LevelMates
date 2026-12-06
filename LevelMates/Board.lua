@@ -453,7 +453,7 @@ local function Build()
 	B.lootRulesButton = lootRules
 	local lootCopy = ns.Skin.Button(f)
 	lootCopy:SetSize(130, 20); lootCopy:SetPoint("LEFT", lootRules, "RIGHT", 6, 0); lootCopy:SetText(L.BTN_LOOT_COPY)
-	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or ns.Loot.StandingsText()) end)
+	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or B.LootEpgp() and ns.Epgp.StandingsText() or ns.Loot.StandingsText()) end)
 	B.lootCopyButton = lootCopy
 	local lootReserve = ns.Skin.Button(f)
 	lootReserve:SetSize(110, 20); lootReserve:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootReserve:SetText(L.BTN_LOOT_RESERVE)
@@ -1079,7 +1079,9 @@ local function SetHeaders()
 		elseif B.lootView == "reserves" then
 			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "ledger" then
-			B.headText[1]:SetText(L.COL_WHEN); B.headText[2]:SetText(L.COL_POINTS); B.headText[3]:SetText(L.COL_REASON); B.headText[4]:SetText(L.COL_KIND); B.headText[5]:SetText(L.COL_BY)
+			B.headText[1]:SetText(L.COL_WHEN); B.headText[2]:SetText(B.LootEpgp() and L.COL_CHANGE or L.COL_POINTS); B.headText[3]:SetText(L.COL_REASON); B.headText[4]:SetText(L.COL_KIND); B.headText[5]:SetText(L.COL_BY)
+		elseif B.LootEpgp() then
+			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_PR); B.headText[3]:SetText(L.COL_EP_GP); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_LAST)
 		else
 			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_POINTS); B.headText[3]:SetText(L.COL_EARNED_SPENT); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_LAST)
 		end
@@ -2061,10 +2063,14 @@ local function FillBank(list)
 	end
 end
 
--- Guild > Loot: the standings, someone's entries, or the awards history (B.lootView).
+-- Is Guild > Loot showing the EPGP book (the mode is EPGP)?
+function B.LootEpgp() return ns.LootRaid.Rules().mode == "epgp" end
+-- Guild > Loot: the standings, someone's entries, or the awards history (B.lootView); in EPGP, its own book.
 local function LootVisible()
 	local LT, out = ns.Loot, {}
 	if B.lootView == "rules" then return out
+	elseif B.lootView == "ledger" and B.lootPerson and B.LootEpgp() then
+		for _, e in ipairs(ns.Epgp.Ledger(B.lootPerson)) do out[#out + 1] = { epentry = e } end
 	elseif B.lootView == "ledger" and B.lootPerson then
 		for _, e in ipairs(LT.Ledger(B.lootPerson)) do out[#out + 1] = { entry = e } end
 	elseif B.lootView == "reserves" then
@@ -2076,7 +2082,11 @@ local function LootVisible()
 		end
 	else
 		local q = (B.search or ""):lower()
-		for _, s in ipairs(LT.Standings()) do if q == "" or s.name:lower():find(q, 1, true) then out[#out + 1] = { standing = s } end end
+		if B.LootEpgp() then
+			for _, s in ipairs(ns.Epgp.Standings()) do if q == "" or s.name:lower():find(q, 1, true) then out[#out + 1] = { epgp = s } end end
+		else
+			for _, s in ipairs(LT.Standings()) do if q == "" or s.name:lower():find(q, 1, true) then out[#out + 1] = { standing = s } end end
+		end
 	end
 	return out
 end
@@ -2094,6 +2104,30 @@ local function FillLoot(list)
 			r.level:SetText(s.total); r.level:SetTextColor(1, 0.82, 0)
 			r.zone:SetText(string.format(L.LOOT_EARNED_SPENT, s.earned, s.spent)); r.zone:SetTextColor(0.8, 0.8, 0.8)
 			r.group:SetText(""); r.xph:SetText(ago(s.last)); r.xph:SetTextColor(0.7, 0.7, 0.7)
+			r.button:Show(); RowBg(r, i, false)
+		elseif c and c.epgp then
+			local s, EP = c.epgp, ns.Epgp
+			r.name:SetText(s.name); r.name:SetTextColor(ClassColor(R.mates[s.name] and R.mates[s.name].class))
+			SetClassIcon(r.icon, R.mates[s.name] and R.mates[s.name].class)
+			r.level:SetText(EP.FmtPR(s.pr)); r.level:SetTextColor(unpack(s.ep >= EP.Rules().minEP and { 1, 0.82, 0 } or { 0.6, 0.6, 0.6 }))   -- grey: under the minimum EP
+			r.zone:SetText(string.format(L.EPGP_EP_GP, EP.Fmt(s.ep), EP.Fmt(s.gp))); r.zone:SetTextColor(0.8, 0.8, 0.8)
+			r.group:SetText(""); r.xph:SetText(ago(s.last)); r.xph:SetTextColor(0.7, 0.7, 0.7)
+			r.button:Show(); RowBg(r, i, false)
+		elseif c and c.epentry then
+			local e, EP = c.epentry, ns.Epgp
+			r.name:SetText(ago(e.v)); r.name:SetTextColor(0.7, 0.7, 0.7)
+			local change, up
+			if e.k == "decay" then change, up = "-" .. e.x .. "%", false
+			else
+				local parts = {}
+				if e.e then parts[#parts + 1] = (e.e > 0 and "+" or "") .. e.e .. " EP" end
+				if e.p then parts[#parts + 1] = (e.p > 0 and "+" or "") .. e.p .. " GP" end
+				change, up = table.concat(parts, " "), (e.e or 0) > 0 or (e.p or 0) < 0   -- green: good for the person
+			end
+			r.level:SetText(change); r.level:SetTextColor(unpack(up and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }))
+			r.zone:SetText((e.i and (ns.Recipes.Link(e.i) .. "  ·  ") or "") .. (e.r or "") .. string.format(L.EPGP_AFTER, EP.Fmt(e.ep), EP.Fmt(e.gp))); r.zone:SetTextColor(1, 1, 1)
+			r.group:SetText(L["EPGP_KIND_" .. e.k] or e.k); r.group:SetTextColor(0.8, 0.8, 0.8)
+			r.xph:SetText(e.by or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
 			r.button:Show(); RowBg(r, i, false)
 		elseif c and c.entry then
 			local e = c.entry
@@ -2116,7 +2150,7 @@ local function FillLoot(list)
 			local a = c.award
 			r.name:SetText(ns.Recipes.Link(a.i)); r.name:SetTextColor(1, 1, 1)
 			r.level:SetText("")
-			r.zone:SetText(a.to .. (a.b and ("  ·  " .. a.b) or "") .. ((a.c or 0) > 0 and ("  ·  " .. a.c .. " " .. L.LOOT_PTS) or "")); r.zone:SetTextColor(0.9, 0.9, 0.9)
+			r.zone:SetText(a.to .. (a.b and ("  ·  " .. a.b) or "") .. ((a.c or 0) > 0 and ("  ·  " .. a.c .. " " .. (ns.Epgp.IsEntry(a.k) and L.EPGP_GP or L.LOOT_PTS)) or "")); r.zone:SetTextColor(0.9, 0.9, 0.9)
 			r.group:SetText((L["LOOT_STATE_" .. a.s] or a.s) .. (a.pf and L["LOOT_PROOF_" .. a.pf] and (" · " .. L["LOOT_PROOF_" .. a.pf]) or "")); r.group:SetTextColor(unpack(a.s == "x" or a.s == "c" and { 0.6, 0.6, 0.6 } or a.s == "aw" and { 1, 0.82, 0 } or { 0.4, 1, 0.4 }))
 			r.xph:SetText(ago(a.at)); r.xph:SetTextColor(0.7, 0.7, 0.7)
 			r.button:Show(); RowBg(r, i, false)
@@ -2209,6 +2243,47 @@ function B.AskLootEntryAll()
 	}
 	StaticPopup_Show("LEVELMATES_LOOT_ENTRY_ALL")
 end
+-- An officer's EPGP entry in one line: "+10 ep reason" or "-28 gp reason". Returns ep, gp, reason, or nil.
+function B.ParseEpgpEntry(text)
+	local n, axis, reason = strtrim(tostring(text or "")):match("^([%+%-]?%d+)%s*([EeGg][Pp])%s+(.+)$")
+	n = tonumber(n)
+	if not n or n == 0 or not reason or strtrim(reason) == "" then return nil end
+	if axis:lower() == "ep" then return n, 0, strtrim(reason) end
+	return 0, n, strtrim(reason)
+end
+local function epgpEntryDialog(which, prompt, post)
+	StaticPopupDialogs[which] = StaticPopupDialogs[which] or {
+		text = prompt, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 90, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self, data)
+			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
+			local ep, gp, reason = B.ParseEpgpEntry(eb and eb:GetText())
+			if ep then post(data, ep, gp, reason) else ns.Say(L.EPGP_ADD_BAD) end
+		end,
+		EditBoxOnEnterPressed = function(self)
+			local dialog = self:GetParent()
+			local ep, gp, reason = B.ParseEpgpEntry(self:GetText())
+			if ep then post(dialog.data, ep, gp, reason) else ns.Say(L.EPGP_ADD_BAD) end
+			dialog:Hide()
+		end,
+	}
+end
+function B.AskEpgpEntry(name)
+	epgpEntryDialog("LEVELMATES_EPGP_ENTRY", L.EPGP_ADD_PROMPT, function(who, ep, gp, reason) ns.Epgp.Post(who, ep, gp, "adj", reason) end)
+	StaticPopup_Show("LEVELMATES_EPGP_ENTRY", name, nil, name)
+end
+-- The same EPGP entry to everyone of tonight's raid (or my group, without one).
+function B.PostEpgpAll(ep, gp, reason)
+	local names = {}
+	local raid = ns.LootRaid.raid
+	if raid and raid.present and next(raid.present) then for n in pairs(raid.present) do names[#names + 1] = n end
+	else for _, n in ipairs(ns.LootRaid.GroupNames()) do names[#names + 1] = n end end
+	table.sort(names)
+	return ns.Epgp.PostAll(names, ep, gp, "adj", reason)
+end
+function B.AskEpgpEntryAll()
+	epgpEntryDialog("LEVELMATES_EPGP_ENTRY_ALL", L.EPGP_ADD_ALL_PROMPT, function(_, ep, gp, reason) ns.Say(L.LOOT_ADD_ALL_DONE, B.PostEpgpAll(ep, gp, reason)) end)
+	StaticPopup_Show("LEVELMATES_EPGP_ENTRY_ALL")
+end
 -- The reserve box: an item link or number.
 function B.AskLootReserve()
 	StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] = StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] or {
@@ -2255,6 +2330,20 @@ function B.OpenLootMenu(c)
 			if officer then root:CreateButton(L.LOOT_MENU_ADD_ALL, function() B.AskLootEntryAll() end) end
 			if officer then root:CreateButton(L.LOOT_MENU_PLUS, function() B.AskPlusOne(c.standing.name) end) end
 			if R.mates[c.standing.name] or c.standing.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(c.standing.name) end) end
+		elseif c.epgp then
+			local name = c.epgp.name
+			root:CreateTitle(name)
+			root:CreateButton(L.LOOT_MENU_LEDGER, function() B.lootView, B.lootPerson, B.lootPage = "ledger", name, 1; B.Refresh() end)
+			if officer then root:CreateButton(L.EPGP_MENU_ADD, function() B.AskEpgpEntry(name) end) end
+			if officer then root:CreateButton(L.EPGP_MENU_ADD_ALL, function() B.AskEpgpEntryAll() end) end
+			if officer then root:CreateButton(L.LOOT_MENU_PLUS, function() B.AskPlusOne(name) end) end
+			if R.mates[name] or name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(name) end) end
+		elseif c.epentry then
+			local e = c.epentry
+			root:CreateTitle(e.r or "")
+			if officer and e.k ~= "refund" and e.k ~= "decay" then
+				root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.EPGP_REFUND_CONFIRM, B.lootPerson or "?"), function() ns.Epgp.Refund(e.id, L.LOOT_REFUND) end) end)
+			end
 		elseif c.entry then
 			root:CreateTitle(c.entry.r)
 			if officer and c.entry.k ~= "refund" then root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.LOOT_REFUND_CONFIRM, c.entry.p, B.lootPerson or "?"), function() ns.Loot.Refund(c.entry.id, L.LOOT_REFUND) end) end) end
@@ -2684,7 +2773,7 @@ function B.Refresh()
 	end
 	if recruit and B.recruitView == "inactive" then B.heading:SetText(L.HEAD_INACTIVE); B.subtitle:SetText(L.SUB_INACTIVE) end
 	if B.tab == "loot" then   -- whose entries, with their balance
-		B.subtitle:SetText(B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or L.SUB_LOOT)
+		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and (function() local ep, gp, pr = ns.Epgp.Of(B.lootPerson or ""); return string.format(L.SUB_EPGP_LEDGER, B.lootPerson or "?", ns.Epgp.Fmt(ep), ns.Epgp.Fmt(gp), ns.Epgp.FmtPR(pr)) end)() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or L.SUB_LOOT)
 	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
