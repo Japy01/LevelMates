@@ -737,15 +737,16 @@ local function Build()
 		P.save = ns.Skin.Button(rp)
 		P.save:SetSize(120, 22); P.save:SetPoint("TOPLEFT", 4, -216); P.save:SetText(L.LOOT_RULE_SAVE)
 		P.save:SetScript("OnClick", function()
+			local dayChanged
 			if P.draft.mode == "epgp" then
 				local before = ns.Epgp.Rules().weekday
-				ns.Epgp.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = P.draft.weekday })
-				if before ~= ns.Epgp.Rules().weekday then ns.Say(L.EPGP_DAY_CHANGED) end   -- the weeks move: one more decay may fit this week
+				ns.Epgp.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = P.draft.weekday, on = true })
+				dayChanged = before ~= ns.Epgp.Rules().weekday   -- the weeks move: one more decay may fit this week
 			end
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
 			P.draft.loaded = nil
-			ns.Say(L.LOOT_RULE_SAVED)
+			ns.Say(dayChanged and L.EPGP_DAY_CHANGED or L.LOOT_RULE_SAVED)
 			B.Refresh()
 		end)
 		table.insert(P.controls, P.save)
@@ -2315,7 +2316,7 @@ local function epgpEntryDialog(which, prompt, post)
 	}
 end
 function B.AskEpgpEntry(name)
-	epgpEntryDialog("LEVELMATES_EPGP_ENTRY", L.EPGP_ADD_PROMPT, function(who, ep, gp, reason) ns.Epgp.Post(who, ep, gp, "adj", reason) end)
+	epgpEntryDialog("LEVELMATES_EPGP_ENTRY", L.EPGP_ADD_PROMPT, function(who, ep, gp, reason) if not ns.Epgp.Post(who, ep, gp, "adj", reason) then ns.Say(L.EPGP_ADD_BAD) end end)
 	StaticPopup_Show("LEVELMATES_EPGP_ENTRY", name, nil, name)
 end
 -- The same EPGP entry to everyone of tonight's raid (or my group, without one).
@@ -2335,15 +2336,17 @@ end
 function B.ParseEpgpPrice(text)
 	text = tostring(text or "")
 	local item = tonumber(text:match("item:(%d+)"))
-	local gp = tonumber(text:match("(%d+)%s*$"))
-	if not item then item, gp = text:match("^%s*(%d+)%s+(%d+)%s*$"); item, gp = tonumber(item), tonumber(gp) end
-	if not (item and gp) then return nil end
+	local tail
+	if item then tail = text:match("([%-%d%.]+)%s*$")
+	else item, tail = text:match("^%s*(%d+)%s+([%-%d%.]+)%s*$"); item = tonumber(item) end
+	local gp = tonumber(tail)
+	if not (item and gp and gp >= 0 and gp == math.floor(gp)) then return nil end
 	return item, gp
 end
 function B.AskEpgpPrice()
 	local function save(text)
 		local item, gp = B.ParseEpgpPrice(text)
-		if item then ns.Epgp.SetPrice(item, gp); B.Refresh() else ns.Say(L.EPGP_PRICE_BAD) end
+		if item and ns.Epgp.SetPrice(item, gp) then B.Refresh() else ns.Say(L.EPGP_PRICE_BAD) end
 	end
 	StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] = StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] or {
 		text = L.EPGP_PRICE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 200, timeout = 0, whileDead = true, hideOnEscape = true,
@@ -2675,8 +2678,10 @@ function B.RefreshLootRules()
 	if not showEp then return end
 	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
 	local dec = EP.DecayOf(EP.WeekStart())
+	local saved = r.mode == "epgp"   -- the decay uses the saved rules
+	P.ep.decayNow:SetShown(saved); P.ep.decayState:SetShown(saved)
 	P.ep.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or er.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
-	P.ep.decayNow:SetEnabled(not dec and er.decay > 0)
+	P.ep.decayNow:SetEnabled(saved and not dec and er.decay > 0)
 	local prices = EP.SpecialPrices()
 	P.ep.pricesHead:SetText(string.format(L.EPGP_PRICES_HEAD, #prices))
 	for i, row in ipairs(P.ep.priceRows) do
@@ -2684,6 +2689,7 @@ function B.RefreshLootRules()
 		row.item = p and p.i
 		if p then
 			local formula = EP.FormulaPrice(p.i)
+			row.text:SetWidth(300); row.text:SetWordWrap(false)
 			row.text:SetText(string.format(L.EPGP_PRICE_ROW, ns.Recipes.Link(p.i), p.p, formula and tostring(formula) or "?"))
 		else row.text:SetText("") end
 		row.text:SetShown(p ~= nil); row.remove:SetShown(p ~= nil)
@@ -2797,6 +2803,11 @@ local function RefreshTabs()
 	ns.WarView.RefreshButtons(B.tab == "war")
 end
 
+-- The subtitle of someone's EPGP entries: their EP, GP and PR.
+local function epgpLedgerSubtitle()
+	local ep, gp, pr = ns.Epgp.Of(B.lootPerson or "")
+	return string.format(L.SUB_EPGP_LEDGER, B.lootPerson or "?", ns.Epgp.Fmt(ep), ns.Epgp.Fmt(gp), ns.Epgp.FmtPR(pr))
+end
 function B.Refresh()
 	if not B.frame or not B.frame:IsShown() then return end
 	if B.tab == "recruit" and not R.IAmOfficer() then B.tab = "feed"; ns.char.boardTab = "feed"; ns.char.guildSub = "feed" end   -- members: the wall, never stuck
@@ -2864,7 +2875,7 @@ function B.Refresh()
 	end
 	if recruit and B.recruitView == "inactive" then B.heading:SetText(L.HEAD_INACTIVE); B.subtitle:SetText(L.SUB_INACTIVE) end
 	if B.tab == "loot" then   -- whose entries, with their balance
-		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and (function() local ep, gp, pr = ns.Epgp.Of(B.lootPerson or ""); return string.format(L.SUB_EPGP_LEDGER, B.lootPerson or "?", ns.Epgp.Fmt(ep), ns.Epgp.Fmt(gp), ns.Epgp.FmtPR(pr)) end)() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or L.SUB_LOOT)
+		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or L.SUB_LOOT)
 	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
