@@ -84,7 +84,8 @@ function LR.RulesSummary()
 		for _, w in ipairs(LR.RESPONSES) do if r.responses[w] then names[#names + 1] = L["LS_R_" .. w] end end
 		out[#out + 1] = string.format(L.LOOT_RULE_RESPONSES, table.concat(names, ", "))
 		out[#out + 1] = L["LOOT_RULE_VOTERS_" .. r.voters] or ""
-	elseif r.mode == "dkp" then out[#out + 1] = string.format(L.LOOT_RULE_MINBID, r.minBid) end
+	elseif r.mode == "dkp" then out[#out + 1] = string.format(L.LOOT_RULE_MINBID, r.minBid)
+	elseif r.mode == "epgp" then out[#out + 1] = ns.Epgp.RulesText() end
 	out[#out + 1] = string.format(L.LOOT_RULE_POINTS, r.boss, r.att)
 	out[#out + 1] = string.format(L.LOOT_RULE_QUALITY, L["LOOT_QUALITY_" .. r.quality] or tostring(r.quality))
 	out[#out + 1] = r.timer > 0 and string.format(L.LOOT_RULE_TIMER, r.timer) or L.LOOT_RULE_NO_TIMER
@@ -196,7 +197,10 @@ local function applyDelegation(f, sender, names)
 	local kind = f.b == 0 and "att" or "boss"
 	if f.p ~= LR.Rules()[kind] then return false end
 	local operation = operationId(f.g, f.b)
-	if LT.PostAll(names, f.p, kind, f.r, { raid = f.g, operation = operation }) ~= #names then return false end
+	local posted
+	if LR.Rules().mode == "epgp" then posted = ns.Epgp.PostAll(names, f.p, 0, "ep", f.r, { raid = f.g, operation = operation })
+	else posted = LT.PostAll(names, f.p, kind, f.r, { raid = f.g, operation = operation }) end
+	if posted ~= #names then return false end
 	C.Whisper("dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true })
 	return true
 end
@@ -271,8 +275,12 @@ local function retryAwards()
 	for operation, award in pairs(pending or {}) do
 		if award.guild == guild then
 			if officer() then
-				local posted = LT.PostAll(award.names, award.points, award.kind, award.reason,
-					{ raid = award.raid, operation = operation })
+				local posted
+				if award.ledger == "ep" then   -- decided at the kill: a mode changed later does not move it
+					posted = ns.Epgp.PostAll(award.names, award.points, 0, "ep", award.reason, { raid = award.raid, operation = operation })
+				else
+					posted = LT.PostAll(award.names, award.points, award.kind, award.reason, { raid = award.raid, operation = operation })
+				end
 				if posted == #award.names then pending[operation] = nil end
 			elseif award.boss then
 				delegate(award)
@@ -287,6 +295,7 @@ local function awardOnce(raidId, boss, names, points, kind, reason)
 	local pending = ns.char.lootAutomaticAwards
 	pending[operation] = pending[operation] or {
 		guild = ns.GuildKey(), raid = raidId, boss = boss, names = names, points = points, kind = kind, reason = reason,
+		ledger = LR.Rules().mode == "epgp" and "ep" or nil,
 	}
 	retryAwards()
 end
@@ -497,10 +506,10 @@ ns.Slash("banda", function()
 	if not officer() then ns.Chat(L.LOOT_NOT_OFFICER); return end
 	if raid() then LR.Stop(); ns.Chat(L.LOOT_RAID_STOPPED) else LR.Start(); ns.Chat(L.LOOT_RAID_STARTED, raid().name) end
 end)
--- /lm botinmodo council|dkp|roll: how the live session asks.
+-- /lm botinmodo council|dkp|roll|epgp: how the live session asks.
 ns.Slash("botinmodo", function(rest)
 	local m = strtrim(tostring(rest or "")):lower()
-	if m ~= "council" and m ~= "dkp" and m ~= "roll" then ns.Chat(L.LOOT_MODE_HELP, LR.Rules().mode); return end
+	if m ~= "council" and m ~= "dkp" and m ~= "roll" and m ~= "epgp" then ns.Chat(L.LOOT_MODE_HELP, LR.Rules().mode); return end
 	if LR.SetRules({ mode = m }) then ns.Chat(L.LOOT_MODE_SET, m) end
 end)
 -- /lm botinreglas <jefe> <asistencia> [calidad]: the points.

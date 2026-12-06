@@ -296,3 +296,28 @@ ns.On("LM_WORLD", function()
 	ns.Every("epgpDecay", 3600, EP.CheckDecay)   -- a reset passing while playing
 	C_Timer.After(10, EP.CheckDecay)
 end)
+
+------------------------------------------------------------------ words
+-- The EPGP rules in sentences, for the rules' summary.
+function EP.RulesText()
+	local r = EP.Rules()
+	local out = { r.decay > 0 and string.format(L.EPGP_RULE_TEXT, r.decay, L["EPGP_DAY_" .. r.weekday], r.baseGP, r.osPct) or string.format(L.EPGP_RULE_NODECAY, r.baseGP, r.osPct) }
+	if r.minEP > 0 then out[#out + 1] = string.format(L.EPGP_RULE_MINEP, r.minEP) end
+	return table.concat(out, "\n")
+end
+-- The standings as plain text for Discord: one line each.
+function EP.StandingsText()
+	local lines = { string.format(L.EPGP_COPY_TITLE, date("%d/%m/%Y")) }
+	for _, s in ipairs(EP.Standings()) do lines[#lines + 1] = string.format(L.EPGP_COPY_LINE, s.name, EP.Fmt(s.ep), EP.Fmt(s.gp), EP.FmtPR(s.pr)) end
+	if #lines == 1 then lines[2] = L.LOOT_EMPTY end
+	return table.concat(lines, "\n")
+end
+-- Item tooltips anywhere in the game, in EPGP: the item's GP and what an off-spec win pays.
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+		if not ns.db or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or type(data) ~= "table" or not data.id then return end
+		if not EP.Rules().on then return end
+		local p = EP.Price(data.id)
+		if p then tooltip:AddLine(string.format(L.EPGP_TOOLTIP, p, EP.CostFor(data.id, "os")), 1, 0.82, 0) end
+	end)
+end
