@@ -283,22 +283,35 @@ end
 ------------------------------------------------------------------ awards
 local function award(id) local rec = S.Get("la", id); return rec and rec.d, rec end
 local function put(id, d) return S.Put("la", id, d) end
--- An item to someone (a click of the master looter or an officer). opts: boss, enc, proof, cost, raid, reason.
--- A cost is a spend entry first: too expensive, nothing happens.
+-- An item to someone (a click of the master looter or an officer). opts: boss, enc, proof, cost, raid, reason,
+-- response (main or os, EPGP), ledger ("dkp" or "ep"; by default the mode's: EPGP charges GP). A DKP cost is a
+-- spend entry first: too expensive, nothing happens. An EPGP cost is a GP entry: no balance needed.
 function LT.Award(itemId, to, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	opts = opts or {}
 	itemId = tonumber(itemId)
 	if not (itemId and to and to ~= "") then return false, "bad" end
+	local ledger = opts.ledger or (ns.LootRaid and ns.LootRaid.Rules().mode == "epgp" and "ep") or "dkp"
 	local entry
 	if (opts.cost or 0) > 0 then
 		local name = ns.ItemInfo(itemId) or ("#" .. itemId)
-		entry = LT.Post(to, -opts.cost, "spend", name, { item = itemId, raid = opts.raid })
-		if not entry then return false, "low" end
+		if ledger == "ep" then
+			entry = ns.Epgp.Post(to, 0, opts.cost, "gp", name, { item = itemId, raid = opts.raid, response = opts.response })
+			if not entry then return false, "bad" end
+		else
+			entry = LT.Post(to, -opts.cost, "spend", name, { item = itemId, raid = opts.raid })
+			if not entry then return false, "low" end
+		end
 	end
 	local id = newId("a")
 	if not put(id, { i = itemId, to = to, b = opts.boss, en = opts.enc, s = "aw", pf = opts.proof or "manual", c = opts.cost or 0, g = opts.raid, f = opts.ref, k = entry, at = time() }) then return false, "bad" end
 	return id
+end
+-- An award's cost back, from whichever book charged it (an lk entry, or an le one in EPGP).
+function LT.RefundAny(entryId, reason)
+	if S.Get("lk", entryId) then return LT.Refund(entryId, reason) end
+	if ns.Epgp and ns.Epgp.IsEntry(entryId) then return ns.Epgp.Refund(entryId, reason) end
+	return false, "bad"
 end
 local function move(id, state, extra)
 	local d = award(id)
@@ -315,17 +328,19 @@ function LT.Equipped(id) return move(id, "eq") end
 function LT.Cancel(id, reason)
 	local d = award(id)
 	if not d or not move(id, "x", { r = reason }) then return false end
-	if d.k then LT.Refund(d.k, reason) end
+	if d.k then LT.RefundAny(d.k, reason) end
 	return true
 end
--- Corrected: the old one marked, a new award to someone else that points back; the cost moves with it.
+-- Corrected: the old one marked, a new award to someone else that points back; the cost moves with it, in the
+-- book that charged it (a correction in DKP mode of an EPGP award still moves GP).
 function LT.Correct(id, newTo, reason)
 	local d = award(id)
 	if not d or not LT.NEXT[d.s].c then return false end
-	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason })
+	local ledger = d.k and (ns.Epgp and ns.Epgp.IsEntry(d.k) and "ep" or "dkp") or nil
+	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger })
 	if not n then return false end
 	move(id, "c", { r = reason })
-	if d.k then LT.Refund(d.k, reason) end
+	if d.k then LT.RefundAny(d.k, reason) end
 	return n
 end
 -- Live awards, newest first: the data plus id and by.
