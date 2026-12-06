@@ -699,7 +699,7 @@ local function Build()
 		P.draft = {}   -- what the dropdowns chose, until Save
 		label(L.LOOT_RULE_L_MODE, 4, -4)
 		P.mode = pick(150, 0, 130, function(self)
-			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll } }, P.draft.mode, function(v) P.draft.mode = v; B.RefreshLootRules() end)
+			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll }, { value = "epgp", label = L.LC_MODE_epgp } }, P.draft.mode, function(v) P.draft.mode = v; B.RefreshLootRules() end)
 		end)
 		label(L.LOOT_RULE_L_RESPONSES, 4, -30)
 		P.rs = {}
@@ -737,6 +737,11 @@ local function Build()
 		P.save = ns.Skin.Button(rp)
 		P.save:SetSize(120, 22); P.save:SetPoint("TOPLEFT", 4, -216); P.save:SetText(L.LOOT_RULE_SAVE)
 		P.save:SetScript("OnClick", function()
+			if P.draft.mode == "epgp" then
+				local before = ns.Epgp.Rules().weekday
+				ns.Epgp.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = P.draft.weekday })
+				if before ~= ns.Epgp.Rules().weekday then ns.Say(L.EPGP_DAY_CHANGED) end   -- the weeks move: one more decay may fit this week
+			end
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
 			P.draft.loaded = nil
@@ -748,6 +753,48 @@ local function Build()
 		P.summary = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		P.summary:SetPoint("TOPLEFT", 4, -270); P.summary:SetWidth(B.WIDTH - 2 * B.MARGIN - 8); P.summary:SetJustifyH("LEFT"); P.summary:SetWordWrap(true)
 		if P.summary.SetSpacing then P.summary:SetSpacing(2) end
+		-- EPGP (spec 2026-12-06): its own column on the right, shown to officers when the mode is EPGP
+		P.ep = { labels = {}, controls = {}, priceRows = {} }
+		local EPX, EPB = 470, 640
+		local function epLabel(text, y, font)
+			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
+			table.insert(P.ep.labels, fs); return fs
+		end
+		local function epBox(y, letters)
+			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			table.insert(P.ep.controls, e); return e
+		end
+		local function epButton(w, x, y, text, fn)
+			local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetText(text); b:SetScript("OnClick", fn)
+			table.insert(P.ep.controls, b); return b
+		end
+		epLabel(L.EPGP_RULES_HEAD, -4, "GameFontNormal")
+		epLabel(L.EPGP_L_DECAY, -30); P.ep.decay = epBox(-26, 3)
+		epLabel(L.EPGP_L_BASE, -56); P.ep.base = epBox(-52, 6)
+		epLabel(L.EPGP_L_OS, -82); P.ep.os = epBox(-78, 3)
+		epLabel(L.EPGP_L_MINEP, -108); P.ep.minEP = epBox(-104, 6)
+		epLabel(L.EPGP_L_DAY, -134)
+		P.ep.day = epButton(110, EPB, -130, "", function(self)
+			local options = {}
+			for d = 1, 7 do options[#options + 1] = { value = d, label = L["EPGP_DAY_" .. d] } end
+			W.PickMenu(self, L.EPGP_L_DAY, options, P.draft.weekday, function(v) P.draft.weekday = v; B.RefreshLootRules() end)
+		end)
+		P.ep.decayNow = epButton(170, EPX, -160, L.EPGP_DECAY_NOW, function()
+			local ok, why = ns.Epgp.ApplyDecay()
+			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.Epgp.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
+			B.Refresh()
+		end)
+		P.ep.decayState = epLabel("", -188)
+		P.ep.pricesHead = epLabel("", -210, "GameFontNormal")
+		P.ep.addPrice = epButton(90, EPX + 280, -206, L.EPGP_PRICE_ADD, function() B.AskEpgpPrice() end)
+		for i = 1, 5 do
+			local row = { text = epLabel("", -234 - (i - 1) * 18) }
+			row.remove = epButton(60, EPX + 310, -230 - (i - 1) * 18, L.EPGP_PRICE_REMOVE, function() if row.item then ns.Epgp.ClearPrice(row.item); B.Refresh() end end)
+			row.remove:SetHeight(16)
+			P.ep.priceRows[i] = row
+		end
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -2284,6 +2331,27 @@ function B.AskEpgpEntryAll()
 	epgpEntryDialog("LEVELMATES_EPGP_ENTRY_ALL", L.EPGP_ADD_ALL_PROMPT, function(_, ep, gp, reason) ns.Say(L.LOOT_ADD_ALL_DONE, B.PostEpgpAll(ep, gp, reason)) end)
 	StaticPopup_Show("LEVELMATES_EPGP_ENTRY_ALL")
 end
+-- The special price box: an item (shift-click or its number) and its GP. Returns the item and the GP, or nil.
+function B.ParseEpgpPrice(text)
+	text = tostring(text or "")
+	local item = tonumber(text:match("item:(%d+)"))
+	local gp = tonumber(text:match("(%d+)%s*$"))
+	if not item then item, gp = text:match("^%s*(%d+)%s+(%d+)%s*$"); item, gp = tonumber(item), tonumber(gp) end
+	if not (item and gp) then return nil end
+	return item, gp
+end
+function B.AskEpgpPrice()
+	local function save(text)
+		local item, gp = B.ParseEpgpPrice(text)
+		if item then ns.Epgp.SetPrice(item, gp); B.Refresh() else ns.Say(L.EPGP_PRICE_BAD) end
+	end
+	StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] = StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] or {
+		text = L.EPGP_PRICE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 200, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; save(eb and eb:GetText()) end,
+		EditBoxOnEnterPressed = function(self) save(self:GetText()); self:GetParent():Hide() end,
+	}
+	StaticPopup_Show("LEVELMATES_EPGP_PRICE")
+end
 -- The reserve box: an item link or number.
 function B.AskLootReserve()
 	StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] = StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] or {
@@ -2578,9 +2646,12 @@ function B.RefreshLootRules()
 	if not P then return end
 	local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
 	local r = LR.Rules()
+	local EP = ns.Epgp
+	local er = EP.Rules()
 	if not P.draft.loaded then
-		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
+		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, weekday = er.weekday, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
 		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
+		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
@@ -2596,7 +2667,27 @@ function B.RefreshLootRules()
 	P.summary:SetText(LR.RulesSummary())
 	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -270)
 	else P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -4); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -24) end
-	P.summary:SetWidth(B.WIDTH - 2 * B.MARGIN - 8)
+	-- EPGP's column: officers, mode EPGP; the summary keeps to the left column beside it
+	local showEp = officer and d.mode == "epgp"
+	for _, fs in ipairs(P.ep.labels) do fs:SetShown(showEp) end
+	for _, c in ipairs(P.ep.controls) do c:SetShown(showEp) end
+	P.summary:SetWidth(showEp and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
+	if not showEp then return end
+	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	local dec = EP.DecayOf(EP.WeekStart())
+	P.ep.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or er.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
+	P.ep.decayNow:SetEnabled(not dec and er.decay > 0)
+	local prices = EP.SpecialPrices()
+	P.ep.pricesHead:SetText(string.format(L.EPGP_PRICES_HEAD, #prices))
+	for i, row in ipairs(P.ep.priceRows) do
+		local p = prices[i]
+		row.item = p and p.i
+		if p then
+			local formula = EP.FormulaPrice(p.i)
+			row.text:SetText(string.format(L.EPGP_PRICE_ROW, ns.Recipes.Link(p.i), p.p, formula and tostring(formula) or "?"))
+		else row.text:SetText("") end
+		row.text:SetShown(p ~= nil); row.remove:SetShown(p ~= nil)
+	end
 end
 
 local function RefreshRecruit()
