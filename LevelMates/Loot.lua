@@ -39,10 +39,12 @@ S.Define("lk", { class = "board", life = LT.LEDGER_LIFE, relayMax = 5000,   -- a
 	required = { "w", "p", "k", "r" },
 	accept = function(f, owner) return officer(owner) end,
 	-- An operation's entry (ka + 16 hex: a boss, a zero-sum share, a DKP decay) has the same id for every officer: any
-	-- officer's newer copy replaces another's, so two officers writing it end with one copy on every client.
-	may = function(rec, who)
+	-- officer's newer copy replaces another's, so two officers writing it end with one copy on every client. Only a
+	-- copy of the same entry (f, the new data: the same person and kind), never someone else's points under that id.
+	may = function(rec, who, f)
 		local id = tostring(rec.id)
-		return rec.o == who or (officer(who) and #id == 18 and id:sub(1, 2) == "ka" and rec.d ~= nil and rec.d.k ~= "spend" and rec.d.k ~= "refund")
+		return rec.o == who or (officer(who) and #id == 18 and id:sub(1, 2) == "ka" and rec.d ~= nil and rec.d.k ~= "spend" and rec.d.k ~= "refund"
+			and f ~= nil and f.w == rec.d.w and f.k == rec.d.k)
 	end,
 	onChange = changed })
 S.Define("la", { class = "board", life = LT.AWARD_LIFE, relayMax = 500,

@@ -69,7 +69,8 @@ end
 S.Send = send
 
 -- spec: { class = "board"|"personal", life = seconds, fields = { name = check }, required = { names },
---         lane = "urgent"|"normal", may = function(rec, who) -> may who change it (default: its owner),
+--         lane = "urgent"|"normal", may = function(rec, who, fields) -> may who change it (default: its owner;
+--               fields: the new data when known, a write or a received record, nil for a removal),
 --         max = live records kept, onChange = function(rec, old, how) how = "mine"|"live"|"catchup"|"expired",
 --         relayKeep = function(rec) -> hand it to newcomers, relayMax = n newest at most,
 --         idOwner = function(id, owner) -> may this owner hold this id (ids made from a name),
@@ -99,11 +100,11 @@ function S.Put(t, id, data, owner)
 	local spec = types[t]
 	local s = store(t)
 	local old = s[id]
-	if old and not old.dead and not spec.may(old, me()) then return false end
+	if old and not old.dead and not spec.may(old, me(), data) then return false end
 	local exp = math.min(now() + spec.life, data._exp or (now() + spec.life))
 	data._exp = nil
 	local rec = { t = t, id = id, o = owner or me(), v = math.max(now(), (old and old.v or 0) + 1), e = exp, d = data }
-	if old and old.dead and old.o ~= rec.o and not spec.may(old, me()) then return false end
+	if old and old.dead and old.o ~= rec.o and not spec.may(old, me(), data) then return false end
 	s[id] = rec
 	if not data.sim then rec.pending = true; send(rec) end
 	fire(spec, rec, old, "mine")
@@ -144,6 +145,9 @@ local function arriving(t) return recent(t, arrived[t] and arrived[t].at) end
 -- gaps above: a long catch-up from a queue shared with others (and drained at the server's pace) can pause for a
 -- minute, and in that pause I answered every hello with my half copy.
 local function catchingUp(t) local a = arrived[t]; return a ~= nil and a.changed ~= nil and GetTime() - a.changed < S.SETTLE end
+-- Is my copy of a type still incomplete: a catch-up of it arriving, or one that brought me records I lacked less than
+-- S.SETTLE seconds ago (the DKP decay waits for it: it cuts the balances as they are here).
+function S.CatchingUp(t) return catchingUp(t) or arriving(t) end
 function S.Receive(t, f, sender, catchup)
 	local spec = types[t]
 	if not spec then return end
@@ -159,7 +163,7 @@ function S.Receive(t, f, sender, catchup)
 	if spec.accept and not spec.accept(f, owner) then return end
 	local s = store(t)
 	local old = s[f.id]
-	if old and old.o ~= owner and not spec.may(old, owner) then return end   -- an id belongs to its owner
+	if old and old.o ~= owner and not spec.may(old, owner, f) then return end   -- an id belongs to its owner
 	if old and old.v >= f.v then
 		if not (spec.writerTieBreak and old.v == f.v and not old.dead and owner > old.o) then return end
 	end

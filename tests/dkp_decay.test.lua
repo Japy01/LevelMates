@@ -2,7 +2,8 @@
 -- adj entry per person with points, -floor(balance × % / 100), none when that is 0; once a week (the mark, then
 -- ids made from the week and the person, so a second officer collides); any officer's copy of the mark replaces
 -- another's; the reminder (Apply, Later, Not this week) asks officers in DKP outside instances once a session for
--- a week, never in EPGP; members cannot apply it
+-- a week, never in EPGP, never in the first minutes after login nor while the ledger is catching up; members cannot
+-- apply it
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.guildRoles = { Tester = 2, Ana = 2, Mario = 4, Luis = 4 }; STUB.iAmOfficer = true
@@ -48,6 +49,16 @@ assert(not DR.DecayOf(week3), "Mario is no officer")
 -- the reminder: DKP only, a decay above 0, outside instances
 STUB.serverSkew = 14 * 86400
 assert(EP.WeekStart() == week3, "the third week")
+-- not right after login (the first five minutes) nor while a catch-up of the ledger is still arriving: a decay on a
+-- half ledger would cut the wrong balances (final review fix 5)
+local due, why = DR.DecayDue()
+assert(not due and why == "settling", "just logged in: not yet")
+DR.loginAt = GetTime() - 400
+assert(DR.DecayDue(), "five minutes on: due")
+STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = "kAnaLate1", w = "Pedro", p = 1, k = "adj", r = "tarde", e = GetServerTime() + 60 * 86400 }), "WHISPER", "Ana-Testrealm")
+assert(S.CatchingUp("lk") and not DR.DecayDue(), "a catch-up of the ledger arriving: not yet")
+STUB.Advance(130)
+assert(not S.CatchingUp("lk") and DR.DecayDue(), "settled: due")
 DR.SetRules({ decay = 0 })
 assert(not DR.DecayDue(), "0%: no reminder")
 DR.SetRules({ decay = 10 })

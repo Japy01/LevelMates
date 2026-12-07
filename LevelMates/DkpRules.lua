@@ -228,20 +228,33 @@ function DR.ApplyDecay(start)
 	end
 	return id, n
 end
+-- The decay cuts the balances as they are here when it is applied: never on a ledger still arriving. Not in the
+-- first DR.SETTLE seconds after login (a catch-up may not have started yet) nor while a catch-up of lk is arriving.
+-- DR.loginAt: set at the first LM_WORLD of this session (a test moves it back).
+DR.SETTLE = 300
+DR.loginAt = nil
 -- Is the reminder due: an officer outside instances, in DKP, a decay above 0, nobody applied this week's, not
--- silenced here for it. Returns true and the week's start.
+-- silenced here for it, the ledger settled. Returns true and the week's start, or false ("settling" when only the
+-- ledger is missing).
 function DR.DecayDue()
 	if not (DR.Rules().decay > 0 and ns.LootRaid.Rules().mode == "dkp" and officer(me())) then return false end
 	local ok, inside = pcall(IsInInstance)
 	if ok and ns.Plain(inside) then return false end
 	local start = ns.Epgp.WeekStart()
 	if DR.DecayOf(start) or (ns.char and ns.char.dkpSkip == start) then return false end
+	if not DR.loginAt or GetTime() - DR.loginAt < DR.SETTLE or S.CatchingUp("lk") then return false, "settling" end
 	return true, start
 end
--- The reminder, once a session for a week: Apply, Later (asked again next session), Not this week.
+-- The reminder, once a session for a week: Apply, Later (asked again next session), Not this week. While the ledger
+-- settles it looks again a minute later (one wait at a time).
 DR.asked = nil
+local waiting = false
 function DR.CheckDecay()
 	local due, start = DR.DecayDue()
+	if not due and start == "settling" and not waiting then
+		waiting = true
+		C_Timer.After(60, function() waiting = false; DR.CheckDecay() end)
+	end
 	if not due or DR.asked == start then return false end
 	DR.asked = start
 	StaticPopupDialogs["LEVELMATES_DKP_DECAY"] = StaticPopupDialogs["LEVELMATES_DKP_DECAY"] or {
@@ -255,6 +268,7 @@ function DR.CheckDecay()
 	return true
 end
 ns.On("LM_WORLD", function()
+	DR.loginAt = DR.loginAt or GetTime()
 	ns.Every("dkpDecay", 3600, DR.CheckDecay)   -- a reset passing while playing
 	C_Timer.After(10, DR.CheckDecay)
 end)

@@ -85,6 +85,10 @@ local sid = DR.ShareId(st, "Luis")
 local newer = GetServerTime() + 100
 STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = sid, w = "Luis", p = 1, k = "adj", r = S.Get("lk", sid).d.r, i = 9101, v = newer }), "GUILD", "Ana-Testrealm")
 assert(S.Get("lk", sid).v == newer and bal("Luis") == 56, "Ana's newer copy of the share replaced mine: " .. bal("Luis"))
+-- only a copy of the same entry (the same person and kind): another officer cannot turn it into someone else's
+STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = sid, w = "Ana", p = 1, k = "adj", r = "x", v = newer + 2 }), "GUILD", "Ana-Testrealm")
+STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = sid, w = "Luis", p = 1, k = "att", r = "x", v = newer + 3 }), "GUILD", "Ana-Testrealm")
+assert(S.Get("lk", sid).v == newer and S.Get("lk", sid).d.w == "Luis" and S.Get("lk", sid).d.k == "adj", "another person or kind under the same id: refused")
 STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = st, w = "Mario", p = -300, k = "spend", r = "x", v = newer + 1 }), "GUILD", "Ana-Testrealm")
 assert(S.Get("lk", st).d.p == -3, "a spend is not replaced by another officer")
 print("ok")
