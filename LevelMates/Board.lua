@@ -836,6 +836,7 @@ local function Build()
 			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.Epgp.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
 			B.Refresh()
 		end)
+		P.ep.slots = epButton(150, EPX + 180, -160, L.EPGP_SLOTS_BTN, function() B.OpenEpgpSlots() end)
 		P.ep.decayState = epLabel("", -188)
 		P.ep.pricesHead = epLabel("", -210, "GameFontNormal")
 		P.ep.addPrice = epButton(90, EPX + 280, -206, L.EPGP_PRICE_ADD, function() B.AskEpgpPrice() end)
@@ -2480,6 +2481,44 @@ function B.AskEpgpPrice()
 		EditBoxOnEnterPressed = function(self) save(self:GetText()); self:GetParent():Hide() end,
 	}
 	StaticPopup_Show("LEVELMATES_EPGP_PRICE")
+end
+-- The slot factors' editor (spec 2026-12-06, decision 4), from the Rules page's EPGP column (officers): one box per
+-- slot group, in whole percent; "Defaults" refills the boxes, Save writes them all (a box left empty keeps its factor).
+function B.OpenEpgpSlots()
+	local E = B.epgpSlots
+	if not E then
+		E = { boxes = {} }
+		B.epgpSlots = E
+		local f = ns.Skin.Window("LevelMatesEpgpSlots", UIParent)
+		E.frame = f
+		f:SetSize(330, 330); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
+		f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true); f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		if f.TitleText then f.TitleText:SetText(L.EPGP_SLOTS_TITLE) end
+		tinsert(UISpecialFrames, "LevelMatesEpgpSlots")
+		local help = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); help:SetPoint("TOPLEFT", 20, -32); help:SetText(L.EPGP_SLOTS_HELP); help:SetJustifyH("LEFT")
+		for i, k in ipairs(ns.Epgp.SLOT_KEYS) do
+			local y = -52 - (i - 1) * 26
+			local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", 20, y - 4); fs:SetText(L["EPGP_SLOT_" .. k]); fs:SetJustifyH("LEFT")
+			local e = CreateFrame("EditBox", nil, f, "InputBoxTemplate"); e:SetSize(50, 20); e:SetPoint("TOPLEFT", 250, y); e:SetAutoFocus(false); e:SetMaxLetters(4)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			E.boxes[k] = e
+		end
+		local function button(w, point, x, text, fn) local b = ns.Skin.Button(f); b:SetSize(w, 22); b:SetPoint(point, x, 14); b:SetText(text); b:SetScript("OnClick", fn); return b end
+		E.save = button(90, "BOTTOMLEFT", 16, L.EPGP_SLOTS_SAVE, function()
+			local w = {}
+			for k, e in pairs(E.boxes) do w[k] = tonumber(e:GetText()) end
+			if ns.Epgp.SetSlotWeights(w) then ns.Say(L.EPGP_SLOTS_SAVED); f:Hide(); B.Refresh() end
+		end)
+		E.defaults = button(100, "BOTTOM", 0, L.EPGP_SLOTS_DEFAULTS, function()
+			for k, e in pairs(E.boxes) do e:SetText(tostring(ns.Epgp.SLOT_DEFAULT[k])) end
+		end)
+		button(90, "BOTTOMRIGHT", -16, L.LFG_CLOSE, function() f:Hide() end)
+	end
+	local w = ns.Epgp.SlotWeights()
+	for k, e in pairs(E.boxes) do e:SetText(tostring(w[k])) end
+	E.frame:Show()
 end
 -- The reserve box: an item link or number.
 function B.AskLootReserve()

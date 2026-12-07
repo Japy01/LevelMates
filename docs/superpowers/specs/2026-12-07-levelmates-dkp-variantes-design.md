@@ -29,7 +29,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
    Solo los ve y cambia un oficial, desde la página de Reglas, cuando el modo es DKP. El % del secundario de DKP es independiente del de EPGP.
 
 2. **Precio fijo.** Quién gana es un ajuste: más saldo (por defecto), tirada o lo decide el maestro.
-   - **Precio:** el de la tabla de EPGP (`EP.Price(item)`, fórmula y precios especiales). Quien gana como secundario paga el % de DKP («el secundario paga»).
+   - **Precio:** el de la tabla de EPGP (`EP.Price(item)`, fórmula con sus factores de ranura de `lgs` y precios especiales). Quien gana como secundario paga el % de DKP («el secundario paga»).
    - **Respuestas:** cada jugador responde principal, secundario o pasa.
    - **Orden en la ventana del maestro:**
      1. los de principal que pueden pagar, por saldo de mayor a menor;

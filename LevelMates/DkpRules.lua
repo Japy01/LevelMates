@@ -92,7 +92,9 @@ end
 function DR.RulesText(minBid)
 	local r = DR.Rules()
 	local out = {}
-	if r.pricing == "fixed" then out[1] = string.format(L.DKP_RULE_FIXED, L["DKP_WIN_" .. r.winner], r.osPct)
+	if r.pricing == "fixed" then
+		out[1] = string.format(L.DKP_RULE_FIXED, L["DKP_WIN_" .. r.winner], r.osPct)
+		out[#out + 1] = ns.Epgp.SlotsText()   -- the price table's slot factors, when an officer changed them
 	else out[1] = string.format(L.LOOT_RULE_MINBID, minBid or ns.LootRaid.Rules().minBid) end
 	if r.zeroSum then out[#out + 1] = L["DKP_RULE_ZS_" .. r.zeroWho] end
 	if r.decay > 0 then out[#out + 1] = string.format(L.DKP_RULE_DECAY, r.decay, ns.Epgp.ResetText()) end

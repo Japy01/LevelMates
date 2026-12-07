@@ -50,6 +50,8 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
      | 0,5 | muñecas, cuello, capa, anillo, mano izquierda, sostenible, escudo, distancia, arrojadiza y reliquia |
      | sin precio | camisa, tabardo y objetos que no se equipan |
 
+   - **Los factores se pueden cambiar** (añadido el 2026-12-07, como en CEPGP). Los oficiales los editan por grupo de ranuras, en tanto por ciento entero (200 = ×2), en el registro `lgs`. Los grupos y sus valores por defecto son la tabla de arriba: `h2` dos manos 200, `h1` una mano y mano derecha 150, `big` cabeza, pecho, toga y piernas 100, `mid` hombros, manos, cintura y pies 75, `trk` abalorio 75, `sml` muñecas, cuello, capa y anillo 50, `off` mano izquierda y sostenible 50, `shd` escudo 50, `rng` distancia, arrojadiza y reliquia 50. Con los valores por defecto los precios no cambian. `EP.FormulaPrice` usa los factores guardados, así que también los usa el precio fijo de DKP.
+
    - Ejemplos con la fórmula: un épico de nivel 66 sale a 56 GP a dos manos, 28 en cabeza y 14 en anillo; un azul de nivel 63 en cabeza, a 13. Con GP base 100, una pieza encarece la prioridad lo justo para que el reparto rote sin hundir a nadie.
    - Los oficiales fijan precios especiales por objeto (registro `lgp`), que mandan sobre la fórmula.
    - Si el cliente aún no tiene el nivel del objeto, el precio es «desconocido» y el maestro lo escribe. Nunca se inventa.
@@ -91,6 +93,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 
   Los EP automáticos de jefe y de asistencia usan el mismo `OperationId` que hoy usa `lk` para no apuntarse dos veces.
 - **`lgp`** (board, solo oficiales, vida 365 d): una excepción de precio. El id sale del objeto; campos `i` (objeto) y `p` (GP). Un oficial la quita con el borrado normal del tablón.
+- **`lgs`** (board, solo oficiales, vida 365 d, `writerOwns`), id `slots`: los factores de ranura de la fórmula, un campo por grupo (`h2`, `h1`, `big`, `mid`, `trk`, `sml`, `off`, `shd`, `rng`), cada uno un entero de 0 a 1000 (tanto por ciento; 200 = ×2). Sin registro, los de la decisión 4. Se escriben los nueve a la vez.
 - **`lre`** (board, solo oficiales, vida 365 d, `writerOwns`), id `rules`:
 
   | Campo | Regla | Por defecto |
@@ -115,6 +118,8 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 - **Reglas** (Hermandad → Botín → Reglas): con el modo EPGP aparece su sección.
   - Bajada %, GP base, % del secundario, EP mínimo y el reinicio, en una fila: «Reinicio» con un desplegable de regiones («EU: miércoles 07:00 UTC», que pone `wd` 4 y `rh` 7; «US: martes 15:00 UTC», que pone `wd` 3 y `rh` 15), el desplegable del día para un día propio (el botón de región dice entonces «Personalizado») y una casilla con la hora (0–23, UTC). La misma fila sale en la columna de DKP y en la de SR+ (con «una vez» = semana); las tres escriben en `lre`.
   - **Precios especiales**: mayús+clic en un objeto, su GP y «Quitar»; al lado, el precio que daría la fórmula.
+  - «Factores de ranura…»: abre una ventanita con una casilla numérica por grupo (en %), «Por defecto» (rellena las casillas, sin guardar), «Guardar» y «Cerrar». Solo oficiales (la columna de EPGP ya es solo suya).
+  - El resumen lleva una línea con los factores solo si alguno no es el de por defecto: «Factores de ranura propios (100 es x1): Distancia, arrojadiza, reliquia 100.». La misma línea sale en el resumen de DKP a precio fijo, que usa la misma tabla.
   - «Aplicar bajada ahora»: desactivado con «aplicada por X el día Y» si ya está la de esa semana.
   - Todos leen el resumen: «EPGP: −10 % cada miércoles, GP base 100, el secundario paga 50 %». Si la hora no es las 07:00, el resumen la dice: «cada martes a las 15:00 UTC» (también en los resúmenes de DKP y SR+).
 - **Saldos**: en modo EPGP las columnas son EP · GP · PR · último apunte, ordenadas por PR.
@@ -156,6 +161,7 @@ Con el simulador (`tests/*.test.lua`, fengari) y la red simulada (`tests/*.net.m
   - el redondeo;
   - precio desconocido sin nivel;
   - las excepciones `lgp` mandan;
+  - los factores de ranura: por defecto los precios no cambian (56/28/14/13); cambiar `rng` cambia el precio de un objeto a distancia y nada más; un miembro no puede escribir `lgs` y su registro se rechaza;
   - el porcentaje del secundario.
 - Cálculo:
   - la suma de EP y de GP;
@@ -172,7 +178,7 @@ Con el simulador (`tests/*.test.lua`, fengari) y la red simulada (`tests/*.net.m
   - el aviso sale el día del reinicio y vuelve al entrar;
   - «Esta semana no» lo calla;
   - un no oficial no puede aplicarla.
-- Permisos: solo los oficiales escriben `le`, `lgp` y `lre`; un apunte de un no oficial se rechaza.
+- Permisos: solo los oficiales escriben `le`, `lgp`, `lgs` y `lre`; un apunte de un no oficial se rechaza.
 - Devoluciones: cancelar o corregir una asignación devuelve el GP una vez.
 - Sesión:
   - en modo `epgp` la tarjeta muestra precio y los tres botones;

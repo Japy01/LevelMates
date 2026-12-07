@@ -636,6 +636,11 @@ L.EPGP_PRICE_BAD = "Put an item (shift-click or its number) and a number of GP."
 L.EPGP_L_RESET = "Reset"; L.EPGP_L_HOUR = "h UTC"; L.EPGP_RESET_CUSTOM = "Custom"
 L.EPGP_RESET_eu = "EU: Wednesday 07:00 UTC"; L.EPGP_RESET_us = "US: Tuesday 15:00 UTC"; L.EPGP_RESET_SHORT_eu = "EU"; L.EPGP_RESET_SHORT_us = "US"
 L.EPGP_RESET_AT = "%s at %s UTC"
+L.EPGP_SLOTS_BTN = "Slot factors…"; L.EPGP_SLOTS_TITLE = "EPGP slot factors"; L.EPGP_SLOTS_HELP = "Percent of the price: 100 is x1, 200 is x2."
+L.EPGP_SLOTS_DEFAULTS = "Defaults"; L.EPGP_SLOTS_SAVE = "Save"; L.EPGP_SLOTS_SAVED = "Slot factors saved."
+L.EPGP_SLOT_h2 = "Two-hand"; L.EPGP_SLOT_h1 = "One-hand, main hand"; L.EPGP_SLOT_big = "Head, chest, legs"; L.EPGP_SLOT_mid = "Shoulder, hands, waist, feet"
+L.EPGP_SLOT_trk = "Trinket"; L.EPGP_SLOT_sml = "Wrist, neck, back, finger"; L.EPGP_SLOT_off = "Off-hand, held in off-hand"; L.EPGP_SLOT_shd = "Shield"; L.EPGP_SLOT_rng = "Ranged, thrown, relic"
+L.EPGP_SLOT_PART = "%s %d"; L.EPGP_RULE_SLOTS = "Slot factors of their own (100 is x1): %s."
 
 -- DKP variants (spec 2026-12-07)
 L.DKP_RULE_FIXED = "DKP at a fixed price (the EPGP price table): %s; an off-spec win pays %d%%."

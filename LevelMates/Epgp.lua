@@ -6,6 +6,7 @@
 --        adj (±EP and/or ±GP), refund (the opposite of an entry, pointing to it), decay (x percent off everyone's
 --        EP and GP; one a week, its id made from the week, so two officers write the same record).
 --   lgp: an officer's price for one item, over the formula.
+--   lgs: the formula's slot factors (id "slots"), officers only: one whole percent per slot group (200 is ×2).
 --   lre: the EPGP rules: decay %, base GP, what an off-spec win pays (%), minimum EP, the reset weekday and hour
 --        (UTC), and on, the mode itself (kept out of lru.md: older clients refuse a record with a value they do not
 --        know). The reset is also DKP's decay week and SR+'s week.
@@ -83,22 +84,49 @@ function EP.SetRules(r)
 end
 
 ------------------------------------------------------------------ prices
--- The usual EPGP slot weights, by equip location; a location missing here (shirt, tabard, not worn) has no price.
-EP.SLOT_WEIGHT = { INVTYPE_2HWEAPON = 2, INVTYPE_WEAPON = 1.5, INVTYPE_WEAPONMAINHAND = 1.5,
-	INVTYPE_HEAD = 1, INVTYPE_CHEST = 1, INVTYPE_ROBE = 1, INVTYPE_LEGS = 1,
-	INVTYPE_SHOULDER = 0.75, INVTYPE_HAND = 0.75, INVTYPE_WAIST = 0.75, INVTYPE_FEET = 0.75, INVTYPE_TRINKET = 0.75,
-	INVTYPE_WRIST = 0.5, INVTYPE_NECK = 0.5, INVTYPE_CLOAK = 0.5, INVTYPE_FINGER = 0.5, INVTYPE_WEAPONOFFHAND = 0.5, INVTYPE_HOLDABLE = 0.5,
-	INVTYPE_SHIELD = 0.5, INVTYPE_RANGED = 0.5, INVTYPE_RANGEDRIGHT = 0.5, INVTYPE_THROWN = 0.5, INVTYPE_RELIC = 0.5 }
+-- The slot groups, by equip location; a location missing here (shirt, tabard, not worn) has no price. h2 two-hand,
+-- h1 one-hand and main hand, big head/chest/robe/legs, mid shoulder/hands/waist/feet, trk trinket, sml
+-- wrist/neck/back/finger, off off-hand and held, shd shield, rng ranged/thrown/relic.
+EP.SLOT_GROUP = { INVTYPE_2HWEAPON = "h2", INVTYPE_WEAPON = "h1", INVTYPE_WEAPONMAINHAND = "h1",
+	INVTYPE_HEAD = "big", INVTYPE_CHEST = "big", INVTYPE_ROBE = "big", INVTYPE_LEGS = "big",
+	INVTYPE_SHOULDER = "mid", INVTYPE_HAND = "mid", INVTYPE_WAIST = "mid", INVTYPE_FEET = "mid", INVTYPE_TRINKET = "trk",
+	INVTYPE_WRIST = "sml", INVTYPE_NECK = "sml", INVTYPE_CLOAK = "sml", INVTYPE_FINGER = "sml", INVTYPE_WEAPONOFFHAND = "off", INVTYPE_HOLDABLE = "off",
+	INVTYPE_SHIELD = "shd", INVTYPE_RANGED = "rng", INVTYPE_RANGEDRIGHT = "rng", INVTYPE_THROWN = "rng", INVTYPE_RELIC = "rng" }
+-- Each group's factor in whole percent (200 is ×2): the usual EPGP table (CEPGP's) by default, an officer's in lgs.
+EP.SLOT_KEYS = { "h2", "h1", "big", "mid", "trk", "sml", "off", "shd", "rng" }
+EP.SLOT_DEFAULT = { h2 = 200, h1 = 150, big = 100, mid = 75, trk = 75, sml = 50, off = 50, shd = 50, rng = 50 }
+local slotFields = {}
+for _, k in ipairs(EP.SLOT_KEYS) do slotFields[k] = C.V.int(0, 1000) end
+S.Define("lgs", { class = "board", life = EP.LIFE, writerOwns = true, fields = slotFields,
+	accept = function(f, owner) return officer(owner) end,
+	may = function(rec, who) return officer(who) end,
+	onChange = changed })
+-- Every group's factor: { [group] = percent }.
+function EP.SlotWeights()
+	local rec = S.Get("lgs", "slots")
+	local d = rec and rec.d or {}
+	local out = {}
+	for _, k in ipairs(EP.SLOT_KEYS) do out[k] = d[k] or EP.SLOT_DEFAULT[k] end
+	return out
+end
+-- Officers only. Any groups' factors (whole percent, 0-1000); the rest stays. Writes every group.
+function EP.SetSlotWeights(w)
+	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
+	w = w or {}
+	local cur = EP.SlotWeights()
+	for _, k in ipairs(EP.SLOT_KEYS) do cur[k] = clamp(w[k], 0, 1000) or cur[k] end
+	return S.Put("lgs", "slots", cur) and true or false
+end
 EP.SCALE = 4.83
--- GP = 4.83 × 2^(level/26 + quality − 4) × slot weight, rounded; nil while the client does not know the item's
+-- GP = 4.83 × 2^(level/26 + quality − 4) × slot factor, rounded; nil while the client does not know the item's
 -- quality, level or slot (an unknown price is never made up).
 function EP.FormulaPrice(item)
 	local ok, _, _, quality, level, _, _, _, _, equipLoc = pcall(ns.ItemInfo, item)
 	if not ok then return nil end
 	quality, level, equipLoc = tonumber(ns.Plain(quality)), tonumber(ns.Plain(level)), ns.Plain(equipLoc)
-	local w = equipLoc and EP.SLOT_WEIGHT[equipLoc]
-	if not (w and quality and level) then return nil end
-	return math.floor(EP.SCALE * 2 ^ (level / 26 + quality - 4) * w + 0.5)
+	local group = equipLoc and EP.SLOT_GROUP[equipLoc]
+	if not (group and quality and level) then return nil end
+	return math.floor(EP.SCALE * 2 ^ (level / 26 + quality - 4) * (EP.SlotWeights()[group] / 100) + 0.5)
 end
 local function priceId(item) return "g" .. tostring(item) end
 function EP.SpecialPrice(item)
@@ -321,7 +349,18 @@ function EP.RulesText()
 	local r = EP.Rules()
 	local out = { r.decay > 0 and string.format(L.EPGP_RULE_TEXT, r.decay, EP.ResetText(r), r.baseGP, r.osPct) or string.format(L.EPGP_RULE_NODECAY, r.baseGP, r.osPct) }
 	if r.minEP > 0 then out[#out + 1] = string.format(L.EPGP_RULE_MINEP, r.minEP) end
+	local slots = EP.SlotsText()
+	if slots then out[#out + 1] = slots end
 	return table.concat(out, "\n")
+end
+-- The slot factors that differ from the defaults, in a sentence for the summaries; nil when none does.
+function EP.SlotsText()
+	local w, parts = EP.SlotWeights(), {}
+	for _, k in ipairs(EP.SLOT_KEYS) do
+		if w[k] ~= EP.SLOT_DEFAULT[k] then parts[#parts + 1] = string.format(L.EPGP_SLOT_PART, L["EPGP_SLOT_" .. k], w[k]) end
+	end
+	if #parts == 0 then return nil end
+	return string.format(L.EPGP_RULE_SLOTS, table.concat(parts, "; "))
 end
 -- The standings as plain text for Discord: one line each.
 function EP.StandingsText()

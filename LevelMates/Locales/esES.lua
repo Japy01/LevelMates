@@ -637,6 +637,11 @@ L.EPGP_PRICE_BAD = "Pon un objeto (mayús+clic o su número) y un número de GP.
 L.EPGP_L_RESET = "Reinicio"; L.EPGP_L_HOUR = "h UTC"; L.EPGP_RESET_CUSTOM = "Personalizado"
 L.EPGP_RESET_eu = "EU: miércoles 07:00 UTC"; L.EPGP_RESET_us = "US: martes 15:00 UTC"; L.EPGP_RESET_SHORT_eu = "EU"; L.EPGP_RESET_SHORT_us = "US"
 L.EPGP_RESET_AT = "%s a las %s UTC"
+L.EPGP_SLOTS_BTN = "Factores de ranura…"; L.EPGP_SLOTS_TITLE = "Factores de ranura de EPGP"; L.EPGP_SLOTS_HELP = "En tanto por ciento del precio: 100 es x1, 200 es x2."
+L.EPGP_SLOTS_DEFAULTS = "Por defecto"; L.EPGP_SLOTS_SAVE = "Guardar"; L.EPGP_SLOTS_SAVED = "Factores de ranura guardados."
+L.EPGP_SLOT_h2 = "Dos manos"; L.EPGP_SLOT_h1 = "Una mano, mano derecha"; L.EPGP_SLOT_big = "Cabeza, pecho, piernas"; L.EPGP_SLOT_mid = "Hombros, manos, cintura, pies"
+L.EPGP_SLOT_trk = "Abalorio"; L.EPGP_SLOT_sml = "Muñecas, cuello, capa, anillo"; L.EPGP_SLOT_off = "Mano izquierda, sostenible"; L.EPGP_SLOT_shd = "Escudo"; L.EPGP_SLOT_rng = "Distancia, arrojadiza, reliquia"
+L.EPGP_SLOT_PART = "%s %d"; L.EPGP_RULE_SLOTS = "Factores de ranura propios (100 es x1): %s."
 
 -- DKP variants (spec 2026-12-07)
 L.DKP_RULE_FIXED = "DKP a precio fijo (tabla de precios de EPGP): %s; el secundario paga el %d%%."
