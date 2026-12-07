@@ -268,16 +268,19 @@ function LW.Give(r)
 	local ledger = LS.session and (LS.session.mode == "epgp" and "ep" or "dkp") or nil   -- the book follows the session's mode, not today's rules
 	local answer = LS.session and LS.session.responses[it.id] and LS.session.responses[it.id][c.name]
 	local response = epgp and (answer and answer.r == "os" and "os" or "main") or nil
+	-- zero-sum (spec 2026-12-07): the session's mode says whether this is DKP, its answers who asked for the item
+	local share = LS.session and { zeroSum = LS.session.mode == "dkp" or LS.session.mode == "dkpfix", askers = ns.DkpRules.Askers(LS.session.responses[it.id]) } or nil
 	if not epgp and cost > 0 and LT.Balance(c.name) < cost then ns.Say(L.LOOT_LOW, c.name, LT.Balance(c.name)); return false end   -- GP needs no balance
 	if GiveMasterLoot and c.index then
-		LR.NextCost(it.slot, cost, response, ledger)
+		LR.NextCost(it.slot, cost, response, ledger, share)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
-		if not ok then LR.NextCost(it.slot, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
+		if not ok then LR.NextCost(it.slot, nil, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
 		return true
 	end
 	local boss = LR.BossNow()
 	local raid = LR.raid
-	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger })
+	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger,
+		zeroSum = share and share.zeroSum, askers = share and share.askers })
 	if id then
 		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end
