@@ -684,3 +684,4 @@ L.LS_ROLL_UNSEEN = "rolls %d? (1-%d)"; L.LW_ROLL_UNSEEN_TIP = "Roll not seen by 
 L.SRP_BTN_ROLL = "Roll (+%d)"; L.SRP_TOTAL = "%s + %d = %d"; L.SRP_PLUS = "+%d SR+"; L.SRP_TIED = "tie"
 L.SRP_TIE_NOTE = "SR+ tie on the total: %s roll again (Give still works)."
 L.TIP_SRP_ROLL = "You reserved this item: your /roll 100, and the master adds your SR+ bonus. One roll: another click does not roll again."
+L.SRP_COL = "SR+"; L.SRP_TOOLTIP = "Your SR+ bonus: +%d"

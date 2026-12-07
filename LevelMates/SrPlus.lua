@@ -302,3 +302,13 @@ function SP.SpendRolls(item, s)
 	end
 	return n
 end
+
+------------------------------------------------------------------ the item's tooltip
+-- Anywhere in the game, while SR+ is active: "Your SR+ bonus: +20" on an item I have a bonus for.
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+		if not ns.db or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or type(data) ~= "table" or not data.id or not SP.Active() then return end
+		local bonus = SP.Bonus(me(), data.id)
+		if bonus > 0 then tooltip:AddLine(string.format(L.SRP_TOOLTIP, bonus), 0.4, 1, 0.4) end
+	end)
+end

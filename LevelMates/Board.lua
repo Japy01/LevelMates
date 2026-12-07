@@ -1259,7 +1259,7 @@ local function SetHeaders()
 		elseif B.lootView == "history" then
 			B.headText[1]:SetText(L.COL_ITEM); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_FOR); B.headText[4]:SetText(L.COL_STATE); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "reserves" then
-			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
+			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(ns.SrPlus.Active() and L.SRP_COL or ""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "ledger" then
 			B.headText[1]:SetText(L.COL_WHEN); B.headText[2]:SetText(B.LootEpgp() and L.COL_CHANGE or L.COL_POINTS); B.headText[3]:SetText(L.COL_REASON); B.headText[4]:SetText(L.COL_KIND); B.headText[5]:SetText(L.COL_BY)
 		elseif B.LootEpgp() then
@@ -2322,7 +2322,8 @@ local function FillLoot(list)
 		elseif c and c.reserve then
 			local v = c.reserve
 			r.name:SetText(v.name); r.name:SetTextColor(ClassColor(R.mates[v.name] and R.mates[v.name].class))
-			r.level:SetText("")
+			local bonus = ns.SrPlus.Active() and ns.SrPlus.Bonus(v.name, v.i) or 0   -- SR+ (spec 2026-12-07, block 3): what this reserve adds to the roll
+			r.level:SetText(bonus > 0 and ("+" .. bonus) or ""); r.level:SetTextColor(0.4, 1, 0.4)
 			r.zone:SetText(ns.Recipes.Link(v.i) .. (v.b and ("  ·  " .. v.b) or "")); r.zone:SetTextColor(1, 1, 1)
 			r.group:SetText(v.disputed and L.LOOT_DISPUTED or v.over and L.LOOT_OVER_LIMIT or v.name == ns.Me() and L.LOOT_MINE or "")
 			r.group:SetTextColor(unpack(v.disputed and { 1, 0.4, 0.4 } or v.over and { 1, 0.6, 0.2 } or { 0.8, 0.8, 0.8 }))
