@@ -240,13 +240,18 @@ function LT.PostAll(names, points, kind, reason, opts)
 	return n
 end
 -- An opposite entry that points to the original; once per entry. A spend's zero-sum shares are taken back with it
--- (spec 2026-12-07).
+-- (spec 2026-12-07); those whose receiver spent them are named in one line, and refunding the spend again (its own
+-- refund is "done") tries them again, each share still refunded once.
 function LT.Refund(entryId, reason)
 	local rec = S.Get("lk", entryId)
 	if not rec then return false, "bad" end
-	for _, r in ipairs(S.List("lk")) do if r.d.f == entryId then return false, "done" end end
-	local id, why = LT.Post(rec.d.w, -rec.d.p, "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
-	if id and rec.d.k == "spend" and ns.DkpRules then ns.DkpRules.UndoShares(entryId, reason) end
+	local id, why
+	for _, r in ipairs(S.List("lk")) do if r.d.f == entryId then id, why = false, "done"; break end end
+	if why ~= "done" then id, why = LT.Post(rec.d.w, -rec.d.p, "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId }) end
+	if (id or why == "done") and rec.d.k == "spend" and ns.DkpRules and officer(me()) then
+		local failed = ns.DkpRules.UndoShares(entryId, reason)
+		if #failed > 0 then ns.Say(L.DKP_ZS_UNDO_LOW, #failed, table.concat(failed, ", ")) end
+	end
 	return id, why
 end
 
@@ -296,7 +301,8 @@ local function put(id, d) return S.Put("la", id, d) end
 -- An item to someone (a click of the master looter or an officer). opts: boss, enc, proof, cost, raid, reason,
 -- response (main or os, EPGP), ledger ("dkp" or "ep"; by default the mode's: EPGP charges GP), zeroSum and askers
 -- (DKP, spec 2026-12-07: nil, the rules' mode decides; true, the session was DKP; "always", a correction of a
--- shared award; false, never; askers, those who asked in the session). A DKP cost is a spend entry first: too
+-- shared award; false, never; askers, those who asked in the session; zeroFallback, who shares when nobody else is
+-- present, see DkpRules.Recipients). A DKP cost is a spend entry first: too
 -- expensive, nothing happens; with zero-sum on it is then shared out. An EPGP cost is a GP entry: no balance needed.
 function LT.Award(itemId, to, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
@@ -320,7 +326,7 @@ function LT.Award(itemId, to, opts)
 	if entry and ledger ~= "ep" and ns.DkpRules then
 		local zs = opts.zeroSum
 		if zs == nil then zs = ns.LootRaid and ns.LootRaid.Rules().mode == "dkp" end
-		if zs then ns.DkpRules.ZeroSum(entry, { always = zs == "always", askers = opts.askers }) end
+		if zs then ns.DkpRules.ZeroSum(entry, { always = zs == "always", askers = opts.askers, fallback = opts.zeroFallback }) end
 	end
 	return id
 end
@@ -356,7 +362,14 @@ function LT.Correct(id, newTo, reason)
 	-- The book comes from the entry id (EPGP entries are made with prefix "e", DKP ones "k"): known even if the entry has not synced here.
 	local ledger = d.k and (d.k:sub(1, 1) == "e" and "ep" or "dkp") or nil
 	local shared = ledger == "dkp" and ns.DkpRules and ns.DkpRules.HasShares(d.k)   -- shared before: shared again, to the new winner's others
-	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger, zeroSum = shared and "always" or false })
+	-- Away from the raid nobody is present: the old receivers and the old winner share it then, or the points vanish.
+	local fallback
+	if shared then
+		fallback = { d.to }
+		for _, rec in ipairs(ns.DkpRules.Shares(d.k)) do fallback[#fallback + 1] = rec.d.w end
+	end
+	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger,
+		zeroSum = shared and "always" or false, zeroFallback = fallback })
 	if not n then return false end
 	move(id, "c", { r = reason })
 	if d.k then LT.RefundAny(d.k, reason) end

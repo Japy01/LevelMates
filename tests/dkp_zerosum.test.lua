@@ -40,7 +40,7 @@ assert(DR.ZeroSum(spend) == 3 and #S.List("lk") == before and bal("Ana") == 4, "
 -- a cancel: the spend back and every share taken back, once
 assert(LT.Cancel(aw, "error"))
 assert(bal("Mario") == 100 and bal("Ana") == 0 and bal("Luis") == 50 and bal("Tester") == 0, "all back: " .. bal("Mario") .. "/" .. bal("Ana") .. "/" .. bal("Luis") .. "/" .. bal("Tester"))
-assert(DR.UndoShares(spend, "otra vez") == 0 and select(2, LT.Refund(spend, "otra vez")) == "done", "not twice")
+assert(#DR.UndoShares(spend, "otra vez") == 0 and select(2, DR.UndoShares(spend, "otra vez")) == 0 and select(2, LT.Refund(spend, "otra vez")) == "done", "not twice")
 
 -- all: 9 among the four, Mario too: Ana 3, Luis 2, Mario 2, Tester 2
 DR.SetRules({ zeroWho = "all" })

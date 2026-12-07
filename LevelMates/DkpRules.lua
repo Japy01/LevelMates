@@ -114,10 +114,16 @@ function DR.Askers(byName)
 	return out
 end
 -- Who gets a share of what the winner paid, by name: others (the group but the winner), all (the winner too),
--- askers (those who asked and did not win; without a session's answers, as others).
-function DR.Recipients(winner, who, askers)
+-- askers (those who asked and did not win; without a session's answers, as others). fallback: the names to share
+-- among when nobody else is present (a correction away from the raid: the old shares' receivers and the old winner).
+function DR.Recipients(winner, who, askers, fallback)
 	who = who or DR.Rules().zeroWho
 	local list = (who == "askers" and askers) or present()
+	if fallback and list ~= askers then
+		local someone = false
+		for _, name in ipairs(list) do if name ~= me() then someone = true; break end end
+		if not someone then list = fallback end
+	end
 	local out, seen = {}, {}
 	for _, name in ipairs(list) do
 		if not seen[name] and (who == "all" or name ~= winner) then seen[name] = true; out[#out + 1] = name end
@@ -146,7 +152,8 @@ function DR.ShareId(spendId, name) return LT.OperationId("zs:" .. spendId, name)
 -- After a DKP spend (an award's cost): the cost shared out as adj entries, found again by their ids (they carry no
 -- f: an older client's refund check would take a share pointing to the spend for its refund). opts: always (a
 -- correction of a shared award: shared whatever the rule says now), who (default: the rules'), askers (a session's,
--- see DR.Askers). Returns how many shares are written (a retry finds them written and adds none).
+-- see DR.Askers), fallback (see DR.Recipients). Returns how many shares are written (a retry finds them written and
+-- adds none).
 function DR.ZeroSum(spendId, opts)
 	opts = opts or {}
 	if not (opts.always or DR.Rules().zeroSum) then return 0 end
@@ -155,26 +162,44 @@ function DR.ZeroSum(spendId, opts)
 	local d = rec.d
 	local reason = ns.CutUtf8(string.format(L.DKP_ZS_REASON, d.r), 80)
 	local n = 0
-	for _, s in ipairs(DR.Split(-d.p, DR.Recipients(d.w, opts.who, opts.askers))) do
+	for _, s in ipairs(DR.Split(-d.p, DR.Recipients(d.w, opts.who, opts.askers, opts.fallback))) do
 		if LT.Post(s.name, s.points, "adj", reason, { item = d.i, raid = d.g, operation = "zs:" .. spendId }) then n = n + 1 end
 	end
 	return n
 end
--- A spend's shares (live entries): those whose id is the share id of the spend and their person.
+-- A spend's shares (live entries): the share id of the spend and each person in the book, looked up once a person.
 function DR.Shares(spendId)
 	local out = {}
+	if not spendId then return out end
+	local seen = {}
 	for _, rec in ipairs(S.List("lk")) do
-		local d = rec.d
-		if spendId and d.w and d.k ~= "refund" and rec.id == DR.ShareId(spendId, d.w) then out[#out + 1] = rec end
+		local w = rec.d.w
+		if w and not seen[w] then
+			seen[w] = true
+			local share = S.Get("lk", DR.ShareId(spendId, w))
+			if share and share.d.w == w and share.d.k ~= "refund" then out[#out + 1] = share end
+		end
 	end
+	table.sort(out, function(a, b) return a.d.w < b.d.w end)
 	return out
 end
 function DR.HasShares(spendId) return #DR.Shares(spendId) > 0 end
--- Each share taken back with a refund, once (the refund points to the share: LT.Refund's own check). Returns how many.
+-- Each share taken back with a refund, once (the refund points to the share: LT.Refund's own check). A share whose
+-- receiver has spent it cannot be taken back (balances never go below 0): returns those names, by name, and how many
+-- came back; the caller says it once, and a later refund of the spend tries those again.
 function DR.UndoShares(spendId, reason)
-	local n = 0
-	for _, rec in ipairs(DR.Shares(spendId)) do if LT.Refund(rec.id, reason) then n = n + 1 end end
-	return n
+	local failed, n = {}, 0
+	for _, rec in ipairs(DR.Shares(spendId)) do
+		local back = false
+		for _, r in ipairs(S.List("lk")) do if r.d.f == rec.id then back = true; break end end
+		if not back then
+			-- checked here, not left to LT.Post: its low-balance line per share would bury the one message
+			if LT.Balance(rec.d.w) < rec.d.p then failed[#failed + 1] = rec.d.w
+			elseif LT.Refund(rec.id, reason) then n = n + 1
+			else failed[#failed + 1] = rec.d.w end
+		end
+	end
+	return failed, n
 end
 
 ------------------------------------------------------------------ the weekly decay
