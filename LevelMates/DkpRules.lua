@@ -208,7 +208,9 @@ end
 -- One a week, at EPGP's reset (lre.wd and lre.rh, EP.WeekStart): each person with points above 0 at the reset gets an
 -- adj entry of -floor(balance at the reset × percent / 100) (none when that is 0). The balance at the reset is the
 -- sum of their entries written before it (v < the week's start): points earned after the reset are not cut, however
--- late the click. Entries, not a multiplier as in EPGP, so older clients see the same balances. The week's mark (ldd)
+-- late the click. An earlier week's decay entry belongs to that week even when it was written after this reset (its
+-- decay applied or completed late): it counts, known by its id (an earlier week's mark, ldd, and the person), so the
+-- cut starts from the balance after it. Entries, not a multiplier as in EPGP, so older clients see the same balances. The week's mark (ldd)
 -- is written first; each entry's id comes from the week and the person, so a second click writes only the entries
 -- still missing (a click that stopped half-way is completed) and two officers end with one entry per person.
 local function markId(start) return "d" .. tostring(start) end
@@ -220,11 +222,18 @@ function DR.DecayOf(start) return S.Get("ldd", markId(start)) end
 function DR.DecayPending(start, pct)
 	local mark = DR.DecayOf(start)
 	pct = pct or (mark and mark.d.x) or DR.Rules().decay
+	local earlier = {}   -- the weeks before this one with a decay mark
+	for _, m in ipairs(S.List("ldd")) do if m.d.at < start then earlier[#earlier + 1] = m.d.at end end
+	local function earlierDecay(rec)
+		if rec.d.k ~= "adj" or rec.d.p >= 0 then return false end
+		for _, w in ipairs(earlier) do if rec.id == LT.OperationId("dkpdecay:" .. w, rec.d.w) then return true end end
+		return false
+	end
 	local at, now = {}, {}
 	for _, rec in ipairs(S.List("lk")) do
 		local d = rec.d
 		now[d.w] = (now[d.w] or 0) + d.p
-		if (rec.v or 0) < start then at[d.w] = (at[d.w] or 0) + d.p end
+		if (rec.v or 0) < start or earlierDecay(rec) then at[d.w] = (at[d.w] or 0) + d.p end
 	end
 	local out, store = {}, S.Store("lk")
 	for name, total in pairs(at) do

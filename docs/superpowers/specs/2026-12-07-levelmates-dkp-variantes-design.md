@@ -61,7 +61,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
 
 4. **Bajada semanal en DKP, como apuntes por persona.**
    - **Cálculo:** a cada persona con saldo positivo **en el momento del reinicio** se le apunta un `adj` de `-floor(saldo en el reinicio × % / 100)`; si sale 0, no se apunta nada. No es un registro que multiplica, como en EPGP, porque así los clientes antiguos ven bien los saldos.
-   - **Saldo en el reinicio** (corregido el 2026-12-07, igual que EPGP coloca su bajada en el reinicio): la suma de los apuntes de esa persona escritos antes del inicio de la semana (`v` < inicio). Lo ganado después del reinicio no se rebaja, aunque el oficial pulse el jueves. El recorte nunca pasa del saldo actual, para que nadie baje de 0 (quien gastó después del reinicio se queda en 0).
+   - **Saldo en el reinicio** (corregido el 2026-12-07, igual que EPGP coloca su bajada en el reinicio): la suma de los apuntes de esa persona escritos antes del inicio de la semana (`v` < inicio). Lo ganado después del reinicio no se rebaja, aunque el oficial pulse el jueves. Los apuntes de la bajada de una semana anterior cuentan aunque se escribieran después de este reinicio (una bajada aplicada o completada tarde es de su semana): se reconocen por su id (la marca `ldd` de una semana anterior y la persona), y así el recorte sale del saldo ya rebajado y no es demasiado grande. El recorte nunca pasa del saldo actual, para que nadie baje de 0 (quien gastó después del reinicio se queda en 0).
    - **Ids:** cada apunte tiene el id `LT.OperationId("dkpdecay:" .. inicioDeSemana, nombre)`. Si dos oficiales la aplican, cada persona recibe un único apunte: el segundo ve que ya existe y no lo escribe.
    - **Marca de semana:** un registro `ldd` (id `"d" .. inicioDeSemana`, campos `at` y `x`) marca la semana como hecha. Se escribe antes que los apuntes, y cualquier oficial puede rescribir esa marca.
    - **Bajada a medias se completa** (corregido el 2026-12-07): si la marca ya está pero faltan apuntes (el cliente que la aplicó se cortó a medias), otro clic escribe solo los que faltan, con el % de la marca, sin duplicar ninguno (los ids son deterministas). Solo devuelve «ya aplicada» si están la marca y todos los apuntes debidos, o no se debe nada. `DR.DecayPending(inicio)` dice a quién le falta su apunte.
@@ -113,7 +113,7 @@ Con el simulador:
 - **Suma cero:** el reparto exacto con el resto por orden alfabético, las tres opciones de «entre quién», nadie con quien repartir, sin duplicar al reintentar, cancelar o corregir deshace las partes, y funciona con puja y con precio fijo.
 - **Bajada:**
   - el apunte por persona y el redondeo;
-  - lo ganado después del reinicio no se rebaja; quien gastó después del reinicio no baja de 0;
+  - lo ganado después del reinicio no se rebaja; quien gastó después del reinicio no baja de 0; la bajada de la semana anterior aplicada tarde sí cuenta en el saldo del reinicio;
   - una semana a medias (marca y solo algunos apuntes) se completa con otro clic sin duplicados, con el % de la marca, y la página de Reglas lo dice;
   - una sola por semana aunque la pulsen dos oficiales;
   - el aviso (Aplicar, Más tarde, Esta semana no), que no sale en EPGP ni dentro de instancias;
