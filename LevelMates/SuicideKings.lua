@@ -14,7 +14,8 @@
 --         order s, which travels in m records numbered q of a group g when it does not fit in one). Every client
 --         replays them in the same order (at, the move's time, then its id), so no version of the list overwrites
 --         another. A win's id comes from its award and a reset part's from its group and number, so any officer may
---         write the same one again; a withdrawn win stays withdrawn.
+--         write the same one again; a withdrawn win stays withdrawn (an officer's client that hears a withdrawal older
+--         than the win it holds writes it again, newer).
 -- Data fields are never named id, v, e or o (they travel beside the data). Nothing here sends chat or whispers.
 local _, ns = ...
 local K = {}
@@ -51,12 +52,24 @@ local function shaped(f)
 	if f.k == "reset" then return (f.id == nil or f.id == K.PartId(f.g, f.q)) and tonumber(f.q) <= tonumber(f.m) end
 	return true
 end
+-- A withdrawal older than the live win this client holds (two officers' clocks, or a cancel written before the win
+-- arrived) would be refused by the newer-wins rule: an officer's client writes the withdrawal again (a newer revision),
+-- and every client then takes it. Called from lsk's accept, before the record layer compares revisions.
+local function heardWithdrawn(f)
+	if f.k ~= "win" or tonumber(f.x) ~= 1 or not officer(me()) then return end
+	local rec = S.Get("lsk", f.id)
+	if rec and rec.d.k == "win" and rec.d.x ~= 1 and rec.v >= f.v then K.Unwon(rec.d.n, rec.d.i, rec.d.a) end
+end
 S.Define("lsk", { class = "board", life = K.LIFE, relayMax = 5000,   -- a year of raid nights: whoever joins late replays the same list
 	fields = { k = C.V.oneOf("add", "del", "move", "win", "reset"), n = C.V.text(48), l = C.V.oneOf("main", "os"), at = C.V.int(0, 4000000000), r = C.V.int(0, 1),
 		p = C.V.int(1, 1000), a = C.V.word(24), i = C.V.int(1, 999999), x = C.V.int(0, 1), g = C.V.word(24), q = C.V.int(1, 99), m = C.V.int(1, 99),
 		s = C.V.text(K.PRESENT_MAX) },
 	required = { "k", "at" },
-	accept = function(f, owner) return officer(owner) and shaped(f) end,
+	accept = function(f, owner)
+		if not (officer(owner) and shaped(f)) then return false end
+		heardWithdrawn(f)
+		return true
+	end,
 	-- ordinary moves stay their writer's; any officer may write the same win, reset record or automatic entry again (f,
 	-- the new data: the same kind, name, award, group and number), so two officers end with one copy on every client;
 	-- a withdrawn win stays withdrawn
