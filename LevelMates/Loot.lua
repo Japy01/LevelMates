@@ -107,11 +107,13 @@ function LT.ReservesOpen()
 end
 function LT.OpenReserves()
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
+	if LT.ReservesOpen() then return true end   -- one round at a time: SR+ (SrPlus.lua) knows a round by its opening
 	return S.Put("lro", "round", { on = 1 }) and true or false
 end
 function LT.CloseReserves()
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	if not LT.ReservesOpen() then return false end
+	if ns.SrPlus then ns.SrPlus.Lock() end   -- a round closed before any loot is locked now (SR+'s history)
 	return S.Remove("lro", "round") and true or false
 end
 -- Everyone's live reserves while the round is open: { name, i, t }, by name then item.

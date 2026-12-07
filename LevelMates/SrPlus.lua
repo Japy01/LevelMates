@@ -101,3 +101,41 @@ function SP.RulesText()
 	out[#out + 1] = L["SRP_RULE_TIE_" .. r.tie]
 	return table.concat(out, "\n")
 end
+
+------------------------------------------------------------------ the history, at the round's lock
+-- The open round's period, as the rules count it now: "w" .. the start of the week it opened in (EPGP's reset,
+-- EP.WeekStart), or "r" .. its opening (the round record's revision: the same on every client, new with every round);
+-- nil without an open round.
+function SP.Period()
+	local rec = S.Get("lro", "round")
+	if not (rec and rec.d.on == 1) then return nil end
+	if SP.Rules().per == "round" then return "r" .. rec.v end
+	return "w" .. ns.Epgp.WeekStart(rec.v)
+end
+-- The round's lock (decision 2): the first loot session opened while it is open (mine as the master, or one I hear
+-- as an officer in the group), or an officer closing it, whichever comes first. Then an officer's client writes the
+-- round's history, once: each live reserve within its person's limit, and item 0 for each member of my group with
+-- none (there, nothing reserved). Reserving and taking back before it write nothing, and nothing more is written for
+-- that round after it; a round without loot leaves no history. Each entry only when missing (several officers write
+-- the same ids). Returns how many were written, or false.
+function SP.Lock()
+	if not (SP.Active() and officer(me()) and LT.ReservesOpen()) then return false end
+	local c = ns.char or {}
+	local round = S.Get("lro", "round").v
+	if c.srLocked == round then return false end
+	c.srLocked = round
+	local pd = SP.Period()
+	local n, has = 0, {}
+	local function put(name, item)
+		local id = SP.HistoryId(name, item, pd)
+		if not S.Get("lrh", id) and S.Put("lrh", id, { n = name, i = item, pd = pd }) then n = n + 1 end
+	end
+	for _, r in ipairs(LT.Reserves()) do
+		if not r.over then put(r.name, r.i); has[r.name] = true end
+	end
+	local ok, grouped = pcall(IsInGroup)
+	if ok and ns.Plain(grouped) then
+		for _, name in ipairs(ns.LootRaid.GroupNames()) do if not has[name] then put(name, 0) end end
+	end
+	return n
+end

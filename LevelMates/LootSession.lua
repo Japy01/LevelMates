@@ -77,6 +77,7 @@ local function saveOffer() if ns.char then ns.char.lootOffer = LS.offer end end
 -- too, so the master answers for their own drops.
 function LS.Open(items)
 	if not groupChannel() or not items or #items == 0 then return false end
+	ns.SrPlus.Lock()   -- the first loot of a round of reserves locks it (SR+'s history)
 	local rules = ns.LootRaid.Rules()
 	local s = LS.session
 	if not s then
@@ -346,6 +347,7 @@ function LS.OfferFrom(id, from, mode, minBid, itemIds, timer)
 	ns.Fire("LM_LOOT_SESSION")
 end
 local function onSession(f, from)
+	ns.SrPlus.Lock()   -- an officer in the group locks the round too, should the master's client not write it
 	local ids = {}
 	for id in tostring(f.i):gmatch("%d+") do ids[#ids + 1] = id end
 	LS.OfferFrom(f.s, from, f.m, tonumber(f.b) or 0, ids, f.t)
