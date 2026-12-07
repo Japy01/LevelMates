@@ -10,11 +10,12 @@
 --        the group then, nothing reserved), pd (the period: "w" .. a week's start, or "r" .. the round's opening), rd
 --        (the round's opening: a week may hold several rounds, and only a person's first one counts). Written by
 --        officers' clients once a round (only when missing); its id comes from the name, the item, the period and,
---        in a week, the round, and any officer may write the same one again, so two officers end with one copy. It lives as long as an award (180 days),
---        so a bonus never outlives the award that reset it.
+--        in a week, the round, and any officer may write the same one again, so two officers end with one copy. It
+--        lives as long as an award (180 days), so a bonus never outlives the award that reset it.
 --   llk: the round's lock (decision 2): at (when it locked, the earliest time an officer's client knows) and r (the
 --        round's opening, which the id comes from). Written by the first officer's client that locks the round; any
 --        officer may replace it only with an earlier time, so every copy ends on the earliest lock.
+--   lsu, lsw: a roll with the bonus, a win (below).
 -- Nothing is added to lr, lrl, lro, la or the session's messages (older clients would refuse them whole): older
 -- clients see the reserves as before and roll without a bonus. Nothing here sends chat or whispers.
 local _, ns = ...
@@ -213,9 +214,9 @@ end
 
 ------------------------------------------------------------------ rolls with the bonus
 -- lsu: someone rolled with their bonus for an item in a session (decision 3, spend): n, i, s (the session's id), at
--- (when). Written by the master's client when the item is given, for each reserver who rolled 100; its id comes from the
--- name, the item and the session (u + 16 hex), any officer may write the same one again; officers only; it lives as
--- long as an award. Written whatever the rules say, so turning spending on later counts the rolls already made.
+-- (when). Written by the master's client when the item is given, for each reserver who rolled 100; its id comes from
+-- the name, the item and the session (u + 16 hex), any officer may write the same one again; officers only; it lives
+-- as long as an award. Written whatever the rules say, so turning spending on later counts the rolls already made.
 function SP.UseId(name, item, session) return "u" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(session)) end
 S.Define("lsu", { class = "board", life = SP.HISTORY_LIFE, relayMax = 2000,
 	fields = { n = C.V.text(48), i = C.V.int(1, 999999), s = C.V.word(16), at = C.V.int(0, 4000000000) }, required = { "n", "i", "s", "at" },

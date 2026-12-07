@@ -210,9 +210,10 @@ end
 -- sum of their entries written before it (v < the week's start): points earned after the reset are not cut, however
 -- late the click. An earlier week's decay entry belongs to that week even when it was written after this reset (its
 -- decay applied or completed late): it counts, known by its id (an earlier week's mark, ldd, and the person), so the
--- cut starts from the balance after it. Entries, not a multiplier as in EPGP, so older clients see the same balances. The week's mark (ldd)
--- is written first; each entry's id comes from the week and the person, so a second click writes only the entries
--- still missing (a click that stopped half-way is completed) and two officers end with one entry per person.
+-- cut starts from the balance after it. Entries, not a multiplier as in EPGP, so older clients see the same balances.
+-- The week's mark (ldd) is written first; each entry's id comes from the week and the person, so a second click writes
+-- only the entries still missing (a click that stopped half-way is completed) and two officers end with one entry per
+-- person.
 local function markId(start) return "d" .. tostring(start) end
 -- The mark of the week that started at start, or nil.
 function DR.DecayOf(start) return S.Get("ldd", markId(start)) end
