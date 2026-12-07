@@ -754,7 +754,8 @@ local function Build()
 				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
 				saveReset(P.dk.resetRow)
 			elseif P.draft.mode == "council" or P.draft.mode == "roll" then   -- SR+'s settings (spec 2026-12-07, block 3); a week starts at EPGP's reset
-				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss })
+				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss,
+					grace = tonumber(P.sr.grace:GetText()), spend = P.draft.srSpend, tie = P.draft.srTie })
 				if P.draft.srOn and P.draft.srPer == "week" then saveReset(P.sr.resetRow) end
 			end
 			local dayChanged = before ~= reset()
@@ -923,6 +924,12 @@ local function Build()
 		P.sr.resetRow = resetRow(-182, function(x, isLabel) table.insert(isLabel and P.sr.labels or P.sr.controls, x); table.insert(P.sr.detail, x) end)
 		P.sr.reset, P.sr.day, P.sr.hour = P.sr.resetRow.preset, P.sr.resetRow.day, P.sr.resetRow.hour
 		srLabel(L.SRP_L_MISS, -212, nil, true); P.sr.miss = srPick(-208, L.SRP_L_MISS, "SRP_MISS_", SP.MISSES, "srMiss")
+		P.sr.graceLabel = srLabel(L.SRP_L_GRACE, -238, nil, true); P.sr.grace = srBox(-234, 2)
+		srLabel(L.SRP_L_SPEND, -264, nil, true)
+		P.sr.spend = W.Chip(rp, ""); P.sr.spend:SetPoint("TOPLEFT", EPB, -260); P.sr.spend:SetWidth(60)
+		P.sr.spend:SetScript("OnClick", function() P.draft.srSpend = not P.draft.srSpend; B.RefreshLootRules() end)
+		table.insert(P.sr.controls, P.sr.spend); table.insert(P.sr.detail, P.sr.spend)
+		srLabel(L.SRP_L_TIE, -290, nil, true); P.sr.tie = srPick(-286, L.SRP_L_TIE, "SRP_TIE_", SP.TIES, "srTie")
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -2850,14 +2857,18 @@ function B.RefreshDkpRules(P, d, r, er)
 	P.dk.decayNow:SetEnabled(saved and dr.decay > 0 and (not dec or missing > 0))
 end
 -- The Rules page's SR+ column (spec 2026-12-07, block 3): the draft's choices; the rest only with SR+ on, the reset
--- (day, hour, preset) only when a time is a week.
+-- (day, hour, preset) only when a time is a week, the absences allowed only when something breaks the count.
 function B.RefreshSrRules(P, d, er)
 	P.sr.on:SetChecked(d.srOn); P.sr.on:SetText(d.srOn and L.DKP_ON or L.DKP_OFF)
 	P.sr.per:SetText(L["SRP_PER_" .. d.srPer]); P.sr.miss:SetText(L["SRP_MISS_" .. d.srMiss])
+	P.sr.spend:SetChecked(d.srSpend); P.sr.spend:SetText(d.srSpend and L.DKP_ON or L.DKP_OFF)
+	P.sr.tie:SetText(L["SRP_TIE_" .. d.srTie])
 	B.RefreshResetRow(P.sr.resetRow, d, er)
 	for _, x in ipairs(P.sr.detail) do x:SetShown(d.srOn) end
 	local week = d.srOn and d.srPer == "week"
 	for _, x in ipairs(P.sr.resetRow.all) do x:SetShown(week) end
+	local grace = d.srOn and d.srMiss ~= "keep"
+	P.sr.graceLabel:SetShown(grace); P.sr.grace:SetShown(grace)
 end
 -- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
 function B.RefreshLootRules()
@@ -2875,8 +2886,8 @@ function B.RefreshLootRules()
 		P.draft.pricing, P.draft.winner, P.draft.zeroSum, P.draft.zeroWho = dr.pricing, dr.winner, dr.zeroSum, dr.zeroWho
 		P.dk.os:SetText(tostring(dr.osPct)); P.dk.decay:SetText(tostring(dr.decay))
 		local sr = ns.SrPlus.Rules()
-		P.draft.srOn, P.draft.srPer, P.draft.srMiss = sr.on, sr.per, sr.miss
-		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap))
+		P.draft.srOn, P.draft.srPer, P.draft.srMiss, P.draft.srSpend, P.draft.srTie = sr.on, sr.per, sr.miss, sr.spend, sr.tie
+		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap)); P.sr.grace:SetText(tostring(sr.grace))
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
