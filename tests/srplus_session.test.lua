@@ -2,7 +2,7 @@
 -- those who reserved the item first, by their /roll 100 plus the bonus the master works out ("63 + 20 = 83"), the
 -- rolls it saw before those it did not ("95?"); a tie on the total is marked "roll again" (tie reroll) or goes to the
 -- higher bonus (tie bonus); then reservers without such a roll, then the rest as the mode says, passes last; a second
--- roll keeps the first; Give writes who rolled with the bonus (lsu), which spends it when the rules say so; the card
+-- roll keeps the first (and is marked); Give writes who rolled with the bonus (lsu), which spends it when the rules say so; the card
 -- shows a reserver "Roll (+20)", rolls once and says the total; an item nobody reserved, and a DKP session, go as always
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
@@ -59,7 +59,7 @@ assert(names(rows):find("^Mario,Pedro,") and not rows[1].candidate.srplus.tied a
 -- a second roll keeps the first; a pass goes last
 line("Mario", 99, 100); answer("Mario", "roll", 99, 100); answer("Luis", "pass")
 rows = shown()
-assert(names(rows) == "Mario,Pedro,Sara,Tester,Ana,Luis" and rows[1].resp.text == string.format(L.SRP_TOTAL, "63", 20, 83), "Mario keeps 63; Luis passed: " .. names(rows))
+assert(names(rows) == "Mario,Pedro,Sara,Tester,Ana,Luis" and rows[1].resp.text == string.format(L.SRP_TOTAL, "63", 20, 83) .. " " .. string.format(L.LW_ROLLS_N, 2), "Mario keeps 63, marked as rolled twice; Luis passed: " .. names(rows))
 -- Mario gets it: his bonus starts again; Give writes who rolled with theirs (the seen 100 rolls of reservers)
 assert(LW.Give(rows[1]) and SP.Bonus("Mario", 9101) == 0 and SP.Bonus("Pedro", 9101) == 10, "given to Mario")
 assert(S.Get("lsu", SP.UseId("Mario", 9101, sid)) and S.Get("lsu", SP.UseId("Pedro", 9101, sid)), "Mario and Pedro rolled with their bonus")

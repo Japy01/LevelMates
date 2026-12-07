@@ -1,8 +1,10 @@
 -- Verified rolls (spec 2026-12-07-levelmates-srplus-design, decision 7): the master's client keeps the game's roll
--- lines it sees (name, number, range) for a minute; a roll answer counts as verified only when its line was seen with
--- the same number and range (before the answer, or up to a minute after it), one line for one answer. An unverified
--- roll still shows, marked "63?" with a tooltip, and ranks after the verified ones of its group: in a roll session and
--- at a fixed DKP price decided by a roll. No message changes.
+-- lines it sees while its session runs; for each name, item and range only the first line seen after the item was
+-- offered counts (and no later than a minute after the first answer for it); a roll answer is verified only when its
+-- number is that line's. A re-answer is checked against the same line and never moves the window, so rolling until a
+-- better number comes, or answering first and rolling until the line matches, is not verified; more lines after it are
+-- counted ("×3", with a tooltip). An unverified roll still shows, marked "63?" with a tooltip, and ranks after the
+-- verified ones of its group: in a roll session and at a fixed DKP price decided by a roll. No message changes.
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.guildRoles = { Tester = 2, Ana = 2, Mario = 4, Luis = 4, Sara = 4, Pedro = 4 }; STUB.iAmOfficer = true
@@ -23,12 +25,12 @@ GetLootSlotLink = function() return STUB.items[9101] end
 GetLootSlotInfo = function() return 134400, "x", 1, 0, 4 end
 GetMasterLootCandidate = nil; GiveMasterLoot = nil
 assert(LR.SetRules({ mode = "roll" }))
-STUB.Fire("LOOT_OPENED")
-local sid = LS.session.id
-local function answer(name, r, v, m) STUB.Receive("LVLM2", C.Encode("lb", { s = sid, i = 9101, r = r, v = v or 0, m = m }), "WHISPER", name .. "-Testrealm") end
--- Pedro's line is too old by the time he answers; Mario's comes before his answer; Luis says 99 with no line; Ana's
+-- Pedro's line comes before the item is offered; Mario's comes before his answer; Luis says 99 with no line; Ana's
 -- line is a /roll 50; Sara answers first and her line follows
 line("Pedro", 55, 100)
+STUB.Fire("LOOT_OPENED")
+local sid = LS.session.id
+local function answer(name, r, v, m, item) STUB.Receive("LVLM2", C.Encode("lb", { s = sid, i = item or 9101, r = r, v = v or 0, m = m }), "WHISPER", name .. "-Testrealm") end
 STUB.Advance(70)
 line("Mario", 63, 100); answer("Mario", "roll", 63, 100)
 answer("Luis", "roll", 99, 100)
@@ -48,9 +50,43 @@ assert(table.concat(GameTooltip.lines, " ") == L.LW_ROLL_UNSEEN_TIP, "the toolti
 GameTooltip.lines = {}
 rows[1].respTip.scripts.OnEnter(rows[1].respTip)
 assert(#GameTooltip.lines == 0, "no tooltip on a verified roll")
--- one line, one answer: Mario's line is spent; the same number again is not verified by it
+-- a re-answer is checked against the same first line: the same 63 stays verified; Mario rolls again, 97, and answers
+-- it: not verified, and his answer is marked as rolled twice
 answer("Mario", "roll", 63, 100)
-assert(LS.session.responses[9101].Mario.ok == false, "a line verifies one answer")
+assert(LS.session.responses[9101].Mario.ok == true, "the same roll again: still his first line")
+line("Mario", 97, 100); answer("Mario", "roll", 97, 100)
+assert(LS.session.responses[9101].Mario.ok == false and LS.RollCount(9101, "Mario") == 2, "a second roll's number is not verified")
+rows = shown()
+local mario
+for _, r in ipairs(rows) do if r.candidate.name == "Mario" then mario = r end end
+assert(mario.resp.text == string.format(L.LS_ROLL_UNSEEN, 97, 100) .. " " .. string.format(L.LW_ROLLS_N, 2) and mario.multi, "marked ×2: " .. tostring(mario.resp.text))
+GameTooltip.lines = {}
+mario.respTip.scripts.OnEnter(mario.respTip)
+assert(table.concat(GameTooltip.lines, " ") == L.LW_ROLL_UNSEEN_TIP .. " " .. L.LW_ROLL_MULTI_TIP, "the tooltip says both")
+-- best of three: Luis rolls 20, 97 and 41, then answers 97: only the 20 counts
+LS.session.responses[9101].Luis = nil
+line("Luis", 20, 100); line("Luis", 97, 100); line("Luis", 41, 100)
+answer("Luis", "roll", 97, 100)
+assert(LS.session.responses[9101].Luis.ok == false and LS.RollCount(9101, "Luis") == 3, "the best of three is not verified")
+-- a forged answer, then rolled until the line matches, re-answering on the way: the window is the first answer's
+answer("Pedro", "roll", 100, 100)
+STUB.Advance(50); answer("Pedro", "roll", 100, 100); STUB.Advance(50); line("Pedro", 100, 100)
+assert(LS.session.responses[9101].Pedro.ok ~= true, "forged, then matched later: not verified")
+answer("Pedro", "roll", 100, 100)
+assert(LS.session.responses[9101].Pedro.ok ~= true, "nor by answering again after the line")
+-- an item added later: a line seen before it was offered does not verify an answer for it
+STUB.items[9102] = "|cffa335ee|Hitem:9102::::::::60:::::::|h[Capa]|h|r"; STUB.itemInfo[9102] = { q = 4, il = 66, loc = "INVTYPE_CLOAK" }
+line("Sara", 33, 100)
+assert(LS.Open({ { id = 9102 } }) == sid)
+answer("Sara", "roll", 33, 100, 9102)
+assert(LS.session.responses[9102].Sara.ok == false, "her line came before the cloak was offered")
+line("Sara", 12, 100)
+assert(LS.session.responses[9102].Sara.ok == false, "the first line after the offer is 12, not her 33")
+-- one line, one item: Ana's line taken by the sword does not verify the cloak
+line("Ana", 88, 100); answer("Ana", "roll", 88, 100)
+assert(LS.session.responses[9101].Ana.ok == false, "the sword: her first answer of that range was long before this line")
+answer("Ana", "roll", 88, 100, 9102)
+assert(LS.session.responses[9102].Ana.ok == true, "88 came after the cloak was offered and no item took it yet")
 LS.Close(); STUB.Fire("LOOT_CLOSED")
 
 -- a fixed DKP price decided by a roll: both can pay; Ana's 90 was never seen, Mario's 40 was

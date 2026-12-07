@@ -6,7 +6,7 @@ local KEYS = { "SRP_RULE_ON", "SRP_RULE_ON_NOCAP", "SRP_RULE_week", "SRP_RULE_ro
 	"SRP_RULE_GRACE", "SRP_RULE_NOGRACE", "SRP_RULE_SPEND", "SRP_RULE_TIE_reroll", "SRP_RULE_TIE_bonus", "SRP_RULES_HEAD", "SRP_L_ON", "SRP_L_BONUS",
 	"SRP_L_CAP", "SRP_L_PER", "SRP_L_MISS", "SRP_L_GRACE", "SRP_L_SPEND", "SRP_L_TIE", "SRP_PER_week", "SRP_PER_round", "SRP_MISS_switch",
 	"SRP_MISS_lose", "SRP_MISS_keep", "SRP_TIE_reroll", "SRP_TIE_bonus", "SRP_BTN_ROLL", "SRP_TOTAL", "SRP_PLUS", "SRP_TIED", "SRP_TIE_NOTE",
-	"TIP_SRP_ROLL", "SRP_COL", "SRP_TOOLTIP", "LS_ROLL_UNSEEN", "LW_ROLL_UNSEEN_TIP" }
+	"TIP_SRP_ROLL", "SRP_COL", "SRP_TOOLTIP", "LS_ROLL_UNSEEN", "LW_ROLL_UNSEEN_TIP", "LW_ROLLS_N", "LW_ROLL_MULTI_TIP" }
 local function marks(s) local out = {}; for m in tostring(s):gmatch("%%[sd]") do out[#out + 1] = m end; return table.concat(out) end
 for _, k in ipairs(KEYS) do
 	local en, es = rawget(ns.L, k), ns.LocaleES[k]

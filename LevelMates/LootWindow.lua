@@ -96,7 +96,14 @@ local function build()
 		r.resp = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.resp:SetPoint("LEFT", 226, 0); r.resp:SetWidth(90); r.resp:SetJustifyH("LEFT"); r.resp:SetWordWrap(false)
 		-- over the answer: why a roll is marked "63?" (spec 2026-12-07, block 3)
 		r.respTip = CreateFrame("Button", nil, r); r.respTip:SetAllPoints(r.resp)
-		r.respTip:SetScript("OnEnter", function(self) if r.unseen and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(L.LW_ROLL_UNSEEN_TIP); GameTooltip:Show() end end)
+		-- and why it says "×3": they rolled again
+		r.respTip:SetScript("OnEnter", function(self)
+			if not ((r.unseen or r.multi) and GameTooltip) then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			if r.unseen then GameTooltip:AddLine(L.LW_ROLL_UNSEEN_TIP) end
+			if r.multi then GameTooltip:AddLine(L.LW_ROLL_MULTI_TIP) end
+			GameTooltip:Show()
+		end)
 		r.respTip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 		r.votes = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); r.votes:SetPoint("LEFT", 318, 0); r.votes:SetWidth(18); r.votes:SetJustifyH("RIGHT")
 		r.vote = SK.Button(r)
@@ -244,7 +251,10 @@ function LW.Refresh()
 			r.worn:SetText(il and tostring(il) or "")
 			local answer = answerOf(c.name)
 			local words = LS.WordsOf(answer, LS.session and LS.session.mode)
-			r.resp:SetText(c.srplus and ns.SrPlus.Words(c.srplus, words) or words)   -- a reserver: "63 + 20 = 83"
+			-- the roll lines after the item was offered: more than one, they rolled again ("×3"; the first one counts)
+			local rolls = council and (answer and answer.x or 0) or (answer and LS.RollCount(it.id, c.name) or 0)
+			r.multi = rolls > 1 or nil
+			r.resp:SetText((c.srplus and ns.SrPlus.Words(c.srplus, words) or words) .. (r.multi and (" " .. string.format(L.LW_ROLLS_N, rolls)) or ""))   -- a reserver: "63 + 20 = 83"
 			r.unseen = answer ~= nil and answer.m ~= nil and answer.ok == false
 			if epgp or fixed then   -- the cost of this answer, unless the master typed another for this candidate
 				local response = answer and answer.r == "os" and "os" or "main"

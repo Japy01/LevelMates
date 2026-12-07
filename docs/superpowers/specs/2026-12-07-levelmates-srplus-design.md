@@ -74,8 +74,10 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
 6. **Versiones antiguas:** ven las reservas como siempre, ignoran `lsr`, `lrh` y `lsu` y tiran sin bonus. El bonus y la verificación solo los aplica la ventana del maestro con la versión nueva. Se documenta.
 
 7. **Tiradas verificadas** (toda tirada que ordena la ventana del maestro, no solo las de SR+: modo tirada, SR+, DKP a precio fijo decidido por tirada):
-   - el cliente del maestro guarda las líneas de tirada del juego que ve (`RANDOM_ROLL_RESULT` en `CHAT_MSG_SYSTEM`: nombre, número, rango) durante unos 60 s, unas pocas por nombre;
-   - una respuesta con tirada cuenta como verificada solo si el maestro vio la línea de esa persona con el mismo número y rango, antes de la respuesta o hasta 60 s después; cada línea verifica una sola respuesta;
+   - el cliente del maestro guarda, mientras dura su sesión, las líneas de tirada del juego que ve (`RANDOM_ROLL_RESULT` en `CHAT_MSG_SYSTEM`: nombre, número, rango), numeradas en el orden en que llegan (las 30 últimas por nombre);
+   - **tiene que probar la tirada de ESTA respuesta:** por cada nombre, objeto de la sesión y rango (1-100 en SR+, 1-m en general) solo cuenta **la primera línea** de ese rango vista **después de ofrecerse el objeto** (al abrir la sesión o al añadirlo) que no se haya llevado otro objeto, y como mucho 60 s después de la primera respuesta de ese rango para ese objeto; la respuesta está verificada si su número es el de esa línea. La ventana empieza en la oferta, no en cada respuesta: volver a responder no la reinicia, y se compara con la misma línea. Así, tirar varias veces y responder con la mejor, o responder un número inventado y tirar hasta que salga, no queda verificado;
+   - una respuesta sin línea todavía espera a la suya (sin verificar mientras tanto);
+   - **varias tiradas:** las líneas del mismo rango que siguen a la primera se cuentan y marcan la respuesta («×3», con la tooltip «tiró varias veces por este objeto: solo cuenta la primera tirada desde que se ofreció»); lo verificado sigue siendo la primera línea;
    - una tirada sin verificar se ve, marcada («63?», con la tooltip «tirada no vista por el maestro»), y va detrás de las verificadas de su grupo;
    - no cambia ningún mensaje.
 
@@ -117,7 +119,7 @@ Con el simulador:
   - una asignación lo reinicia, pero no si está cancelada;
   - «se gasta al tirar» con `lsu`;
   - el periodo actual no cuenta, ni los más viejos que la vida del historial.
-- **Tiradas verificadas:** una tirada falsificada sin línea no se verifica; una línea igual la verifica (antes o después de la respuesta); una línea de otro rango no; cada línea, una respuesta.
+- **Tiradas verificadas:** una tirada falsificada sin línea no se verifica; la primera línea tras la oferta la verifica (antes o después de la respuesta); una línea de otro rango no, ni una anterior a la oferta; cada línea, un objeto; la mejor de tres no se verifica; responder primero y tirar hasta acertar tampoco (la ventana es la de la primera respuesta); las tiradas de más se marcan «×N».
 - **Tarjeta y ventana:** «Tirar (+N)», el orden por total con los números, las sin verificar detrás, los dos desempates, `lsu` al asignar.
 - **Vistas:** la columna en Reservas y la tooltip.
 - **Textos:** en los dos idiomas.

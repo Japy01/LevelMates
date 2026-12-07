@@ -89,7 +89,11 @@ function LS.Open(items)
 	end
 	local have = {}
 	for _, id in ipairs(s.items) do have[id] = true end
-	for _, it in ipairs(items) do local id = tostring(it.id); if not have[id] then s.items[#s.items + 1] = id; have[id] = true end end
+	s.offered = s.offered or {}
+	for _, it in ipairs(items) do
+		local id = tostring(it.id)
+		if not have[id] then s.items[#s.items + 1] = id; have[id] = true; s.offered[tonumber(id)] = s.seq or 0 end   -- the roll lines that count come after this
+	end
 	s.deadline = (rules.timer or 0) > 0 and (nowS() + rules.timer) or nil
 	send("ls", { s = s.id, m = s.mode, i = table.concat(s.items, ","), b = s.minBid, t = rules.timer or 0 })
 	LS.OfferFrom(s.id, me(), s.mode, s.minBid, s.items, rules.timer)
@@ -288,23 +292,49 @@ function LS.Close()
 end
 
 ------------------------------------------------------------------ verified rolls
--- The master's client keeps the game's roll lines it sees (spec 2026-12-07, block 3): name, number and range, for
--- LS.SEEN seconds, the last LS.SEEN_MAX per name. A roll answer is verified (ok) when its line was seen with the same
--- number and range: before the answer, or up to LS.SEEN seconds after it; each line verifies one answer. Unverified
--- answers still count, marked and ranked after the verified ones. Nothing goes on the wire.
-LS.SEEN, LS.SEEN_MAX = 60, 5
-local seenRolls = {}   -- [name] = { { v, m, at } }, oldest first
-local function freshSeen(name)
-	local keep = {}
-	for _, x in ipairs(seenRolls[name] or {}) do if GetTime() - x.at <= LS.SEEN then keep[#keep + 1] = x end end
-	seenRolls[name] = keep
-	return keep
+-- The master's client keeps the game's roll lines of others it sees while its session runs (spec 2026-12-07, block
+-- 3): name, number, range and when, numbered in the order seen (s.seq), the last LS.LINES_MAX per name. For each
+-- name, item and range only one line counts: the first one seen after the item was offered (opened or added) that no
+-- other item took, and no later than LS.SEEN seconds after the first answer of that range for the item (a later
+-- answer, a re-answer, never moves that window). The answer is verified (ok) when its number is that line's; a
+-- re-answer is checked against the same line, so rolling again until a better number comes is not verified. An
+-- answer with no line yet waits for it (unverified until then). More lines of the same range after it are counted
+-- (LS.RollCount) and shown. Unverified answers still count, marked and ranked after the verified ones. Nothing goes on
+-- the wire.
+LS.SEEN, LS.LINES_MAX = 60, 30
+local function claimOf(s, item, name, m)
+	s.claims = s.claims or {}
+	s.claims[item] = s.claims[item] or {}
+	local key = name .. ":" .. m
+	local c = s.claims[item][key]
+	if not c then c = { at = GetTime() }; s.claims[item][key] = c end
+	return c
 end
--- A seen line of name with this number and range, taken (true) so it verifies nothing else.
-local function takeSeen(name, v, m)
-	local list = freshSeen(name)
-	for k, x in ipairs(list) do if x.v == v and x.m == m then table.remove(list, k); return true end end
+local function lineOf(s, name, q)
+	for _, x in ipairs(s.lines and s.lines[name] or {}) do if x.q == q then return x end end
+end
+-- Is name's roll answer (v, range m) for item that of the line that counts. The line is taken for the item the
+-- first time it is found.
+local function verify(s, item, name, v, m)
+	local c = claimOf(s, item, name, m)
+	if c.q then local x = lineOf(s, name, c.q); return x ~= nil and x.v == v end
+	local from = s.offered and s.offered[item] or 0
+	for _, x in ipairs(s.lines and s.lines[name] or {}) do
+		if x.m == m and x.q > from and not x.it and not x.tb and x.at <= c.at + LS.SEEN then x.it = item; c.q = x.q; return x.v == v end
+	end
 	return false
+end
+-- How many roll lines of the range name answered with came after item was offered, not taken by another item (nor
+-- as a tie-break): above 1, they rolled again. 0 without a roll answer.
+function LS.RollCount(item, name)
+	local s = LS.session
+	local r = s and s.responses[item] and s.responses[item][name]
+	if not (r and r.m) then return 0 end
+	local from, n = s.offered and s.offered[item] or 0, 0
+	for _, x in ipairs(s.lines and s.lines[name] or {}) do
+		if x.m == r.m and x.q > from and (x.it == nil or x.it == item) and not x.tb then n = n + 1 end
+	end
+	return n
 end
 
 -- At a fixed DKP price decided by a roll, and for a roll on an item SR+ decides (spec 2026-12-07, block 3), someone's
@@ -444,24 +474,31 @@ function LS.HasRolled(item)
 end
 local sys = CreateFrame("Frame")
 sys:RegisterEvent("CHAT_MSG_SYSTEM")
--- The master's side: someone else's line, while my session runs. An answer that came before its line, still
--- unverified and as recent, is verified by it; else the line waits for its answer.
+-- The master's side: someone else's line, while my session runs. Kept, numbered; the oldest answer of that name and
+-- range still waiting for its line (within LS.SEEN of its first answer, the line after the item's offer) takes it.
 local function sawRoll(name, v, lo, hi)
 	local s = LS.session
 	if not s or lo ~= 1 then return end
-	for item, byName in pairs(s.responses) do
-		local r = byName[name]
-		if r and r.ok == false and r.v == v and r.m == hi and GetTime() - (r.t or 0) <= LS.SEEN then
-			r.ok = true
-			local kept = s.rolls and s.rolls[item] and s.rolls[item][name]
-			if kept and kept.v == v and kept.m == hi then kept.ok = true end
-			saveSession(); ns.Fire("LM_LOOT_SESSION")
-			return
-		end
+	s.seq = (s.seq or 0) + 1
+	s.lines = s.lines or {}
+	s.lines[name] = s.lines[name] or {}
+	local list = s.lines[name]
+	local x = { v = v, m = hi, q = s.seq, at = GetTime() }
+	list[#list + 1] = x
+	if #list > LS.LINES_MAX then table.remove(list, 1) end
+	local best, bestItem
+	for item, byKey in pairs(s.claims or {}) do
+		local c = byKey[name .. ":" .. hi]
+		if c and not c.q and GetTime() - c.at <= LS.SEEN and x.q > (s.offered and s.offered[item] or 0) and (not best or c.at < best.at) then best, bestItem = c, item end
 	end
-	local list = freshSeen(name)
-	list[#list + 1] = { v = v, m = hi, at = GetTime() }
-	if #list > LS.SEEN_MAX then table.remove(list, 1) end
+	if best then
+		x.it, best.q = bestItem, x.q
+		local r = s.responses[bestItem] and s.responses[bestItem][name]
+		if r and r.m == hi then r.ok = r.v == v end
+		local kept = s.rolls and s.rolls[bestItem] and s.rolls[bestItem][name]
+		if kept and kept.m == hi then kept.ok = kept.v == v end
+	end
+	saveSession(); ns.Fire("LM_LOOT_SESSION")   -- a verified answer, or one more roll to count
 end
 sys:SetScript("OnEvent", function(_, _, text)
 	freshRolls()
@@ -510,7 +547,7 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 			if not ok then send("ld", { s = s.id, i = f.i, ok = 0, y = why }, name); return end
 		end
 		local fv, fm = tonumber(f.v) or 0, tonumber(f.m)
-		local v, m, ok = firstRoll(s, f.i, name, f.r, fv, fm, function() return takeSeen(name, fv, fm) end)
+		local v, m, ok = firstRoll(s, f.i, name, f.r, fv, fm, function() return verify(s, f.i, name, fv, fm) end)
 		s.responses[f.i] = s.responses[f.i] or {}
 		s.responses[f.i][name] = { r = f.r, v = v, n = f.n, m = m, t = GetTime(), ok = ok }
 		if f.r == "bid" then send("ld", { s = s.id, i = f.i, ok = 1 }, name); tellOutbid(f.i, name) end
