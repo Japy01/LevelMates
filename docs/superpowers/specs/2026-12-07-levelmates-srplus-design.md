@@ -20,6 +20,8 @@ Proyecto 10, bloque 3. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
 
 Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas verificadas, historial al cierre de la ronda, y las opciones `switch`, `grace`, `spend` y `tie`. `lsr`, `lrh` y `lsu` no se han publicado todavía, así que sus campos aún pueden cambiar.
 
+Segunda revisión del 2026-12-07, tras la revisión final del bloque: las reservas van ligadas a la asistencia y al cierre (solo los del grupo, hora del cierre compartida en `llk`, una reserva posterior no cuenta), la tirada verificada es la primera línea desde que se ofrece el objeto (las de más se marcan), el reinicio del bonus tiene su propio registro (`lsw`), el gasto se apunta al entregar (también por botín maestro), el desempate se tira en el chat, el consejo ve las marcas (`lqv`) y con `week` solo cuenta la primera ronda de cada persona en la semana. Ningún registro o mensaje publicado cambia.
+
 1. **SR+: cada vez que reservas el mismo objeto sin que te lo den, tu tirada por él suma un bonus.** Todo se configura en la página de Reglas, en un registro nuevo, `lsr`:
 
    | Ajuste | Valores | Por defecto |
@@ -58,6 +60,8 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
      - un periodo sin ningún `lrh` de P es una ausencia: más de `grace` ausencias seguidas la rompen.
    - **Bonus:** `min(tope, bonus por vez × vueltas)`; con tope 0, sin tope.
    - **Es igual en todos los clientes:** solo depende de registros sincronizados.
+   - **Se guarda en caché** (como las cuentas de EPGP): el historial, las últimas asignaciones, victorias y tiradas gastadas se leen una vez, y cada bonus también, hasta que cambia un registro de botín (`LM_LOOT_CHANGED`, que se oye antes que nadie), cambia la hermandad o pasa un minuto (las semanas y la vida del historial se mueven con el reloj).
+   - **Si cambia el reinicio** (día u hora de EPGP), las semanas de SR+ se mueven con él: una banda puede caer en otra semana y un bonus puede cambiar; el aviso de «reinicio cambiado» lo dice.
 
 4. **Al caer un objeto reservado:**
    - **Tarjeta del jugador:** quien lo reservó ve «Tirar (+20)». La tirada es la del juego (`/roll 100`), una por objeto; la respuesta lleva el número (`lb` con `r = "roll"`, `v` y `m`, que ya existen).
@@ -72,7 +76,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
    - en la tooltip del objeto, «Tu bonus SR+: +20» si tienes bonus por él;
    - en el resumen de reglas, en frases (cada opción).
 
-6. **Versiones antiguas:** ven las reservas como siempre, ignoran `lsr`, `lrh` y `lsu` y tiran sin bonus. El bonus y la verificación solo los aplica la ventana del maestro con la versión nueva. Se documenta.
+6. **Versiones antiguas:** ven las reservas como siempre, ignoran `lsr`, `lrh`, `lsu`, `lsw`, `llk` y `lqv` y tiran sin bonus. El bonus y la verificación solo los aplica la ventana del maestro con la versión nueva. Se documenta.
 
 7. **Tiradas verificadas** (toda tirada que ordena la ventana del maestro, no solo las de SR+: modo tirada, SR+, DKP a precio fijo decidido por tirada):
    - el cliente del maestro guarda, mientras dura su sesión, las líneas de tirada del juego que ve (`RANDOM_ROLL_RESULT` en `CHAT_MSG_SYSTEM`: nombre, número, rango), numeradas en el orden en que llegan (las 30 últimas por nombre);
