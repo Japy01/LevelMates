@@ -1,5 +1,5 @@
 // tests/srplus_sync.net.mjs: SR+ over the guild (spec 2026-12-07-levelmates-srplus-design, Pruebas: "Red"): an
-// officer's settings (every option) reach everyone; in two rounds Cris reserves the sword, and what he reserved and
+// officer's settings (every option) reach everyone; in two rounds Cris reserves the sword, raiding with both officers, and what he reserved and
 // took back before the lock is never written; both officers close the round at once, so both lock it and write its
 // history before hearing each other (Ben's clock two seconds ahead, so his copies are newer), ending with one copy of
 // each entry, the same on both; a roll with the bonus (lsu) written by the master after the first round spends it;
@@ -9,6 +9,10 @@ const net = new Net(['Ana', 'Ben', 'Cris', 'Dan']);
 const fail = (what, got) => { console.error(what, got); process.exit(1); };
 for (const n of ['Ana', 'Ben', 'Cris', 'Dan']) net.run(n, 'STUB.guildRoles = { Ana = 1, Ben = 2, Cris = 4, Dan = 4 }; local _, ns = ...; ns.Roster.InvalidateGuildRoster()');
 net.run('Ana', 'STUB.iAmOfficer = true'); net.run('Ben', 'STUB.iAmOfficer = true; STUB.serverSkew = 2');
+// Ana, Ben and Cris raid together (the lock writes the history of those in the group only)
+for (const n of ['Ana', 'Ben', 'Cris']) net.run(n, `IsInGroup = function() return true end; STUB.groupSize = 3
+local k = 0
+for _, m in ipairs({ "Ana", "Ben", "Cris" }) do if m ~= "${n}" then k = k + 1; STUB.units["party" .. k] = { name = m } end end`);
 net.leave('Dan'); net.advance(5);
 // Ana: a roll, SR+ on, +15 a round, no cap, a switch loses it, 3 absences, rolling spends it, a tie to the higher bonus
 net.run('Ana', `local _, ns = ...
@@ -24,7 +28,7 @@ for (let round = 1; round <= 2; round++) {
   net.advance(5);
   net.run('Cris', 'local _, ns = ...; assert(ns.Loot.Reserve(9103) and ns.Loot.Unreserve(9103) and ns.Loot.Reserve(9101), "Cris reserves")');
   net.advance(10);
-  got = net.run('Ben', 'local _, ns = ...; return #ns.Sync.List("lrh")');
+  got = net.run('Ben', 'local _, ns = ...; local n = 0; for _, r in ipairs(ns.Sync.List("lrh")) do if r.d.n == "Cris" then n = n + 1 end end; return n');
   if (got !== (round - 1)) fail(`round ${round}: nothing written before the lock:`, got);
   net.run('Ana', 'local _, ns = ...; assert(ns.Loot.CloseReserves())');
   net.run('Ben', 'local _, ns = ...; assert(ns.Loot.CloseReserves())');
@@ -41,8 +45,8 @@ const view = `local _, ns = ...
 local SP = ns.SrPlus
 local list, uses = {}, {}
 for _, r in ipairs(ns.Sync.List("lrh")) do
-	assert(r.d.n == "Cris" and r.d.i == 9101 and r.d.pd:sub(1, 1) == "r", "only the sword, in a round")
-	list[#list + 1] = r.id .. "@" .. r.v
+	assert((r.d.n == "Cris" and r.d.i == 9101 or r.d.i == 0 and r.d.n ~= "Cris") and r.d.pd:sub(1, 1) == "r", "only the sword, in a round; the officers there with none")
+	if r.d.n == "Cris" then list[#list + 1] = r.id .. "@" .. r.v end
 end
 for _, r in ipairs(ns.Sync.List("lsu")) do uses[#uses + 1] = r.id .. "@" .. r.v end
 table.sort(list)
@@ -55,7 +59,7 @@ if (got !== a) fail('Cris works out the same:', got + ' vs ' + a);
 // Dan logs in later and gets the same
 net.join('Dan');
 net.run('Dan', 'local _, ns = ...; ns.Roster.Announce()');
-net.advance(20);
+net.advance(40);   // one more record type (llk) to catch up on
 got = net.run('Dan', view);
 if (got !== a) fail('Dan catches up:', got + ' vs ' + a);
 console.log('ok tests/srplus_sync.net.mjs');

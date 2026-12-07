@@ -37,8 +37,10 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
 
 2. **El historial lo apuntan los oficiales, al cierre de la ronda.**
    - **El cierre** (*lock*) de una ronda es lo primero que ocurra de: la primera sesión de botín abierta con la ronda abierta (la del maestro, o una que oye un oficial del grupo), o un oficial que cierra la ronda.
-   - **Qué se apunta:** en ese momento, el cliente de cada oficial escribe un `lrh` por cada reserva viva dentro del límite de su persona (propia o de una lista de oficial), y un `lrh` con objeto 0 («estaba, sin reservar nada») por cada miembro de su grupo sin reservas. Una vez por ronda en cada cliente de oficial; los ids son deterministas, así que varios oficiales convergen.
-   - **Antes del cierre**, reservar y quitar no escribe nada; **después**, nada más se apunta esa ronda (quitar una reserva no borra lo apuntado). **Una ronda sin botín** no deja historial.
+   - **Qué se apunta:** en ese momento, el cliente de cada oficial escribe, **solo para los miembros de su grupo**, un `lrh` por cada reserva que cuenta (ver abajo; propia o de una lista de oficial), y un `lrh` con objeto 0 («estaba, sin reservar nada») por cada miembro del grupo sin reservas que cuenten. Quien reservó y no está en el grupo no recibe nada (no fue a la banda). Un cierre fuera de un grupo (cerrar la ronda lejos de la banda) no escribe nada. Una vez por ronda en cada cliente de oficial; los ids son deterministas, así que varios oficiales convergen.
+   - **Qué reserva cuenta:** una dentro del límite de su persona y hecha **en el cierre o antes** (la revisión del `lr` o del `lrl` ≤ la hora del cierre). Una reserva posterior se sigue viendo como reserva, pero no da prioridad SR+ ni bonus: ni en la ventana del maestro, ni en «Tirar (+N)» de la tarjeta, ni en la columna de Reservas, ni en la tooltip, ni en el historial. Mientras la ronda no se ha cerrado cuentan todas las que están dentro del límite.
+   - **La hora del cierre es compartida:** un registro nuevo, `llk` (id sacado de la apertura de la ronda), con la hora del cierre; lo escribe el primer oficial que cierra, y cualquier oficial puede sustituirlo **solo por una hora anterior** (`may` con los datos nuevos), así que todas las copias acaban en el cierre más temprano. Si a un oficial le llega una copia con una hora anterior pero una revisión más vieja (que la regla de «gana la más nueva» rechazaría), la vuelve a escribir con su hora y una revisión nueva. Un oficial que cierra tarde (entró después del primer botín) usa la hora del `llk` si la tiene, no «ahora». Cada cliente, también el de un miembro, que no puede escribir `llk`, apunta además cuándo vio el cierre, y usa la más temprana de las dos.
+   - **Antes del cierre**, reservar y quitar no escribe nada; **después**, nada más se apunta esa ronda (quitar una reserva no borra lo apuntado). **Una ronda que caduca sin sesión de botín ni cierre** no deja historial; cerrar la ronda también es un cierre.
    - **Por qué así:** cuenta lo que estaba reservado cuando empezó el reparto, no lo que se movió por el camino, y un jugador no puede inflarse el bonus.
    - **El id es determinista** (persona, objeto y periodo). Si lo escriben dos oficiales, queda uno; su `may` deja que un oficial sustituya la copia de otro, solo con los mismos datos.
    - **Periodo:** con `week`, la semana en que se abrió la ronda; con `round`, la apertura de la ronda (la revisión de su registro, igual en todos los clientes).
@@ -93,6 +95,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
   | `tie` | `reroll` o `bonus` |
 
 - **`lrh`** (board, solo oficiales, vida 180 d): un registro por persona, objeto y periodo, escrito al cierre de la ronda. Campos `n` (nombre), `i` (objeto; 0: estaba sin reservar nada) y `pd` (periodo). Id determinista; `may` para oficiales con los mismos datos.
+- **`llk`** (board, solo oficiales, vida la de una ronda, 8 h): el cierre de una ronda. Campos `at` (la hora del cierre, la más temprana que conoce el oficial) y `r` (la apertura de la ronda, de la que sale el id). Id determinista; `may` para oficiales, solo con la misma ronda y una hora igual o anterior.
 - **`lsu`** (board, solo oficiales, vida 180 d): alguien tiró con su bonus por un objeto en una sesión. Campos `n`, `i`, `s` (la sesión) y `at` (cuándo). Id determinista (persona, objeto y sesión); `may` para oficiales con los mismos datos.
 - **Respuesta con tirada:** `lb` con `r = "roll"`, `v` y `m`, que ya existen; sin campos nuevos en mensajes existentes.
 
@@ -105,7 +108,8 @@ Importar desde softres.it, bonus por clase o rol, y SR+ con DKP o EPGP a la vez.
 Con el simulador:
 
 - **Reglas:** valores por defecto, solo oficiales, cada opción y el resumen.
-- **Historial:** se escribe al cierre (primera sesión de botín, sesión oída por un oficial o cierre de la ronda), solo dentro del límite, el objeto 0 para quien estaba sin reservas; antes del cierre no se escribe nada y después tampoco; sin cierre no hay historial; un miembro no puede; dos oficiales dejan una sola copia.
+- **Historial:** se escribe al cierre (primera sesión de botín, sesión oída por un oficial o cierre de la ronda), solo dentro del límite y solo para los del grupo, el objeto 0 para quien estaba sin reservas; un cierre fuera de un grupo no escribe nada; antes del cierre no se escribe nada y después tampoco; sin cierre no hay historial; un miembro no puede; dos oficiales dejan una sola copia.
+- **Cierre compartido:** `llk` converge en la hora más temprana; un oficial que cierra tarde usa esa hora; una reserva posterior al cierre se ve pero no cuenta para SR+ (ventana, tarjeta, Reservas, tooltip).
 - **Cálculo del bonus:**
   - `week` y `round`;
   - `switch`, `lose` y `keep`, con ausencias dentro y fuera de `grace`;

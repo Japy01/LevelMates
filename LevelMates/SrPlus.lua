@@ -11,6 +11,9 @@
 --        Written by officers' clients once a round (only when missing); its id comes from the three, and any officer
 --        may write the same one again, so two officers end with one copy. It lives as long as an award (180 days),
 --        so a bonus never outlives the award that reset it.
+--   llk: the round's lock (decision 2): at (when it locked, the earliest time an officer's client knows) and r (the
+--        round's opening, which the id comes from). Written by the first officer's client that locks the round; any
+--        officer may replace it only with an earlier time, so every copy ends on the earliest lock.
 -- Nothing is added to lr, lrl, lro, la or the session's messages (older clients would refuse them whole): older
 -- clients see the reserves as before and roll without a bonus. Nothing here sends chat or whispers.
 local _, ns = ...
@@ -44,6 +47,27 @@ S.Define("lrh", { class = "board", life = SP.HISTORY_LIFE, relayMax = 5000,   --
 	may = function(rec, who, f)
 		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.n == rec.d.n and tonumber(f.i) == rec.d.i and f.pd == rec.d.pd)
 	end,
+	onChange = changed })
+
+-- The lock's id: from the round's opening (k + 16 hex), the same on every client.
+function SP.LockId(round) return "k" .. S.OwnerRecordId("r" .. string.format("%d", tonumber(round) or 0)) end
+-- An officer's client keeps the earliest lock it hears of: a copy with an earlier time but an older revision would
+-- be refused by the newer-wins rule, so its time is written again here (a newer revision), and every client then
+-- takes it. Called from llk's accept, before the record layer compares revisions.
+local function heardLock(f)
+	if not officer(me()) then return end
+	local rec = S.Get("llk", f.id)
+	if rec and rec.d.at > f.at and rec.v >= f.v then S.Put("llk", f.id, { at = f.at, r = f.r }) end
+end
+S.Define("llk", { class = "board", life = LT.RESERVE_LIFE, relayMax = 20,
+	fields = { at = C.V.int(0, 4000000000), r = C.V.int(0, 4000000000) }, required = { "at", "r" },
+	accept = function(f, owner)
+		if not (officer(owner) and f.id == SP.LockId(f.r)) then return false end
+		heardLock(f)
+		return true
+	end,
+	-- only the same round's lock, at the same time or earlier: the copies converge on the earliest lock
+	may = function(rec, who, f) return officer(who) and f ~= nil and rec.d ~= nil and tonumber(f.r) == rec.d.r and tonumber(f.at) <= rec.d.at end,
 	onChange = changed })
 
 ------------------------------------------------------------------ the rules
@@ -84,7 +108,7 @@ local function srMode(mode) return mode == "council" or mode == "roll" end
 function SP.Active() return SP.Rules().on and srMode(ns.LootRaid.Rules().mode) end
 -- Does SR+ decide this item in a session of this mode: on, a roll or council session, and someone reserved it.
 function SP.Applies(mode, item)
-	return SP.Rules().on and srMode(mode) and #LT.ReservedBy(tonumber(item)) > 0
+	return SP.Rules().on and srMode(mode) and #SP.Reservers(item) > 0
 end
 
 ------------------------------------------------------------------ words
@@ -102,6 +126,41 @@ function SP.RulesText()
 	return table.concat(out, "\n")
 end
 
+------------------------------------------------------------------ who counts as a reserver
+-- When the open round locked (decision 2): the earliest of the shared lock (llk) and the moment this client saw it
+-- lock (a member's client cannot write llk; an officer's may not have it yet inside an instance); nil while the round
+-- is open and unlocked, or without a round.
+function SP.LockAt()
+	local round = S.Get("lro", "round")
+	if not (round and round.d.on == 1) then return nil end
+	local rec = S.Get("llk", SP.LockId(round.v))
+	local at = rec and rec.d.r == round.v and rec.d.at or nil
+	local seen = ns.char and ns.char.srSeen
+	if seen and seen.r == round.v and (not at or seen.at < at) then at = seen.at end
+	return at
+end
+-- Does a reserve (LT.Reserves' { name, i, t, over }) count for SR+: within its person's limit and made by the lock
+-- (every reserve counts until the round locks). at: the lock (default: the open round's). A later reserve still shows
+-- as a reserve, with no SR+ priority and no bonus.
+function SP.Counts(r, at)
+	if at == nil then at = SP.LockAt() end
+	return not r.over and (not at or (r.t or 0) <= at)
+end
+-- Who SR+ counts as reserving item, by name: what the window, the card, the spending and the history go by.
+function SP.Reservers(item)
+	item = tonumber(item)
+	local at, names = SP.LockAt(), {}
+	for _, r in ipairs(LT.Reserves()) do if r.i == item and SP.Counts(r, at) then names[#names + 1] = r.name end end
+	table.sort(names)
+	return names
+end
+-- Did name reserve item this round (counted or not), and does it count.
+function SP.ReserveOf(name, item)
+	item = tonumber(item)
+	for _, r in ipairs(LT.Reserves()) do if r.name == name and r.i == item then return true, SP.Counts(r) end end
+	return false, false
+end
+
 ------------------------------------------------------------------ the history, at the round's lock
 -- The open round's period, as the rules count it now: "w" .. the start of the week it opened in (EPGP's reset,
 -- EP.WeekStart), or "r" .. its opening (the round record's revision: the same on every client, new with every round);
@@ -113,30 +172,36 @@ function SP.Period()
 	return "w" .. ns.Epgp.WeekStart(rec.v)
 end
 -- The round's lock (decision 2): the first loot session opened while it is open (mine as the master, or one I hear
--- as an officer in the group), or an officer closing it, whichever comes first. Then an officer's client writes the
--- round's history, once: each live reserve within its person's limit, and item 0 for each member of my group with
--- none (there, nothing reserved). Reserving and taking back before it write nothing, and nothing more is written for
--- that round after it; a round without loot leaves no history. Each entry only when missing (several officers write
--- the same ids). Returns how many were written, or false.
+-- in the group), or an officer closing it, whichever comes first. Every client notes when it saw it (SP.LockAt); an
+-- officer's client also shares it (llk, the earliest it knows: an officer who joins after the first loot and has the
+-- lock goes by its time, not now) and writes the round's history, once: for each member of my group, each reserve
+-- that counts (SP.Counts: within the limit, made by the lock), or item 0 with none (there, nothing reserved). Nobody
+-- outside my group gets an entry, and a lock outside a group (a close away from the raid) writes none. Reserving and
+-- taking back before it write nothing, and nothing more is written for that round after it. Each entry only when
+-- missing (several officers write the same ids). Returns how many were written, or false.
 function SP.Lock()
-	if not (SP.Active() and officer(me()) and LT.ReservesOpen()) then return false end
+	if not (SP.Active() and LT.ReservesOpen()) then return false end
 	local c = ns.char or {}
 	local round = S.Get("lro", "round").v
-	if c.srLocked == round then return false end
+	if not (c.srSeen and c.srSeen.r == round) then c.srSeen = { r = round, at = GetServerTime() } end
+	if not officer(me()) or c.srLocked == round then return false end
 	c.srLocked = round
+	local at = SP.LockAt()
+	local lock = S.Get("llk", SP.LockId(round))
+	if not lock or at < lock.d.at then S.Put("llk", SP.LockId(round), { at = at, r = round }) end
+	local ok, grouped = pcall(IsInGroup)
+	if not (ok and ns.Plain(grouped)) then return 0 end
 	local pd = SP.Period()
-	local n, has = 0, {}
+	local n, has, here = 0, {}, {}
 	local function put(name, item)
 		local id = SP.HistoryId(name, item, pd)
 		if not S.Get("lrh", id) and S.Put("lrh", id, { n = name, i = item, pd = pd }) then n = n + 1 end
 	end
+	for _, name in ipairs(ns.LootRaid.GroupNames()) do here[name] = true end
 	for _, r in ipairs(LT.Reserves()) do
-		if not r.over then put(r.name, r.i); has[r.name] = true end
+		if here[r.name] and SP.Counts(r, at) then put(r.name, r.i); has[r.name] = true end
 	end
-	local ok, grouped = pcall(IsInGroup)
-	if ok and ns.Plain(grouped) then
-		for _, name in ipairs(ns.LootRaid.GroupNames()) do if not has[name] then put(name, 0) end end
-	end
+	for name in pairs(here) do if not has[name] then put(name, 0) end end
 	return n
 end
 
@@ -237,7 +302,7 @@ end
 function SP.Order(list, answerOf, item)
 	local LS = ns.LootSession
 	local reserved = {}
-	for _, n in ipairs(LT.ReservedBy(item)) do reserved[n] = true end
+	for _, n in ipairs(SP.Reservers(item)) do reserved[n] = true end
 	local byBonus = SP.Rules().tie == "bonus"
 	local info = {}
 	for _, c in ipairs(list) do
@@ -296,7 +361,7 @@ end
 function SP.SpendRolls(item, s)
 	if not (s and SP.Applies(s.mode, item)) then return 0 end
 	local n = 0
-	for _, name in ipairs(LT.ReservedBy(item)) do
+	for _, name in ipairs(SP.Reservers(item)) do
 		local a = s.responses[item] and s.responses[item][name]
 		if a and a.r == "roll" and (a.m or 100) == 100 and a.ok and SP.Spend(name, item, s.id) then n = n + 1 end
 	end
@@ -304,10 +369,13 @@ function SP.SpendRolls(item, s)
 end
 
 ------------------------------------------------------------------ the item's tooltip
--- Anywhere in the game, while SR+ is active: "Your SR+ bonus: +20" on an item I have a bonus for.
+-- Anywhere in the game, while SR+ is active: "Your SR+ bonus: +20" on an item I have a bonus for; not on one I
+-- reserved this round past the lock or the limit (it adds nothing tonight).
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
 		if not ns.db or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or type(data) ~= "table" or not data.id or not SP.Active() then return end
+		local reserved, counts = SP.ReserveOf(me(), data.id)
+		if reserved and not counts then return end
 		local bonus = SP.Bonus(me(), data.id)
 		if bonus > 0 then tooltip:AddLine(string.format(L.SRP_TOOLTIP, bonus), 0.4, 1, 0.4) end
 	end)

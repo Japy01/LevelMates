@@ -31,7 +31,7 @@ assert(LR.SetRules({ mode = "roll" }) and SP.SetRules({ on = true, bonus = 10, c
 local W = EP.WeekStart()
 local function put(name, k) local pd = "w" .. (W - k * 604800); assert(S.Put("lrh", SP.HistoryId(name, 9101, pd), { n = name, i = 9101, pd = pd })) end
 put("Mario", 1); put("Mario", 2); put("Tester", 1); put("Tester", 2); put("Pedro", 1)
-for _, n in ipairs({ "Mario", "Luis", "Sara", "Pedro" }) do STUB.Receive("LVLM2", C.Encode("lr", STUB.Rec{ id = "v" .. ns.NameKey(n) .. "9101", i = 9101 }), "GUILD", n .. "-Testrealm") end
+for _, n in ipairs({ "Mario", "Luis", "Sara", "Pedro" }) do STUB.Receive("LVLM2", C.Encode("lr", STUB.Rec{ id = "v" .. ns.NameKey(n) .. "9101", i = 9101, v = GetServerTime() }), "GUILD", n .. "-Testrealm") end
 assert(LT.Reserve(9101))
 assert(SP.Bonus("Mario", 9101) == 20 and SP.Bonus("Pedro", 9101) == 10 and SP.Bonus("Luis", 9101) == 0 and SP.Bonus("Tester", 9101) == 20, "the bonuses")
 

@@ -14,7 +14,8 @@ R.InvalidateGuildRoster()
 STUB.groupSize = 5; IsInGroup = function() return true end; IsInRaid = function() return false end
 for i, n in ipairs({ "Mario", "Ana", "Luis", "Sara" }) do STUB.units["party" .. i] = { name = n } end
 local function sentKind(kind) local n = 0; for _, m in ipairs(STUB.sent) do if C.Decode(m.msg) == kind then n = n + 1 end end; return n end
-local function lr(name, item) STUB.Receive("LVLM2", C.Encode("lr", STUB.Rec{ id = "v" .. ns.NameKey(name) .. item, i = item }), "GUILD", name .. "-Testrealm") end
+-- a reserve made now (STUB.Rec's revisions run a little ahead; a reserve after the lock would not count)
+local function lr(name, item) STUB.Receive("LVLM2", C.Encode("lr", STUB.Rec{ id = "v" .. ns.NameKey(name) .. item, i = item, v = GetServerTime() }), "GUILD", name .. "-Testrealm") end
 local pd
 local function has(name, item, p) return S.Get("lrh", SP.HistoryId(name, item, p or pd)) ~= nil end
 assert(LR.SetRules({ mode = "roll" }) and SP.SetRules({ on = true }) and LT.OpenReserves())

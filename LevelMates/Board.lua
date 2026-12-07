@@ -2322,7 +2322,8 @@ local function FillLoot(list)
 		elseif c and c.reserve then
 			local v = c.reserve
 			r.name:SetText(v.name); r.name:SetTextColor(ClassColor(R.mates[v.name] and R.mates[v.name].class))
-			local bonus = ns.SrPlus.Active() and ns.SrPlus.Bonus(v.name, v.i) or 0   -- SR+ (spec 2026-12-07, block 3): what this reserve adds to the roll
+			-- SR+ (spec 2026-12-07, block 3): what this reserve adds to the roll; none past the lock or the limit
+			local bonus = ns.SrPlus.Active() and ns.SrPlus.Counts(v) and ns.SrPlus.Bonus(v.name, v.i) or 0
 			r.level:SetText(bonus > 0 and ("+" .. bonus) or ""); r.level:SetTextColor(0.4, 1, 0.4)
 			r.zone:SetText(ns.Recipes.Link(v.i) .. (v.b and ("  ·  " .. v.b) or "")); r.zone:SetTextColor(1, 1, 1)
 			r.group:SetText(v.disputed and L.LOOT_DISPUTED or v.over and L.LOOT_OVER_LIMIT or v.name == ns.Me() and L.LOOT_MINE or "")

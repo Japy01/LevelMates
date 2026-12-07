@@ -160,9 +160,10 @@ function LC.Refresh()
 			r.link.text:SetText(link or name or ("#" .. item))
 			local reservers = LT.ReservedBy(item)
 			r.worn:SetText(wornText(item) .. (#reservers > 0 and (" · " .. string.format(L.LC_RESERVED_BY, table.concat(reservers, ", "))) or ""))
-			-- SR+: an item I reserved, in a roll or council session, is my roll with the bonus I see (the master's counts)
+			-- SR+: an item I reserved by the lock and within my limit, in a roll or council session, is my roll with the
+			-- bonus I see (the master's counts); a later reserve rolls as everyone does
 			local srMine = false
-			for _, n in ipairs(reservers) do if n == ns.Me() then srMine = ns.SrPlus.Applies(o.mode, item) end end
+			for _, n in ipairs(ns.SrPlus.Reservers(item)) do if n == ns.Me() then srMine = ns.SrPlus.Applies(o.mode, item) end end
 			local bonus = srMine and ns.SrPlus.Bonus(ns.Me(), item) or 0
 			for _, b in ipairs({ r.bis, r.main, r.minor, r.os, r.tm, r.pass, r.bid, r.roll100, r.roll50, r.roll25, r.withdraw, r.srRoll }) do b:Hide() end
 			r.main:SetText(L.LC_MAIN); r.main:SetWidth(64); r.os:SetText(L.LC_OS); r.os:SetWidth(60)   -- EPGP puts prices on them
