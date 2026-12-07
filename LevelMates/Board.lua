@@ -747,6 +747,9 @@ local function Build()
 				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
 				if P.draft.weekday ~= before then ns.Epgp.SetRules({ weekday = P.draft.weekday }) end
 				dayChanged = before ~= ns.Epgp.Rules().weekday
+			elseif P.draft.mode == "council" or P.draft.mode == "roll" then   -- SR+'s settings (spec 2026-12-07, block 3); a week starts on EPGP's reset day
+				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss })
+				if P.draft.srOn and P.draft.srPer == "week" and P.draft.weekday ~= ns.Epgp.Rules().weekday then ns.Epgp.SetRules({ weekday = P.draft.weekday }) end
 			end
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
@@ -842,6 +845,40 @@ local function Build()
 			B.Refresh()
 		end)
 		P.dk.decayState = dkLabel("", -240)
+		-- SR+ (spec 2026-12-07, block 3): its column in the same place, shown to officers with a roll or the council; it
+		-- starts below the council's answer chips, which reach into it
+		P.sr = { labels = {}, controls = {}, detail = {} }
+		local function srLabel(text, y, font, detail)
+			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
+			table.insert(P.sr.labels, fs); if detail then table.insert(P.sr.detail, fs) end
+			return fs
+		end
+		local function srBox(y, letters)
+			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			table.insert(P.sr.controls, e); table.insert(P.sr.detail, e); return e
+		end
+		local function srPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
+			local b = ns.Skin.Button(rp); b:SetSize(110, 20); b:SetPoint("TOPLEFT", EPB, y)
+			b:SetScript("OnClick", function(self)
+				local options = {}
+				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
+				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
+			end)
+			table.insert(P.sr.controls, b); table.insert(P.sr.detail, b); return b
+		end
+		local SP = ns.SrPlus
+		srLabel(L.SRP_RULES_HEAD, -56, "GameFontNormal")
+		srLabel(L.SRP_L_ON, -82)
+		P.sr.on = W.Chip(rp, ""); P.sr.on:SetPoint("TOPLEFT", EPB, -78); P.sr.on:SetWidth(60)
+		P.sr.on:SetScript("OnClick", function() P.draft.srOn = not P.draft.srOn; B.RefreshLootRules() end)
+		table.insert(P.sr.controls, P.sr.on)
+		srLabel(L.SRP_L_BONUS, -108, nil, true); P.sr.bonus = srBox(-104, 3)
+		srLabel(L.SRP_L_CAP, -134, nil, true); P.sr.cap = srBox(-130, 3)
+		srLabel(L.SRP_L_PER, -160, nil, true); P.sr.per = srPick(-156, L.SRP_L_PER, "SRP_PER_", SP.PERIODS, "srPer")
+		P.sr.dayLabel = srLabel(L.EPGP_L_DAY, -186, nil, true); P.sr.day = srPick(-182, L.EPGP_L_DAY, "EPGP_DAY_", { 1, 2, 3, 4, 5, 6, 7 }, "weekday")
+		srLabel(L.SRP_L_MISS, -212, nil, true); P.sr.miss = srPick(-208, L.SRP_L_MISS, "SRP_MISS_", SP.MISSES, "srMiss")
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -2708,6 +2745,16 @@ function B.RefreshDkpRules(P, d, r, er)
 	P.dk.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or dr.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
 	P.dk.decayNow:SetEnabled(saved and not dec and dr.decay > 0)
 end
+-- The Rules page's SR+ column (spec 2026-12-07, block 3): the draft's choices; the rest only with SR+ on, the reset
+-- day only when a time is a week.
+function B.RefreshSrRules(P, d, er)
+	P.sr.on:SetChecked(d.srOn); P.sr.on:SetText(d.srOn and L.DKP_ON or L.DKP_OFF)
+	P.sr.per:SetText(L["SRP_PER_" .. d.srPer]); P.sr.miss:SetText(L["SRP_MISS_" .. d.srMiss])
+	P.sr.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	for _, x in ipairs(P.sr.detail) do x:SetShown(d.srOn) end
+	local week = d.srOn and d.srPer == "week"
+	P.sr.dayLabel:SetShown(week); P.sr.day:SetShown(week)
+end
 -- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
 function B.RefreshLootRules()
 	local P, LR = B.lootRules, ns.LootRaid
@@ -2723,6 +2770,9 @@ function B.RefreshLootRules()
 		local dr = ns.DkpRules.Rules()
 		P.draft.pricing, P.draft.winner, P.draft.zeroSum, P.draft.zeroWho = dr.pricing, dr.winner, dr.zeroSum, dr.zeroWho
 		P.dk.os:SetText(tostring(dr.osPct)); P.dk.decay:SetText(tostring(dr.decay))
+		local sr = ns.SrPlus.Rules()
+		P.draft.srOn, P.draft.srPer, P.draft.srMiss = sr.on, sr.per, sr.miss
+		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap))
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
@@ -2741,12 +2791,16 @@ function B.RefreshLootRules()
 	-- EPGP's column and DKP's, in the same place: officers, the mode chosen, never both; the summary keeps to the
 	-- left column beside them
 	local showEp, showDk = officer and d.mode == "epgp", officer and d.mode == "dkp"
+	local showSr = officer and (d.mode == "council" or d.mode == "roll")   -- SR+ goes with these two
 	for _, fs in ipairs(P.ep.labels) do fs:SetShown(showEp) end
 	for _, c in ipairs(P.ep.controls) do c:SetShown(showEp) end
 	for _, fs in ipairs(P.dk.labels) do fs:SetShown(showDk) end
 	for _, c in ipairs(P.dk.controls) do c:SetShown(showDk) end
-	P.summary:SetWidth((showEp or showDk) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
+	for _, fs in ipairs(P.sr.labels) do fs:SetShown(showSr) end
+	for _, c in ipairs(P.sr.controls) do c:SetShown(showSr) end
+	P.summary:SetWidth((showEp or showDk or showSr) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
 	if showDk then B.RefreshDkpRules(P, d, r, er) end
+	if showSr then B.RefreshSrRules(P, d, er) end
 	if not showEp then return end
 	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
 	local dec = EP.DecayOf(EP.WeekStart())
