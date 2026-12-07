@@ -2,7 +2,7 @@
 -- tied at the top are marked, and each one's next /roll 100 line after the tie was marked is their tie-break roll
 -- ("tie-break: 55"); the tied are ordered by it; while one of them has not rolled it, or it ties too (another round),
 -- they stay marked, no winner picked. A line from before the tie, from someone not tied, or with tie "bonus" is no
--- tie-break (it counts as one more roll)
+-- tie-break (it counts as one more roll); the master's own answer lines are their items' own
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.guildRoles = { Tester = 2, Ana = 2, Mario = 4, Luis = 4, Pedro = 4 }; STUB.iAmOfficer = true
@@ -90,5 +90,10 @@ line("Mario", 40); answer("Mario", 40, 9102)
 line("Pedro", 40); answer("Pedro", 40, 9102)
 line("Mario", 90)
 assert(not (LS.session.ties and LS.session.ties[9102]) and LS.RollCount(9102, "Mario") == 2, "tie bonus: no tie, Mario's 90 is one more roll")
+-- my own rolls as the master, one for each item from the card: each line is its item's, none counts twice
+assert(LS.StartRoll(9101, 100)); line("Tester", 30)
+assert(LS.StartRoll(9102, 100)); line("Tester", 60)
+assert(LS.session.responses[9101].Tester.v == 30 and LS.session.responses[9102].Tester.v == 60, "my two answers")
+assert(LS.RollCount(9101, "Tester") == 1 and LS.RollCount(9102, "Tester") == 1, "one roll each: " .. LS.RollCount(9101, "Tester") .. "/" .. LS.RollCount(9102, "Tester"))
 LS.Close(); STUB.Fire("LOOT_CLOSED")
 print("ok")

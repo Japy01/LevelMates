@@ -562,18 +562,20 @@ function LS.HasRolled(item)
 end
 local sys = CreateFrame("Frame")
 sys:RegisterEvent("CHAT_MSG_SYSTEM")
--- The master's side: someone else's line, while my session runs. Kept, numbered; the oldest answer of that name and
--- range still waiting for its line (within LS.SEEN of its first answer, the line after the item's offer) takes it.
-local function sawRoll(name, v, lo, hi)
+-- The master's side: a roll line, while my session runs. Kept, numbered; the oldest answer of that name and range
+-- still waiting for its line (within LS.SEEN of its first answer, the line after the item's offer) takes it, else it
+-- may be a tie-break. mine: the item my own roll answers (my line is my answer's, taken by it at once).
+local function sawRoll(name, v, lo, hi, mine)
 	local s = LS.session
 	if not s or lo ~= 1 then return end
 	s.seq = (s.seq or 0) + 1
 	s.lines = s.lines or {}
 	s.lines[name] = s.lines[name] or {}
 	local list = s.lines[name]
-	local x = { v = v, m = hi, q = s.seq, at = GetTime() }
+	local x = { v = v, m = hi, q = s.seq, at = GetTime(), it = mine }
 	list[#list + 1] = x
 	if #list > LS.LINES_MAX then table.remove(list, 1) end
+	if mine then saveSession(); return end
 	local best, bestItem
 	for item, byKey in pairs(s.claims or {}) do
 		local c = byKey[name .. ":" .. hi]
@@ -599,11 +601,11 @@ sys:SetScript("OnEvent", function(_, _, text)
 	if type(text) ~= "string" then return end
 	local who, v, lo, hi = text:match(rollPatternOf())
 	if who and ns.ShortName(who) ~= me() then sawRoll(ns.ShortName(who), tonumber(v), tonumber(lo), tonumber(hi)); return end
-	if who then sawRoll(me(), tonumber(v), tonumber(lo), tonumber(hi)) end   -- mine as the master: counted, and a tie-break (my answers verify themselves)
-	if not pendingRolls[1] then return end
 	if not who then return end
 	local p
 	for k, x in ipairs(pendingRolls) do if x.max == tonumber(hi) then p = table.remove(pendingRolls, k); break end end
+	-- mine as the master: my answer's line (my answers verify themselves), else counted and maybe a tie-break
+	sawRoll(me(), tonumber(v), tonumber(lo), tonumber(hi), p and p.item or nil)
 	local o = LS.offer
 	if not p or not (o and o.id == p.offer) then return end
 	if not p.response then LS.Answer(p.item, "roll", tonumber(v), nil, tonumber(hi)); return end
