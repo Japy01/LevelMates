@@ -38,6 +38,12 @@ S.Define("lk", { class = "board", life = LT.LEDGER_LIFE, relayMax = 5000,   -- a
 		i = C.V.int(1, 999999), g = C.V.word(24), f = C.V.word(24) },
 	required = { "w", "p", "k", "r" },
 	accept = function(f, owner) return officer(owner) end,
+	-- An operation's entry (ka + 16 hex: a boss, a zero-sum share, a DKP decay) has the same id for every officer: any
+	-- officer's newer copy replaces another's, so two officers writing it end with one copy on every client.
+	may = function(rec, who)
+		local id = tostring(rec.id)
+		return rec.o == who or (officer(who) and #id == 18 and id:sub(1, 2) == "ka" and rec.d ~= nil and rec.d.k ~= "spend" and rec.d.k ~= "refund")
+	end,
 	onChange = changed })
 S.Define("la", { class = "board", life = LT.AWARD_LIFE, relayMax = 500,
 	fields = { i = C.V.int(1, 999999), to = C.V.text(48), b = C.V.text(60), en = C.V.int(0, 100000), s = C.V.oneOf("aw", "rc", "eq", "x", "c"),
@@ -233,12 +239,15 @@ function LT.PostAll(names, points, kind, reason, opts)
 	for _, name in ipairs(names or {}) do if LT.Post(name, points, kind, reason, opts) then n = n + 1 end end
 	return n
 end
--- An opposite entry that points to the original; once per entry.
+-- An opposite entry that points to the original; once per entry. A spend's zero-sum shares are taken back with it
+-- (spec 2026-12-07).
 function LT.Refund(entryId, reason)
 	local rec = S.Get("lk", entryId)
 	if not rec then return false, "bad" end
 	for _, r in ipairs(S.List("lk")) do if r.d.f == entryId then return false, "done" end end
-	return LT.Post(rec.d.w, -rec.d.p, "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
+	local id, why = LT.Post(rec.d.w, -rec.d.p, "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
+	if id and rec.d.k == "spend" and ns.DkpRules then ns.DkpRules.UndoShares(entryId, reason) end
+	return id, why
 end
 
 -- The standings as plain text (for Discord): one line each.
@@ -285,8 +294,10 @@ end
 local function award(id) local rec = S.Get("la", id); return rec and rec.d, rec end
 local function put(id, d) return S.Put("la", id, d) end
 -- An item to someone (a click of the master looter or an officer). opts: boss, enc, proof, cost, raid, reason,
--- response (main or os, EPGP), ledger ("dkp" or "ep"; by default the mode's: EPGP charges GP). A DKP cost is a
--- spend entry first: too expensive, nothing happens. An EPGP cost is a GP entry: no balance needed.
+-- response (main or os, EPGP), ledger ("dkp" or "ep"; by default the mode's: EPGP charges GP), zeroSum and askers
+-- (DKP, spec 2026-12-07: nil, the rules' mode decides; true, the session was DKP; "always", a correction of a
+-- shared award; false, never; askers, those who asked in the session). A DKP cost is a spend entry first: too
+-- expensive, nothing happens; with zero-sum on it is then shared out. An EPGP cost is a GP entry: no balance needed.
 function LT.Award(itemId, to, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	opts = opts or {}
@@ -306,6 +317,11 @@ function LT.Award(itemId, to, opts)
 	end
 	local id = newId("a")
 	if not put(id, { i = itemId, to = to, b = opts.boss, en = opts.enc, s = "aw", pf = opts.proof or "manual", c = opts.cost or 0, g = opts.raid, f = opts.ref, k = entry, at = time() }) then return false, "bad" end
+	if entry and ledger ~= "ep" and ns.DkpRules then
+		local zs = opts.zeroSum
+		if zs == nil then zs = ns.LootRaid and ns.LootRaid.Rules().mode == "dkp" end
+		if zs then ns.DkpRules.ZeroSum(entry, { always = zs == "always", askers = opts.askers }) end
+	end
 	return id
 end
 -- An award's cost back, from whichever book charged it (an lk entry, or an le one in EPGP).
@@ -339,7 +355,8 @@ function LT.Correct(id, newTo, reason)
 	if not d or not LT.NEXT[d.s].c then return false end
 	-- The book comes from the entry id (EPGP entries are made with prefix "e", DKP ones "k"): known even if the entry has not synced here.
 	local ledger = d.k and (d.k:sub(1, 1) == "e" and "ep" or "dkp") or nil
-	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger })
+	local shared = ledger == "dkp" and ns.DkpRules and ns.DkpRules.HasShares(d.k)   -- shared before: shared again, to the new winner's others
+	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger, zeroSum = shared and "always" or false })
 	if not n then return false end
 	move(id, "c", { r = reason })
 	if d.k then LT.RefundAny(d.k, reason) end

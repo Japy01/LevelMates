@@ -642,3 +642,4 @@ L.DKP_RULE_ZS_others = "Suma cero: lo que paga el ganador se reparte entre los d
 L.DKP_RULE_ZS_all = "Suma cero: lo que paga el ganador se reparte entre todos los presentes, ganador incluido."
 L.DKP_RULE_ZS_askers = "Suma cero: lo que paga el ganador se reparte entre los que pidieron el objeto y no se lo llevaron."
 L.DKP_RULE_DECAY = "Bajada de DKP: -%d%% cada %s."
+L.DKP_ZS_REASON = "Suma cero · %s"

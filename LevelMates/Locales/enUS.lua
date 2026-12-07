@@ -641,3 +641,4 @@ L.DKP_RULE_ZS_others = "Zero-sum: what the winner pays is shared among the other
 L.DKP_RULE_ZS_all = "Zero-sum: what the winner pays is shared among everyone present, the winner too."
 L.DKP_RULE_ZS_askers = "Zero-sum: what the winner pays is shared among those who asked for the item and did not get it."
 L.DKP_RULE_DECAY = "DKP decay: -%d%% every %s."
+L.DKP_ZS_REASON = "Zero-sum · %s"

@@ -98,3 +98,81 @@ function DR.RulesText(minBid)
 	if r.decay > 0 then out[#out + 1] = string.format(L.DKP_RULE_DECAY, r.decay, L["EPGP_DAY_" .. ns.Epgp.Rules().weekday]) end
 	return table.concat(out, "\n")
 end
+
+------------------------------------------------------------------ zero-sum
+-- Who is here: my group, me first; nobody outside a group (an award typed away from the raid shares nothing).
+local function present()
+	local ok, grouped = pcall(IsInGroup)
+	if not (ok and ns.Plain(grouped)) then return {} end
+	return ns.LootRaid.GroupNames()
+end
+-- Those who asked for an item in a session (any answer but pass), by name: for the askers' option.
+function DR.Askers(byName)
+	local out = {}
+	for name, r in pairs(byName or {}) do if r.r ~= "pass" then out[#out + 1] = name end end
+	table.sort(out)
+	return out
+end
+-- Who gets a share of what the winner paid, by name: others (the group but the winner), all (the winner too),
+-- askers (those who asked and did not win; without a session's answers, as others).
+function DR.Recipients(winner, who, askers)
+	who = who or DR.Rules().zeroWho
+	local list = (who == "askers" and askers) or present()
+	local out, seen = {}, {}
+	for _, name in ipairs(list) do
+		if not seen[name] and (who == "all" or name ~= winner) then seen[name] = true; out[#out + 1] = name end
+	end
+	table.sort(out)
+	return out
+end
+-- A cost split among names: the whole part each, the rest one by one to the first by name, so the shares add up to
+-- the cost exactly. { { name, points } }, by name, shares of 0 left out.
+function DR.Split(cost, names)
+	local out, sorted = {}, {}
+	for i, name in ipairs(names or {}) do sorted[i] = name end
+	local n = #sorted
+	cost = math.floor(tonumber(cost) or 0)
+	if n == 0 or cost <= 0 then return out end
+	table.sort(sorted)
+	local each, rest = math.floor(cost / n), cost % n
+	for i, name in ipairs(sorted) do
+		local p = each + (i <= rest and 1 or 0)
+		if p > 0 then out[#out + 1] = { name = name, points = p } end
+	end
+	return out
+end
+-- A share's id: from the spend and the person, the same on every try.
+function DR.ShareId(spendId, name) return LT.OperationId("zs:" .. spendId, name) end
+-- After a DKP spend (an award's cost): the cost shared out as adj entries, found again by their ids (they carry no
+-- f: an older client's refund check would take a share pointing to the spend for its refund). opts: always (a
+-- correction of a shared award: shared whatever the rule says now), who (default: the rules'), askers (a session's,
+-- see DR.Askers). Returns how many shares are written (a retry finds them written and adds none).
+function DR.ZeroSum(spendId, opts)
+	opts = opts or {}
+	if not (opts.always or DR.Rules().zeroSum) then return 0 end
+	local rec = S.Get("lk", spendId)
+	if not (rec and rec.d.k == "spend" and rec.d.p < 0) then return 0 end
+	local d = rec.d
+	local reason = ns.CutUtf8(string.format(L.DKP_ZS_REASON, d.r), 80)
+	local n = 0
+	for _, s in ipairs(DR.Split(-d.p, DR.Recipients(d.w, opts.who, opts.askers))) do
+		if LT.Post(s.name, s.points, "adj", reason, { item = d.i, raid = d.g, operation = "zs:" .. spendId }) then n = n + 1 end
+	end
+	return n
+end
+-- A spend's shares (live entries): those whose id is the share id of the spend and their person.
+function DR.Shares(spendId)
+	local out = {}
+	for _, rec in ipairs(S.List("lk")) do
+		local d = rec.d
+		if spendId and d.w and d.k ~= "refund" and rec.id == DR.ShareId(spendId, d.w) then out[#out + 1] = rec end
+	end
+	return out
+end
+function DR.HasShares(spendId) return #DR.Shares(spendId) > 0 end
+-- Each share taken back with a refund, once (the refund points to the share: LT.Refund's own check). Returns how many.
+function DR.UndoShares(spendId, reason)
+	local n = 0
+	for _, rec in ipairs(DR.Shares(spendId)) do if LT.Refund(rec.id, reason) then n = n + 1 end end
+	return n
+end
