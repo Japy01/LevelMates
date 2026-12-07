@@ -742,6 +742,11 @@ local function Build()
 				local before = ns.Epgp.Rules().weekday
 				ns.Epgp.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = P.draft.weekday, on = true })
 				dayChanged = before ~= ns.Epgp.Rules().weekday   -- the weeks move: one more decay may fit this week
+			elseif P.draft.mode == "dkp" then   -- DKP's settings (spec 2026-12-07); the reset day is EPGP's too
+				local before = ns.Epgp.Rules().weekday
+				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
+				if P.draft.weekday ~= before then ns.Epgp.SetRules({ weekday = P.draft.weekday }) end
+				dayChanged = before ~= ns.Epgp.Rules().weekday
 			end
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
@@ -796,6 +801,47 @@ local function Build()
 			row.remove:SetHeight(16)
 			P.ep.priceRows[i] = row
 		end
+		-- DKP (spec 2026-12-07): its column in the same place, shown to officers when the mode is DKP
+		P.dk = { labels = {}, controls = {} }
+		local function dkLabel(text, y, font)
+			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
+			table.insert(P.dk.labels, fs); return fs
+		end
+		local function dkBox(y, letters)
+			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			table.insert(P.dk.controls, e); return e
+		end
+		local function dkButton(w, x, y, text, fn)
+			local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetText(text); b:SetScript("OnClick", fn)
+			table.insert(P.dk.controls, b); return b
+		end
+		local function dkPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
+			return dkButton(110, EPB, y, "", function(self)
+				local options = {}
+				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
+				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
+			end)
+		end
+		local DR = ns.DkpRules
+		dkLabel(L.DKP_RULES_HEAD, -4, "GameFontNormal")
+		dkLabel(L.DKP_L_PRICING, -30); P.dk.pricing = dkPick(-26, L.DKP_L_PRICING, "DKP_PRICING_", DR.PRICINGS, "pricing")
+		P.dk.winnerLabel = dkLabel(L.DKP_L_WINNER, -56); P.dk.winner = dkPick(-52, L.DKP_L_WINNER, "DKP_WINNER_", DR.WINNERS, "winner")
+		P.dk.osLabel = dkLabel(L.EPGP_L_OS, -82); P.dk.os = dkBox(-78, 3)
+		dkLabel(L.DKP_L_ZS, -108)
+		P.dk.zs = W.Chip(rp, ""); P.dk.zs:SetPoint("TOPLEFT", EPB, -104); P.dk.zs:SetWidth(60)
+		P.dk.zs:SetScript("OnClick", function() P.draft.zeroSum = not P.draft.zeroSum; B.RefreshLootRules() end)
+		table.insert(P.dk.controls, P.dk.zs)
+		P.dk.zwLabel = dkLabel(L.DKP_L_ZW, -134); P.dk.zw = dkPick(-130, L.DKP_L_ZW, "DKP_ZW_", DR.ZERO_WHO, "zeroWho")
+		dkLabel(L.EPGP_L_DECAY, -160); P.dk.decay = dkBox(-156, 3)
+		dkLabel(L.EPGP_L_DAY, -186); P.dk.day = dkPick(-182, L.EPGP_L_DAY, "EPGP_DAY_", { 1, 2, 3, 4, 5, 6, 7 }, "weekday")
+		P.dk.decayNow = dkButton(170, EPX, -212, L.EPGP_DECAY_NOW, function()
+			local ok, why = ns.DkpRules.ApplyDecay()
+			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.DkpRules.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
+			B.Refresh()
+		end)
+		P.dk.decayState = dkLabel("", -240)
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -2643,6 +2689,25 @@ function B.TurnPage(step)
 	if key then B[key] = (B[key] or 1) + step; B.Refresh() end
 end
 
+-- The Rules page's DKP column (spec 2026-12-07): the draft's choices; who wins and the off-spec percent only at a
+-- fixed price, between whom only with zero-sum on; the decay's button and state follow the saved mode and rules.
+function B.RefreshDkpRules(P, d, r, er)
+	local DR = ns.DkpRules
+	local dr = DR.Rules()
+	P.dk.pricing:SetText(L["DKP_PRICING_" .. d.pricing])
+	P.dk.winner:SetText(L["DKP_WINNER_" .. d.winner])
+	P.dk.zs:SetChecked(d.zeroSum); P.dk.zs:SetText(d.zeroSum and L.DKP_ON or L.DKP_OFF)
+	P.dk.zw:SetText(L["DKP_ZW_" .. d.zeroWho])
+	P.dk.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	local fixed = d.pricing == "fixed"
+	P.dk.winnerLabel:SetShown(fixed); P.dk.winner:SetShown(fixed); P.dk.osLabel:SetShown(fixed); P.dk.os:SetShown(fixed)
+	P.dk.zwLabel:SetShown(d.zeroSum); P.dk.zw:SetShown(d.zeroSum)
+	local saved = r.mode == "dkp"
+	local dec = DR.DecayOf(ns.Epgp.WeekStart())
+	P.dk.decayNow:SetShown(saved); P.dk.decayState:SetShown(saved)
+	P.dk.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or dr.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
+	P.dk.decayNow:SetEnabled(saved and not dec and dr.decay > 0)
+end
 -- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
 function B.RefreshLootRules()
 	local P, LR = B.lootRules, ns.LootRaid
@@ -2655,6 +2720,9 @@ function B.RefreshLootRules()
 		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, weekday = er.weekday, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
 		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
 		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
+		local dr = ns.DkpRules.Rules()
+		P.draft.pricing, P.draft.winner, P.draft.zeroSum, P.draft.zeroWho = dr.pricing, dr.winner, dr.zeroSum, dr.zeroWho
+		P.dk.os:SetText(tostring(dr.osPct)); P.dk.decay:SetText(tostring(dr.decay))
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
@@ -2670,11 +2738,15 @@ function B.RefreshLootRules()
 	P.summary:SetText(LR.RulesSummary())
 	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -270)
 	else P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -4); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -24) end
-	-- EPGP's column: officers, mode EPGP; the summary keeps to the left column beside it
-	local showEp = officer and d.mode == "epgp"
+	-- EPGP's column and DKP's, in the same place: officers, the mode chosen, never both; the summary keeps to the
+	-- left column beside them
+	local showEp, showDk = officer and d.mode == "epgp", officer and d.mode == "dkp"
 	for _, fs in ipairs(P.ep.labels) do fs:SetShown(showEp) end
 	for _, c in ipairs(P.ep.controls) do c:SetShown(showEp) end
-	P.summary:SetWidth(showEp and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
+	for _, fs in ipairs(P.dk.labels) do fs:SetShown(showDk) end
+	for _, c in ipairs(P.dk.controls) do c:SetShown(showDk) end
+	P.summary:SetWidth((showEp or showDk) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
+	if showDk then B.RefreshDkpRules(P, d, r, er) end
 	if not showEp then return end
 	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
 	local dec = EP.DecayOf(EP.WeekStart())

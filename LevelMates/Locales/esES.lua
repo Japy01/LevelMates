@@ -648,3 +648,9 @@ L.DKP_DECAY_ASK = "La bajada semanal de DKP (%s%%) de esta semana está sin apli
 L.LC_MODE_dkpfix = "DKP a precio fijo"
 L.DKP_BTN_MAIN = "Principal (%d DKP)"; L.DKP_BTN_OS = "Secundario (%d DKP)"
 L.DKP_COST_NEEDED = "Este objeto aún no tiene precio conocido: escribe su coste en DKP (0 para darlo gratis)."
+
+L.DKP_RULES_HEAD = "DKP"; L.DKP_L_PRICING = "Cómo se reparte"; L.DKP_L_WINNER = "Quién gana"; L.DKP_L_ZS = "Suma cero"; L.DKP_L_ZW = "Entre quién"
+L.DKP_PRICING_bid = "Puja secreta"; L.DKP_PRICING_fixed = "Precio fijo"
+L.DKP_WINNER_balance = "Más saldo"; L.DKP_WINNER_roll = "Tirada"; L.DKP_WINNER_master = "El maestro"
+L.DKP_ZW_others = "Los demás"; L.DKP_ZW_all = "Todos"; L.DKP_ZW_askers = "Los que lo pidieron"
+L.DKP_ON = "Sí"; L.DKP_OFF = "No"

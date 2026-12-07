@@ -647,3 +647,9 @@ L.DKP_DECAY_ASK = "This week's DKP decay (%s%%) has not been applied. Apply it n
 L.LC_MODE_dkpfix = "DKP, fixed price"
 L.DKP_BTN_MAIN = "Main (%d DKP)"; L.DKP_BTN_OS = "Off-spec (%d DKP)"
 L.DKP_COST_NEEDED = "This item has no known price yet: type its cost in DKP (0 to give it free)."
+
+L.DKP_RULES_HEAD = "DKP"; L.DKP_L_PRICING = "How items go"; L.DKP_L_WINNER = "Who wins"; L.DKP_L_ZS = "Zero-sum"; L.DKP_L_ZW = "Shared among"
+L.DKP_PRICING_bid = "Sealed bid"; L.DKP_PRICING_fixed = "Fixed price"
+L.DKP_WINNER_balance = "Most points"; L.DKP_WINNER_roll = "A roll"; L.DKP_WINNER_master = "The master"
+L.DKP_ZW_others = "The others"; L.DKP_ZW_all = "Everyone"; L.DKP_ZW_askers = "Who asked"
+L.DKP_ON = "On"; L.DKP_OFF = "Off"
