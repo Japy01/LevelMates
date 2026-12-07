@@ -7,13 +7,15 @@ const fail = (what, got) => { console.error(what, got); process.exit(1); };
 for (const n of ['Ana', 'Ben', 'Cris']) net.run(n, 'STUB.guildRoles = { Ana = 1, Ben = 2, Cris = 4 }; local _, ns = ...; ns.Roster.InvalidateGuildRoster()');
 net.run('Ana', 'STUB.iAmOfficer = true'); net.run('Ben', 'STUB.iAmOfficer = true');
 net.leave('Cris'); net.advance(5);
-// Ana: DKP with zero-sum among the others and a 10% decay; Cris has 100 and gets an item for 30 in a group of three
+// Ana: DKP with zero-sum among the others and a 10% decay; last week Cris had 100 and got an item for 30 in a group of three
 net.run('Ana', `local _, ns = ...
 ns.LootRaid.SetRules({ mode = "dkp" }); ns.DkpRules.SetRules({ zeroSum = true, zeroWho = "others", decay = 10 })
 STUB.items[9101] = "|cffa335ee|Hitem:9101::::::::60:::::::|h[Mandoble]|h|r"
 IsInGroup = function() return true end; STUB.groupSize = 3; STUB.units.party1 = { name = "Ben" }; STUB.units.party2 = { name = "Cris" }
+STUB.serverSkew = -7 * 86400   -- last week: the decay cuts the balances at this week's reset
 ns.Loot.Post("Cris", 100, "adj", "inicio")
-ns.Loot.Award(9101, "Cris", { cost = 30, proof = "manual" })`);
+ns.Loot.Award(9101, "Cris", { cost = 30, proof = "manual" })
+STUB.serverSkew = 0`);
 net.advance(5);
 const balances = 'local _, ns = ...; local LT = ns.Loot; return LT.Balance("Ana") .. "|" .. LT.Balance("Ben") .. "|" .. LT.Balance("Cris")';
 let got = net.run('Ben', 'local _, ns = ...; local r = ns.DkpRules.Rules(); return tostring(r.zeroSum) .. "|" .. r.decay .. "|" .. ns.LootRaid.Rules().mode');

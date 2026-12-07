@@ -8,7 +8,7 @@ STUB.guildRoles = { Tester = 2, Ana = 2 }; STUB.iAmOfficer = true
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
 local B, LR, EP, DR, LT, L, R = ns.Board, ns.LootRaid, ns.Epgp, ns.DkpRules, ns.Loot, ns.L, ns.Roster
 R.InvalidateGuildRoster()
-LT.Post("Ana", 50, "adj", "inicio")
+STUB.serverSkew = -7 * 86400; LT.Post("Ana", 50, "adj", "inicio"); STUB.serverSkew = 0   -- last week: cut at this week's reset
 B.Toggle(); B.ShowTab("loot")
 B.lootRulesButton.scripts.OnClick(B.lootRulesButton)
 local P = B.lootRules

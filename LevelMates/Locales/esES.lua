@@ -663,6 +663,7 @@ L.DKP_WINNER_balance = "Más saldo"; L.DKP_WINNER_roll = "Tirada"; L.DKP_WINNER_
 L.DKP_ZW_others = "Los demás"; L.DKP_ZW_all = "Todos"; L.DKP_ZW_askers = "Los que lo pidieron"
 L.DKP_ON = "Sí"; L.DKP_OFF = "No"
 L.DKP_ZS_UNDO_LOW = "%d partes de suma cero no se pudieron devolver (no les llegan los puntos): %s. Ajústalas a mano."
+L.DKP_DECAY_STATE_PART = "Bajada de esta semana: aplicada por %s (%s), faltan %d apuntes; «Aplicar bajada ahora» los escribe."
 
 -- SR+ (spec 2026-12-07, bloque 3)
 L.SRP_RULE_ON = "SR+: cada vez que reservas un objeto y no te lo dan, tu tirada por él suma +%d más (hasta +%d)."

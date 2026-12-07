@@ -2827,7 +2827,8 @@ function B.DraftReset(row)
 	return d.weekday, d.resetHour
 end
 -- The Rules page's DKP column (spec 2026-12-07): the draft's choices; who wins and the off-spec percent only at a
--- fixed price, between whom only with zero-sum on; the decay's button and state follow the saved mode and rules.
+-- fixed price, between whom only with zero-sum on; the decay's button and state follow the saved mode and rules (a
+-- week marked with entries missing says how many and the button completes it).
 function B.RefreshDkpRules(P, d, r, er)
 	local DR = ns.DkpRules
 	local dr = DR.Rules()
@@ -2840,10 +2841,13 @@ function B.RefreshDkpRules(P, d, r, er)
 	P.dk.winnerLabel:SetShown(fixed); P.dk.winner:SetShown(fixed); P.dk.osLabel:SetShown(fixed); P.dk.os:SetShown(fixed)
 	P.dk.zwLabel:SetShown(d.zeroSum); P.dk.zw:SetShown(d.zeroSum)
 	local saved = r.mode == "dkp"
-	local dec = DR.DecayOf(ns.Epgp.WeekStart())
+	local week = ns.Epgp.WeekStart()
+	local dec = DR.DecayOf(week)
+	local missing = (saved and dec) and #DR.DecayPending(week) or 0   -- a click that stopped half-way: the button completes it
 	P.dk.decayNow:SetShown(saved); P.dk.decayState:SetShown(saved)
-	P.dk.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or dr.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
-	P.dk.decayNow:SetEnabled(saved and not dec and dr.decay > 0)
+	if dec and missing > 0 then P.dk.decayState:SetText(string.format(L.DKP_DECAY_STATE_PART, dec.o or "?", date("%d/%m %H:%M", dec.v or 0), missing))
+	else P.dk.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or dr.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF) end
+	P.dk.decayNow:SetEnabled(saved and dr.decay > 0 and (not dec or missing > 0))
 end
 -- The Rules page's SR+ column (spec 2026-12-07, block 3): the draft's choices; the rest only with SR+ on, the reset
 -- (day, hour, preset) only when a time is a week.

@@ -662,6 +662,7 @@ L.DKP_WINNER_balance = "Most points"; L.DKP_WINNER_roll = "A roll"; L.DKP_WINNER
 L.DKP_ZW_others = "The others"; L.DKP_ZW_all = "Everyone"; L.DKP_ZW_askers = "Who asked"
 L.DKP_ON = "On"; L.DKP_OFF = "Off"
 L.DKP_ZS_UNDO_LOW = "%d zero-sum shares could not be taken back (not enough points): %s. Adjust them by hand."
+L.DKP_DECAY_STATE_PART = "This week's decay: applied by %s (%s), %d entries missing; Apply decay now writes them."
 
 -- SR+ (spec 2026-12-07, block 3)
 L.SRP_RULE_ON = "SR+: each time you reserve an item and do not get it, your roll for it gets +%d more (up to +%d)."

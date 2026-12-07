@@ -1,5 +1,5 @@
 -- The weekly DKP decay (spec 2026-12-07, decision 4): an officer's click writes the week's mark (ldd) and then one
--- adj entry per person with points, -floor(balance × % / 100), none when that is 0; once a week (the mark, then
+-- adj entry per person with points at the reset, -floor(balance × % / 100), none when that is 0; once a week (the mark, then
 -- ids made from the week and the person, so a second officer collides); any officer's copy of the mark replaces
 -- another's; the reminder (Apply, Later, Not this week) asks officers in DKP outside instances once a session for
 -- a week, never in EPGP, never in the first minutes after login nor while the ledger is catching up; members cannot
@@ -12,8 +12,10 @@ local DR, LT, LR, EP, R, S, C, L = ns.DkpRules, ns.Loot, ns.LootRaid, ns.Epgp, n
 R.InvalidateGuildRoster()
 local function bal(name) return (LT.Balance(name)) end
 local function decayEntries(start, name) local n = 0; for _, rec in ipairs(S.List("lk")) do if rec.d.w == name and rec.id == LT.OperationId("dkpdecay:" .. start, name) then n = n + 1 end end; return n end
+STUB.serverSkew = -7 * 86400   -- last week: the decay cuts the balances at this week's reset
 LT.Post("Mario", 100, "adj", "inicio"); LT.Post("Luis", 55, "adj", "inicio"); LT.Post("Ana", 9, "adj", "inicio")
 LT.Post("Pedro", 20, "adj", "inicio"); LT.Post("Pedro", -20, "spend", "Casco")
+STUB.serverSkew = 0
 assert(LR.SetRules({ mode = "dkp" }))
 local ok, why = DR.ApplyDecay()
 assert(not ok and why == "off", "0% by default: off")
@@ -29,7 +31,7 @@ assert(mark and mark.d.at == week and mark.d.x == 10 and mark.o == ns.Me(), "the
 ok, why = DR.ApplyDecay()
 assert(not ok and why == "done" and bal("Mario") == 90, "once a week")
 
--- next week: Ana's entry for Mario arrived before her mark; my click writes the mark and collides on Mario (records
+-- next week: Ana's entry for Mario arrived before her mark; my click writes the mark and leaves Mario's be (records
 -- received while the clock is moved carry an expiry far enough ahead: STUB.Rec's is a day)
 STUB.serverSkew = 7 * 86400
 local week2 = EP.WeekStart()

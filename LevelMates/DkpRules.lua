@@ -205,39 +205,64 @@ function DR.UndoShares(spendId, reason)
 end
 
 ------------------------------------------------------------------ the weekly decay
--- One a week, at EPGP's reset (lre.wd and lre.rh, EP.WeekStart): each person with points above 0 gets an adj entry of
--- -floor(balance × percent / 100) (none when that is 0). Entries, not a multiplier as in EPGP, so older clients
--- see the same balances. The week's mark (ldd) is written first; each entry's id comes from the week and the
--- person, so a second officer's click finds the mark ("done") or collides ("conflict") and writes nothing.
+-- One a week, at EPGP's reset (lre.wd and lre.rh, EP.WeekStart): each person with points above 0 at the reset gets an
+-- adj entry of -floor(balance at the reset × percent / 100) (none when that is 0). The balance at the reset is the
+-- sum of their entries written before it (v < the week's start): points earned after the reset are not cut, however
+-- late the click. Entries, not a multiplier as in EPGP, so older clients see the same balances. The week's mark (ldd)
+-- is written first; each entry's id comes from the week and the person, so a second click writes only the entries
+-- still missing (a click that stopped half-way is completed) and two officers end with one entry per person.
 local function markId(start) return "d" .. tostring(start) end
 -- The mark of the week that started at start, or nil.
 function DR.DecayOf(start) return S.Get("ldd", markId(start)) end
--- The decay of the week that started at start (default: this week's), an officer's click. Returns the mark's id and
--- how many entries were written, or false and why ("officer", "off", "done", "bad").
+-- Who the decay of the week that started at start still owes an entry: { { name, cut } }, by name. cut is pct (default:
+-- the week's mark's, else the rules') of the balance at the reset, floored, and never more than the balance now (a
+-- balance never goes below 0); those whose entry for the week is there are left out.
+function DR.DecayPending(start, pct)
+	local mark = DR.DecayOf(start)
+	pct = pct or (mark and mark.d.x) or DR.Rules().decay
+	local at, now = {}, {}
+	for _, rec in ipairs(S.List("lk")) do
+		local d = rec.d
+		now[d.w] = (now[d.w] or 0) + d.p
+		if (rec.v or 0) < start then at[d.w] = (at[d.w] or 0) + d.p end
+	end
+	local out, store = {}, S.Store("lk")
+	for name, total in pairs(at) do
+		local cut = math.min(math.floor(total * pct / 100), now[name] or 0)
+		if cut > 0 and not store[LT.OperationId("dkpdecay:" .. start, name)] then out[#out + 1] = { name = name, cut = cut } end
+	end
+	table.sort(out, function(a, b) return a.name < b.name end)
+	return out
+end
+-- The decay of the week that started at start (default: this week's), an officer's click: the mark when missing, then
+-- every entry still missing (at the mark's percent when the mark was there). Returns the mark's id and how many
+-- entries were written, or false and why ("officer", "off", "done": the mark and every entry are there, "bad").
 function DR.ApplyDecay(start)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	local pct = DR.Rules().decay
 	if pct <= 0 then return false, "off" end
 	start = tonumber(start) or ns.Epgp.WeekStart()
 	local id = markId(start)
-	if S.Get("ldd", id) then return false, "done" end
-	if not S.Put("ldd", id, { at = start, x = pct }) then return false, "bad" end
+	local mark = S.Get("ldd", id)
+	if mark then pct = mark.d.x
+	elseif not S.Put("ldd", id, { at = start, x = pct }) then return false, "bad" end
+	local pending = DR.DecayPending(start, pct)
+	if mark and #pending == 0 then return false, "done" end
 	local reason = string.format(L.DKP_DECAY_REASON, pct)
 	local n = 0
-	for _, s in ipairs(LT.Standings()) do
-		local cut = math.floor(s.total * pct / 100)
-		if cut > 0 and LT.Post(s.name, -cut, "adj", reason, { operation = "dkpdecay:" .. start }) then n = n + 1 end
+	for _, s in ipairs(pending) do
+		if LT.Post(s.name, -s.cut, "adj", reason, { operation = "dkpdecay:" .. start }) then n = n + 1 end
 	end
 	return id, n
 end
--- The decay cuts the balances as they are here when it is applied: never on a ledger still arriving. Not in the
+-- The decay cuts the balances at the reset as this client holds them: never on a ledger still arriving. Not in the
 -- first DR.SETTLE seconds after login (a catch-up may not have started yet) nor while a catch-up of lk is arriving.
 -- DR.loginAt: set at the first LM_WORLD of this session (a test moves it back).
 DR.SETTLE = 300
 DR.loginAt = nil
--- Is the reminder due: an officer outside instances, in DKP, a decay above 0, nobody applied this week's, not
--- silenced here for it, the ledger settled. Returns true and the week's start, or false ("settling" when only the
--- ledger is missing).
+-- Is the reminder due: an officer outside instances, in DKP, a decay above 0, this week's mark missing (a week marked
+-- with entries missing is completed from the Rules page), not silenced here for it, the ledger settled. Returns true
+-- and the week's start, or false ("settling" when only the ledger is missing).
 function DR.DecayDue()
 	if not (DR.Rules().decay > 0 and ns.LootRaid.Rules().mode == "dkp" and officer(me())) then return false end
 	local ok, inside = pcall(IsInInstance)
