@@ -629,11 +629,14 @@ L.EPGP_RULES_HEAD = "EPGP"; L.EPGP_L_DECAY = "Bajada semanal (%)"; L.EPGP_L_BASE
 L.EPGP_DECAY_NOW = "Aplicar bajada ahora"
 L.EPGP_DECAY_STATE_DONE = "Bajada de esta semana: aplicada por %s (%s)."; L.EPGP_DECAY_STATE_DUE = "Bajada de esta semana: sin aplicar."; L.EPGP_DECAY_STATE_OFF = "Bajada semanal desactivada (puesta a 0)."
 L.EPGP_DECAY_NO_done = "La bajada de esta semana ya está aplicada."; L.EPGP_DECAY_NO_off = "La bajada semanal está desactivada (puesta a 0)."; L.EPGP_DECAY_NO_bad = "No se pudo apuntar la bajada."
-L.EPGP_DAY_CHANGED = "Día de reinicio cambiado: las semanas se han movido; revisa la bajada de esta semana antes de aplicar otra."
+L.EPGP_DAY_CHANGED = "Reinicio cambiado: las semanas se han movido; revisa la bajada de esta semana antes de aplicar otra."
 L.EPGP_PRICES_HEAD = "Precios especiales (%d)"; L.EPGP_PRICE_ADD = "Añadir…"; L.EPGP_PRICE_REMOVE = "Quitar"
 L.EPGP_PRICE_ROW = "%s: %d GP (fórmula %s)"
 L.EPGP_PRICE_PROMPT = "Mayús+clic en el objeto y escribe su precio en GP:"
 L.EPGP_PRICE_BAD = "Pon un objeto (mayús+clic o su número) y un número de GP."
+L.EPGP_L_RESET = "Reinicio"; L.EPGP_L_HOUR = "h UTC"; L.EPGP_RESET_CUSTOM = "Personalizado"
+L.EPGP_RESET_eu = "EU: miércoles 07:00 UTC"; L.EPGP_RESET_us = "US: martes 15:00 UTC"; L.EPGP_RESET_SHORT_eu = "EU"; L.EPGP_RESET_SHORT_us = "US"
+L.EPGP_RESET_AT = "%s a las %s UTC"
 
 -- DKP variants (spec 2026-12-07)
 L.DKP_RULE_FIXED = "DKP a precio fijo (tabla de precios de EPGP): %s; el secundario paga el %d%%."

@@ -79,7 +79,7 @@ function SP.RulesText()
 	local r = SP.Rules()
 	if not r.on then return "" end
 	local out = { r.cap > 0 and string.format(L.SRP_RULE_ON, r.bonus, r.cap) or string.format(L.SRP_RULE_ON_NOCAP, r.bonus) }
-	out[2] = r.per == "round" and L.SRP_RULE_round or string.format(L.SRP_RULE_week, L["EPGP_DAY_" .. ns.Epgp.Rules().weekday])
+	out[2] = r.per == "round" and L.SRP_RULE_round or string.format(L.SRP_RULE_week, ns.Epgp.ResetText())
 	out[3] = L["SRP_RULE_" .. r.miss]
 	return table.concat(out, "\n")
 end

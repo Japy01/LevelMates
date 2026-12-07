@@ -17,6 +17,21 @@ assert(EP.WeekStart(1760511600 + 6 * 86400) == 1760511600, "the same week until 
 EP.SetRules({ weekday = 3 })
 assert(EP.WeekStart(1760425200) == 1760425200 and EP.WeekStart(1760425200 - 1) == 1760425200 - 604800, "Tuesday 07:00 with Tuesday as the reset day")
 EP.SetRules({ weekday = 4 })
+-- the reset hour (lre.rh, 0-23 UTC, 07:00 by default): US's Tuesday 15:00 UTC starts its week at 15:00, so Tuesday
+-- 07:00 is still the week before
+assert(EP.Rules().resetHour == 7 and EP.RESET_HOUR == 7, "07:00 UTC by default")
+EP.SetRules({ weekday = 3, resetHour = 15 })
+assert(EP.Rules().resetHour == 15 and S.Get("lre", "rules").d.rh == 15 and EP.Rules().weekday == 3, "the hour kept in rh")
+local tue15 = 1760425200 + 8 * 3600
+assert(EP.WeekStart(tue15) == tue15 and EP.WeekStart(tue15 - 1) == tue15 - 604800 and EP.WeekStart(1760425200) == tue15 - 604800, "Tuesday 15:00 UTC starts the week")
+assert(EP.RulesText():find(string.format(L.EPGP_RESET_AT, L.EPGP_DAY_3, "15:00"), 1, true), "the summary says the hour: " .. EP.RulesText())
+EP.SetRules({ resetHour = 0 })
+assert(EP.Rules().resetHour == 0 and EP.WeekStart(1760400000) == 1760400000, "midnight UTC")
+EP.SetRules({ resetHour = 99 })
+assert(EP.Rules().resetHour == 23, "kept within 0-23")
+EP.SetRules({ weekday = 4, resetHour = 7 })
+assert(not EP.RulesText():find("UTC", 1, true), "07:00: only the day")
+assert(EP.ResetPreset(4, 7) == "eu" and EP.ResetPreset(3, 15) == "us" and EP.ResetPreset(3, 7) == nil, "the region presets")
 
 -- a decay: 10% off EP and GP of everyone so far
 STUB.serverSkew = -7 * 86400   -- written the week before: a decay does not touch entries after its reset

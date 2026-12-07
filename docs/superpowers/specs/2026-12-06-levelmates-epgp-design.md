@@ -55,6 +55,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
    - Si el cliente aún no tiene el nivel del objeto, el precio es «desconocido» y el maestro lo escribe. Nunca se inventa.
 5. **Bajada semanal pulsada por un oficial, con aviso.**
    - El día del reinicio, por defecto el miércoles de EU, a los oficiales les sale un aviso con «Aplicar» y «Esta semana no».
+   - **El reinicio se configura** (día y hora UTC, de 0 a 23; por defecto miércoles a las 07:00 UTC, el de EU). La semana empieza ese día a esa hora (`EP.WeekStart` usa `EP.Rules().resetHour`; `EP.RESET_HOUR = 7` queda como valor por defecto). Es la misma semana para la bajada de EPGP, la bajada de DKP y la «semana» de SR+. Añadido el 2026-12-07: EU y US reinician a horas distintas, y una hermandad US con el reinicio fijo de EU partiría su semana a media banda.
    - «Aplicar» escribe un apunte `decay` cuyo id sale de la semana (`EP.OperationId("decay:" .. inicio de la semana, "*")`): aunque dos oficiales lo pulsen, cuenta uno.
    - «Esta semana no» solo calla el aviso en ese cliente.
    - Si nadie aplica la bajada, el aviso vuelve al entrar hasta que se aplique o se descarte esa semana.
@@ -99,6 +100,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   | `os` | % que paga el secundario | 50 |
   | `me` | EP mínimo | 0 |
   | `wd` | día del reinicio (1 domingo … 7 sábado) | 4, miércoles |
+  | `rh` | hora del reinicio, UTC (0–23) | 7 |
   | `on` | modo EPGP activo (0 o 1) | 0 |
 
 - **El modo EPGP no va en `lru.md`.** `C.Validate` rechaza el registro entero cuando un campo trae un valor que no conoce. Un `md = "epgp"` haría que los clientes antiguos dejaran de recibir también los puntos de jefe y asistencia y la puja mínima. Por eso:
@@ -111,10 +113,10 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 ## Pantallas
 
 - **Reglas** (Hermandad → Botín → Reglas): con el modo EPGP aparece su sección.
-  - Bajada %, GP base, % del secundario, EP mínimo y día del reinicio.
+  - Bajada %, GP base, % del secundario, EP mínimo y el reinicio, en una fila: «Reinicio» con un desplegable de regiones («EU: miércoles 07:00 UTC», que pone `wd` 4 y `rh` 7; «US: martes 15:00 UTC», que pone `wd` 3 y `rh` 15), el desplegable del día para un día propio (el botón de región dice entonces «Personalizado») y una casilla con la hora (0–23, UTC). La misma fila sale en la columna de DKP y en la de SR+ (con «una vez» = semana); las tres escriben en `lre`.
   - **Precios especiales**: mayús+clic en un objeto, su GP y «Quitar»; al lado, el precio que daría la fórmula.
   - «Aplicar bajada ahora»: desactivado con «aplicada por X el día Y» si ya está la de esa semana.
-  - Todos leen el resumen: «EPGP: −10 % cada miércoles, GP base 100, el secundario paga 50 %».
+  - Todos leen el resumen: «EPGP: −10 % cada miércoles, GP base 100, el secundario paga 50 %». Si la hora no es las 07:00, el resumen la dice: «cada martes a las 15:00 UTC» (también en los resúmenes de DKP y SR+).
 - **Saldos**: en modo EPGP las columnas son EP · GP · PR · último apunte, ordenadas por PR.
   - Clic en un nombre: su historial, bajadas incluidas, con el EP y el GP que quedaron tras cada apunte.
   - Los oficiales tienen el apunte manual con EP y/o GP y motivo, a uno o a todo el grupo presente.
@@ -130,7 +132,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
 ## Casos difíciles
 
 - **Orden de los apuntes**: el tablón fecha cada registro con la hora del servidor (`GetServerTime`), la misma para todos los clientes; dos apuntes del mismo segundo se ordenan por id. Una bajada no se coloca en la hora del clic, sino en el **reinicio de su semana** (campo `at`): lo apuntado antes del reinicio se rebaja y lo de después no, aunque el oficial pulse el jueves. Si dos oficiales aplican la misma semana sin verse, las dos copias tienen el mismo id y el mismo `at`, así que todos los clientes calculan lo mismo; además, la copia más reciente de una bajada sustituye a la otra (cualquier oficial puede), y el tablón acaba con una sola.
-- **Día de reinicio cambiado a media semana**: la numeración de semanas se mueve y puede permitir una segunda bajada esa semana. Se avisa en la página de Reglas al cambiar el día.
+- **Reinicio cambiado a media semana** (día u hora): la numeración de semanas se mueve y puede permitir una segunda bajada esa semana. Se avisa en la página de Reglas al cambiar el día o la hora.
 - **Cliente que llega tarde**: recibe el libro completo por la sincronización de siempre y recalcula. Hasta tenerlo, sus saldos pueden ser parciales, igual que con DKP.
 - **El maestro no es oficial**: igual que hoy, solo apunta el líder de banda si es oficial (CHANGELOG 0.8.0). Si no, la asignación sale y un oficial apunta el GP a mano.
 - **Objeto sin precio** (camisa, tabardo o nivel desconocido): la tarjeta no muestra GP y el maestro escribe el coste. Con 0, se asigna sin apunte `gp`.
@@ -164,6 +166,8 @@ Con el simulador (`tests/*.test.lua`, fengari) y la red simulada (`tests/*.net.m
   - el desempate.
 - Bajada:
   - el id por semana;
+  - la semana con otra hora de reinicio (martes a las 15:00 UTC: el martes a las 07:00 aún es la semana anterior) y el resumen con la hora;
+  - el desplegable de regiones pone día y hora;
   - dos oficiales que la aplican escriben un único apunte;
   - el aviso sale el día del reinicio y vuelve al entrar;
   - «Esta semana no» lo calla;

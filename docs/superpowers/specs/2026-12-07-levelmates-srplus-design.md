@@ -25,7 +25,7 @@ Proyecto 10, bloque 3. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
    | SR+ activado | sí / no | no |
    | Bonus por vez | 1–100 | 10 |
    | Tope del bonus | 0 (sin tope) – 500 | 50 |
-   | Qué cuenta como «una vez» | `week` (cada semana, desde el reinicio, con el mismo día que EPGP: `EP.WeekStart`) / `round` (cada ronda de reservas) | `week` |
+   | Qué cuenta como «una vez» | `week` (cada semana, desde el reinicio, con el mismo día y hora que EPGP: `EP.WeekStart`) / `round` (cada ronda de reservas) | `week` |
    | Si una vez no reservas ese objeto | `lose` (se pierde el bonus) / `keep` (se conserva) | `lose` |
 
 2. **El historial lo apuntan los oficiales, no cada jugador.**

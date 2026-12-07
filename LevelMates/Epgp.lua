@@ -6,8 +6,9 @@
 --        adj (±EP and/or ±GP), refund (the opposite of an entry, pointing to it), decay (x percent off everyone's
 --        EP and GP; one a week, its id made from the week, so two officers write the same record).
 --   lgp: an officer's price for one item, over the formula.
---   lre: the EPGP rules: decay %, base GP, what an off-spec win pays (%), minimum EP, the reset weekday, and on,
---        the mode itself (kept out of lru.md: older clients refuse a record with a value they do not know).
+--   lre: the EPGP rules: decay %, base GP, what an off-spec win pays (%), minimum EP, the reset weekday and hour
+--        (UTC), and on, the mode itself (kept out of lru.md: older clients refuse a record with a value they do not
+--        know). The reset is also DKP's decay week and SR+'s week.
 -- Nothing here sends chat or whispers.
 local _, ns = ...
 local EP = {}
@@ -38,7 +39,7 @@ S.Define("lgp", { class = "board", life = EP.LIFE, writerOwns = true, fields = {
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
 S.Define("lre", { class = "board", life = EP.LIFE, writerOwns = true,
-	fields = { dc = C.V.int(0, 100), bg = C.V.int(1, 100000), os = C.V.int(0, 100), me = C.V.int(0, 100000), wd = C.V.int(1, 7), on = C.V.int(0, 1) },
+	fields = { dc = C.V.int(0, 100), bg = C.V.int(1, 100000), os = C.V.int(0, 100), me = C.V.int(0, 100000), wd = C.V.int(1, 7), rh = C.V.int(0, 23), on = C.V.int(0, 1) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
@@ -46,19 +47,27 @@ C.LONG_HOLD.le = true   -- like the DKP book: a raid night is longer than an hou
 -- (the EP and GP fields are ep and gp, never e: a record travels flat beside its id, v and e, its expiry)
 
 ------------------------------------------------------------------ the rules
+EP.RESET_HOUR = 7   -- the reset hour by default: EU's weekly reset, 07:00 UTC
+-- The region presets of the Rules page: EU's reset (Wednesday 07:00 UTC) and US's (Tuesday 15:00 UTC).
+EP.RESET_KEYS, EP.RESETS = { "eu", "us" }, { eu = { wd = 4, rh = 7 }, us = { wd = 3, rh = 15 } }
 -- decay (% a week, 0: none), baseGP, osPct (what an off-spec win pays, % of the price), minEP (under it, behind
--- everyone over it), weekday (the reset: 1 Sunday … 7 Saturday; Wednesday, EU's), on (the mode is EPGP)
+-- everyone over it), weekday (the reset: 1 Sunday … 7 Saturday; Wednesday, EU's), resetHour (UTC, 0-23; 7, EU's),
+-- on (the mode is EPGP)
 function EP.Rules()
 	local rec = S.Get("lre", "rules")
 	local d = rec and rec.d or {}
-	return { decay = d.dc or 10, baseGP = d.bg or 100, osPct = d.os or 50, minEP = d.me or 0, weekday = d.wd or 4, on = d.on == 1 }
+	return { decay = d.dc or 10, baseGP = d.bg or 100, osPct = d.os or 50, minEP = d.me or 0, weekday = d.wd or 4, resetHour = d.rh or EP.RESET_HOUR, on = d.on == 1 }
+end
+-- The preset (a key of EP.RESETS) a reset day and hour are, or nil (a custom reset).
+function EP.ResetPreset(weekday, hour)
+	for _, k in ipairs(EP.RESET_KEYS) do local p = EP.RESETS[k]; if p.wd == weekday and p.rh == hour then return k end end
 end
 local function clamp(v, lo, hi)
 	v = tonumber(v)
 	if not v then return nil end
 	return math.max(lo, math.min(hi, math.floor(v)))
 end
--- Officers only. Any of decay, baseGP, osPct, minEP, weekday, on; the rest stays.
+-- Officers only. Any of decay, baseGP, osPct, minEP, weekday, resetHour, on; the rest stays.
 function EP.SetRules(r)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	r = r or {}
@@ -68,8 +77,9 @@ function EP.SetRules(r)
 	cur.osPct = clamp(r.osPct, 0, 100) or cur.osPct
 	cur.minEP = clamp(r.minEP, 0, 100000) or cur.minEP
 	cur.weekday = clamp(r.weekday, 1, 7) or cur.weekday
+	cur.resetHour = clamp(r.resetHour, 0, 23) or cur.resetHour
 	if r.on ~= nil then cur.on = (r.on == true or r.on == 1) end
-	return S.Put("lre", "rules", { dc = cur.decay, bg = cur.baseGP, os = cur.osPct, me = cur.minEP, wd = cur.weekday, on = cur.on and 1 or 0 }) and true or false
+	return S.Put("lre", "rules", { dc = cur.decay, bg = cur.baseGP, os = cur.osPct, me = cur.minEP, wd = cur.weekday, rh = cur.resetHour, on = cur.on and 1 or 0 }) and true or false
 end
 
 ------------------------------------------------------------------ prices
@@ -243,12 +253,12 @@ end
 function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end
 
 ------------------------------------------------------------------ the decay
-EP.RESET_HOUR = 7   -- EU's weekly reset, UTC
--- The server time at which the week containing t started: weeks start on the rules' weekday at 07:00 UTC. The epoch
--- (1/1/1970) was a Thursday, weekday 5 (1 Sunday … 7 Saturday).
+-- The server time at which the week containing t started: weeks start on the rules' weekday at their reset hour
+-- (UTC; 07:00 by default). The epoch (1/1/1970) was a Thursday, weekday 5 (1 Sunday … 7 Saturday).
 function EP.WeekStart(t)
 	t = t or GetServerTime()
-	local start = ((EP.Rules().weekday - 5) % 7) * 86400 + EP.RESET_HOUR * 3600
+	local r = EP.Rules()
+	local start = ((r.weekday - 5) % 7) * 86400 + r.resetHour * 3600
 	return start + math.floor((t - start) / 604800) * 604800
 end
 local function decayId(start) return EP.OperationId("decay:" .. start, "*") end
@@ -299,10 +309,17 @@ ns.On("LM_WORLD", function()
 end)
 
 ------------------------------------------------------------------ words
+-- The reset in words, for the summaries (EPGP's, DKP's decay, SR+'s week): the day, and its hour when not 07:00 UTC.
+function EP.ResetText(r)
+	r = r or EP.Rules()
+	local day = L["EPGP_DAY_" .. r.weekday]
+	if r.resetHour == EP.RESET_HOUR then return day end
+	return string.format(L.EPGP_RESET_AT, day, string.format("%02d:00", r.resetHour))
+end
 -- The EPGP rules in sentences, for the rules' summary.
 function EP.RulesText()
 	local r = EP.Rules()
-	local out = { r.decay > 0 and string.format(L.EPGP_RULE_TEXT, r.decay, L["EPGP_DAY_" .. r.weekday], r.baseGP, r.osPct) or string.format(L.EPGP_RULE_NODECAY, r.baseGP, r.osPct) }
+	local out = { r.decay > 0 and string.format(L.EPGP_RULE_TEXT, r.decay, EP.ResetText(r), r.baseGP, r.osPct) or string.format(L.EPGP_RULE_NODECAY, r.baseGP, r.osPct) }
 	if r.minEP > 0 then out[#out + 1] = string.format(L.EPGP_RULE_MINEP, r.minEP) end
 	return table.concat(out, "\n")
 end

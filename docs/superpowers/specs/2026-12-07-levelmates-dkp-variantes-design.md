@@ -8,7 +8,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
 - El libro DKP es `lk`. Es solo-añadir, lo escriben los oficiales y el saldo es la suma de los apuntes (`Loot.lua`).
 - EPGP ya aporta dos piezas que aquí se reutilizan:
   - la **tabla de precios**: `EP.Price` y `EP.CostFor`, con la fórmula, los precios especiales `lgp` y el % del secundario;
-  - el **inicio de semana**: `EP.WeekStart`, con el día de reinicio de `lre.wd` a las 07:00 UTC.
+  - el **inicio de semana**: `EP.WeekStart`, con el día de reinicio de `lre.wd` a la hora de `lre.rh` (07:00 UTC por defecto; se configura desde el 2026-12-07, ver la spec de EPGP).
 - Restricciones de compatibilidad, aprendidas en EPGP:
   - Un cliente antiguo rechaza **el registro o mensaje entero** si un campo trae un valor que no conoce (`C.Validate`). Por eso no se tocan los esquemas de `lru`, `lrx` ni `lk`.
   - En los registros, los nombres `id`, `v`, `e` y `o` están reservados.
@@ -64,7 +64,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
    - **Ids:** cada apunte tiene el id `LT.OperationId("dkpdecay:" .. inicioDeSemana, nombre)`. Si dos oficiales la aplican, cada persona recibe un único apunte: el segundo choca ("conflict") y no se escribe.
    - **Marca de semana:** un registro `ldd` (id `"d" .. inicioDeSemana`, campos `at` y `x`) marca la semana como hecha. Se escribe antes que los apuntes, y cualquier oficial puede rescribir esa marca.
    - **Aviso:** el mismo tipo de aviso que EPGP (Aplicar, Más tarde, Esta semana no). Lo ven los oficiales, en modo DKP, con bajada > 0 y fuera de instancias, una vez por sesión y semana.
-   - **Día de reinicio:** el mismo que EPGP (`lre.wd`). La página de Reglas lo muestra también en la columna de DKP.
+   - **Reinicio:** el mismo que EPGP (`lre.wd` y `lre.rh`). La página de Reglas muestra también en la columna de DKP la fila «Reinicio» (regiones EU y US, día y hora UTC).
    - **En la página de Reglas:** botón «Aplicar bajada ahora» y la línea de estado.
 
 ## Registros
@@ -90,7 +90,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
   - «Cómo se reparte», con un desplegable puja / precio fijo;
   - «Quién gana» (más saldo / tirada / el maestro) y «El secundario paga (%)», visibles con precio fijo;
   - casilla «Suma cero» y «Entre quién» (los demás / todos / los que lo pidieron);
-  - bajada semanal (%) y día de reinicio;
+  - bajada semanal (%) y el reinicio (región, día y hora);
   - «Aplicar bajada ahora» y su estado.
 
   El resumen lo dice en frases, por ejemplo: «DKP a precio fijo (tabla de precios EPGP), suma cero, −10 % cada miércoles».

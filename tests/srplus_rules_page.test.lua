@@ -24,7 +24,7 @@ assert(P.sr.on.checked and P.sr.on:GetText() == L.DKP_ON and P.sr.bonus:GetText(
 assert(P.sr.per:IsShown() and P.sr.per:GetText() == L.SRP_PER_week and P.sr.day:IsShown() and P.sr.day:GetText() == L.EPGP_DAY_4 and P.sr.miss:GetText() == L.SRP_MISS_lose, "a week from Wednesday, missing loses it")
 -- a round: no reset day
 P.sr.per.scripts.OnClick(P.sr.per); STUB.MenuEntry(L.SRP_PER_round).cb()
-assert(P.sr.per:GetText() == L.SRP_PER_round and not P.sr.day:IsShown(), "a round: no day")
+assert(P.sr.per:GetText() == L.SRP_PER_round and not P.sr.day:IsShown() and not P.sr.hour:IsShown() and not P.sr.reset:IsShown(), "a round: no reset")
 P.sr.miss.scripts.OnClick(P.sr.miss); STUB.MenuEntry(L.SRP_MISS_keep).cb()
 P.sr.bonus:SetText("15"); P.sr.cap:SetText("0")
 -- a roll: the same column, the draft kept; DKP: DKP's instead
@@ -38,10 +38,16 @@ assert(LR.Rules().mode == "roll" and r.on and r.bonus == 15 and r.cap == 0 and r
 assert(P.summary.text:find(string.format(L.SRP_RULE_ON_NOCAP, 15), 1, true) and P.summary.text:find(L.SRP_RULE_round, 1, true), "the summary: " .. tostring(P.summary.text))
 -- back to a week on Tuesday: the day is EPGP's, written there
 P.sr.per.scripts.OnClick(P.sr.per); STUB.MenuEntry(L.SRP_PER_week).cb()
+assert(P.sr.reset:IsShown() and P.sr.hour:IsShown() and P.sr.hour:GetText() == "7", "a week: the reset, 07:00")
 P.sr.day.scripts.OnClick(P.sr.day); STUB.MenuEntry(L.EPGP_DAY_3).cb()
 P.save.scripts.OnClick(P.save)
-assert(SP.Rules().per == "week" and EP.Rules().weekday == 3 and not EP.Rules().on, "the reset day in EPGP's rules, EPGP still off")
+assert(SP.Rules().per == "week" and EP.Rules().weekday == 3 and EP.Rules().resetHour == 7 and not EP.Rules().on, "the reset day in EPGP's rules, EPGP still off")
 assert(P.summary.text:find(string.format(L.SRP_RULE_week, L.EPGP_DAY_3), 1, true), "Tuesday in the summary")
+-- the US preset: Tuesday at 15:00, said in the summary
+P.sr.reset.scripts.OnClick(P.sr.reset); STUB.MenuEntry(L.EPGP_RESET_us).cb()
+P.save.scripts.OnClick(P.save)
+assert(EP.Rules().weekday == 3 and EP.Rules().resetHour == 15, "US saved from SR+'s column")
+assert(P.summary.text:find(string.format(L.SRP_RULE_week, string.format(L.EPGP_RESET_AT, L.EPGP_DAY_3, "15:00")), 1, true), "the hour in the summary: " .. tostring(P.summary.text))
 -- off again: kept as they were
 P.sr.on.scripts.OnClick(P.sr.on); P.save.scripts.OnClick(P.save)
 assert(not SP.Rules().on and SP.Rules().bonus == 15 and not P.sr.bonus:IsShown(), "off, the numbers kept")

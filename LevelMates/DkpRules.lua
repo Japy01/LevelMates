@@ -95,7 +95,7 @@ function DR.RulesText(minBid)
 	if r.pricing == "fixed" then out[1] = string.format(L.DKP_RULE_FIXED, L["DKP_WIN_" .. r.winner], r.osPct)
 	else out[1] = string.format(L.LOOT_RULE_MINBID, minBid or ns.LootRaid.Rules().minBid) end
 	if r.zeroSum then out[#out + 1] = L["DKP_RULE_ZS_" .. r.zeroWho] end
-	if r.decay > 0 then out[#out + 1] = string.format(L.DKP_RULE_DECAY, r.decay, L["EPGP_DAY_" .. ns.Epgp.Rules().weekday]) end
+	if r.decay > 0 then out[#out + 1] = string.format(L.DKP_RULE_DECAY, r.decay, ns.Epgp.ResetText()) end
 	return table.concat(out, "\n")
 end
 
@@ -203,7 +203,7 @@ function DR.UndoShares(spendId, reason)
 end
 
 ------------------------------------------------------------------ the weekly decay
--- One a week, on EPGP's reset day (lre.wd, EP.WeekStart): each person with points above 0 gets an adj entry of
+-- One a week, at EPGP's reset (lre.wd and lre.rh, EP.WeekStart): each person with points above 0 gets an adj entry of
 -- -floor(balance × percent / 100) (none when that is 0). Entries, not a multiplier as in EPGP, so older clients
 -- see the same balances. The week's mark (ldd) is written first; each entry's id comes from the week and the
 -- person, so a second officer's click finds the mark ("done") or collides ("conflict") and writes nothing.

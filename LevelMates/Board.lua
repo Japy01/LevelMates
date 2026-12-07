@@ -737,20 +737,27 @@ local function Build()
 		P.save = ns.Skin.Button(rp)
 		P.save:SetSize(120, 22); P.save:SetPoint("TOPLEFT", 4, -216); P.save:SetText(L.LOOT_RULE_SAVE)
 		P.save:SetScript("OnClick", function()
-			local dayChanged
-			if P.draft.mode == "epgp" then
-				local before = ns.Epgp.Rules().weekday
-				ns.Epgp.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = P.draft.weekday, on = true })
-				dayChanged = before ~= ns.Epgp.Rules().weekday   -- the weeks move: one more decay may fit this week
-			elseif P.draft.mode == "dkp" then   -- DKP's settings (spec 2026-12-07); the reset day is EPGP's too
-				local before = ns.Epgp.Rules().weekday
-				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
-				if P.draft.weekday ~= before then ns.Epgp.SetRules({ weekday = P.draft.weekday }) end
-				dayChanged = before ~= ns.Epgp.Rules().weekday
-			elseif P.draft.mode == "council" or P.draft.mode == "roll" then   -- SR+'s settings (spec 2026-12-07, block 3); a week starts on EPGP's reset day
-				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss })
-				if P.draft.srOn and P.draft.srPer == "week" and P.draft.weekday ~= ns.Epgp.Rules().weekday then ns.Epgp.SetRules({ weekday = P.draft.weekday }) end
+			-- the reset (day and hour) is EPGP's, written there from whichever column shows it; when it moves, the weeks
+			-- move: one more decay may fit this week
+			local EP = ns.Epgp
+			local function reset() local er = EP.Rules(); return er.weekday * 100 + er.resetHour end
+			local before = reset()
+			local function saveReset(row)
+				local wd, rh = B.DraftReset(row)
+				local er = EP.Rules()
+				if wd ~= er.weekday or rh ~= er.resetHour then EP.SetRules({ weekday = wd, resetHour = rh }) end
 			end
+			if P.draft.mode == "epgp" then
+				local wd, rh = B.DraftReset(P.ep.resetRow)
+				EP.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = wd, resetHour = rh, on = true })
+			elseif P.draft.mode == "dkp" then   -- DKP's settings (spec 2026-12-07); the reset is EPGP's too
+				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
+				saveReset(P.dk.resetRow)
+			elseif P.draft.mode == "council" or P.draft.mode == "roll" then   -- SR+'s settings (spec 2026-12-07, block 3); a week starts at EPGP's reset
+				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss })
+				if P.draft.srOn and P.draft.srPer == "week" then saveReset(P.sr.resetRow) end
+			end
+			local dayChanged = before ~= reset()
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
 			P.draft.loaded = nil
@@ -765,6 +772,44 @@ local function Build()
 		-- EPGP (spec 2026-12-06): its own column on the right, shown to officers when the mode is EPGP
 		P.ep = { labels = {}, controls = {}, priceRows = {} }
 		local EPX, EPB = 470, 640
+		-- The reset (spec 2026-12-06, decision 5), one row in each column that has it: "Reset", a region preset (EU,
+		-- US), the day for a custom one and the hour (UTC). All three write the draft's weekday and resetHour; add puts
+		-- each piece in its column's lists (label or control).
+		local function resetRow(y, add)
+			local row = { all = {} }
+			local function put(x, isLabel) table.insert(row.all, x); add(x, isLabel); return x end
+			local function text(s, x)
+				local fs = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", x, y - 4); fs:SetText(s); fs:SetJustifyH("LEFT")
+				return put(fs, true)
+			end
+			local function button(w, x, fn) local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetScript("OnClick", fn); return put(b) end
+			row.label = text(L.EPGP_L_RESET, EPX)
+			row.preset = button(96, EPX + 70, function(self)
+				local options = {}
+				for _, k in ipairs(ns.Epgp.RESET_KEYS) do options[#options + 1] = { value = k, label = L["EPGP_RESET_" .. k] } end
+				W.PickMenu(self, L.EPGP_L_RESET, options, ns.Epgp.ResetPreset(P.draft.weekday, P.draft.resetHour), function(k)
+					local p = ns.Epgp.RESETS[k]
+					P.draft.weekday, P.draft.resetHour = p.wd, p.rh
+					row.hour:ClearFocus()   -- the box shows the preset's hour (Save reads the box)
+					B.RefreshLootRules()
+				end)
+			end)
+			row.day = button(110, EPB, function(self)
+				local options = {}
+				for d = 1, 7 do options[#options + 1] = { value = d, label = L["EPGP_DAY_" .. d] } end
+				W.PickMenu(self, L.EPGP_L_DAY, options, P.draft.weekday, function(v) P.draft.weekday = v; B.RefreshLootRules() end)
+			end)
+			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(28, 20); e:SetPoint("TOPLEFT", EPB + 118, y); e:SetAutoFocus(false); e:SetMaxLetters(2)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			e:SetScript("OnTextChanged", function(self, typed)   -- typed: the draft follows, so another column shows the same hour
+				local h = typed and tonumber(self:GetText())
+				if h and h >= 0 and h <= 23 then P.draft.resetHour = math.floor(h); row.preset:SetText(B.ResetPresetText(P.draft)) end
+			end)
+			row.hour = put(e)
+			text(L.EPGP_L_HOUR, EPB + 150)
+			return row
+		end
 		local function epLabel(text, y, font)
 			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
 			table.insert(P.ep.labels, fs); return fs
@@ -784,12 +829,8 @@ local function Build()
 		epLabel(L.EPGP_L_BASE, -56); P.ep.base = epBox(-52, 6)
 		epLabel(L.EPGP_L_OS, -82); P.ep.os = epBox(-78, 3)
 		epLabel(L.EPGP_L_MINEP, -108); P.ep.minEP = epBox(-104, 6)
-		epLabel(L.EPGP_L_DAY, -134)
-		P.ep.day = epButton(110, EPB, -130, "", function(self)
-			local options = {}
-			for d = 1, 7 do options[#options + 1] = { value = d, label = L["EPGP_DAY_" .. d] } end
-			W.PickMenu(self, L.EPGP_L_DAY, options, P.draft.weekday, function(v) P.draft.weekday = v; B.RefreshLootRules() end)
-		end)
+		P.ep.resetRow = resetRow(-130, function(x, isLabel) table.insert(isLabel and P.ep.labels or P.ep.controls, x) end)
+		P.ep.reset, P.ep.day, P.ep.hour = P.ep.resetRow.preset, P.ep.resetRow.day, P.ep.resetRow.hour
 		P.ep.decayNow = epButton(170, EPX, -160, L.EPGP_DECAY_NOW, function()
 			local ok, why = ns.Epgp.ApplyDecay()
 			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.Epgp.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
@@ -838,7 +879,8 @@ local function Build()
 		table.insert(P.dk.controls, P.dk.zs)
 		P.dk.zwLabel = dkLabel(L.DKP_L_ZW, -134); P.dk.zw = dkPick(-130, L.DKP_L_ZW, "DKP_ZW_", DR.ZERO_WHO, "zeroWho")
 		dkLabel(L.EPGP_L_DECAY, -160); P.dk.decay = dkBox(-156, 3)
-		dkLabel(L.EPGP_L_DAY, -186); P.dk.day = dkPick(-182, L.EPGP_L_DAY, "EPGP_DAY_", { 1, 2, 3, 4, 5, 6, 7 }, "weekday")
+		P.dk.resetRow = resetRow(-182, function(x, isLabel) table.insert(isLabel and P.dk.labels or P.dk.controls, x) end)
+		P.dk.reset, P.dk.day, P.dk.hour = P.dk.resetRow.preset, P.dk.resetRow.day, P.dk.resetRow.hour
 		P.dk.decayNow = dkButton(170, EPX, -212, L.EPGP_DECAY_NOW, function()
 			local ok, why = ns.DkpRules.ApplyDecay()
 			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.DkpRules.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
@@ -877,7 +919,8 @@ local function Build()
 		srLabel(L.SRP_L_BONUS, -108, nil, true); P.sr.bonus = srBox(-104, 3)
 		srLabel(L.SRP_L_CAP, -134, nil, true); P.sr.cap = srBox(-130, 3)
 		srLabel(L.SRP_L_PER, -160, nil, true); P.sr.per = srPick(-156, L.SRP_L_PER, "SRP_PER_", SP.PERIODS, "srPer")
-		P.sr.dayLabel = srLabel(L.EPGP_L_DAY, -186, nil, true); P.sr.day = srPick(-182, L.EPGP_L_DAY, "EPGP_DAY_", { 1, 2, 3, 4, 5, 6, 7 }, "weekday")
+		P.sr.resetRow = resetRow(-182, function(x, isLabel) table.insert(isLabel and P.sr.labels or P.sr.controls, x); table.insert(P.sr.detail, x) end)
+		P.sr.reset, P.sr.day, P.sr.hour = P.sr.resetRow.preset, P.sr.resetRow.day, P.sr.resetRow.hour
 		srLabel(L.SRP_L_MISS, -212, nil, true); P.sr.miss = srPick(-208, L.SRP_L_MISS, "SRP_MISS_", SP.MISSES, "srMiss")
 	end
 
@@ -2726,6 +2769,24 @@ function B.TurnPage(step)
 	if key then B[key] = (B[key] or 1) + step; B.Refresh() end
 end
 
+-- The reset row of a Rules page column (spec 2026-12-06, decision 5): the draft's day and hour (the hour not while
+-- it is being typed) and the region preset they are, else "Custom".
+function B.ResetPresetText(d)
+	local k = ns.Epgp.ResetPreset(d.weekday, d.resetHour)
+	return k and L["EPGP_RESET_SHORT_" .. k] or L.EPGP_RESET_CUSTOM
+end
+function B.RefreshResetRow(row, d, er)
+	row.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	if not row.hour:HasFocus() then row.hour:SetText(tostring(d.resetHour or er.resetHour)) end
+	row.preset:SetText(B.ResetPresetText(d))
+end
+-- The day and hour to save from a row: the hour as typed in its box (0-23), else the draft's.
+function B.DraftReset(row)
+	local d = B.lootRules.draft
+	local h = tonumber(row.hour:GetText())
+	if h and h >= 0 and h <= 23 then d.resetHour = math.floor(h) end
+	return d.weekday, d.resetHour
+end
 -- The Rules page's DKP column (spec 2026-12-07): the draft's choices; who wins and the off-spec percent only at a
 -- fixed price, between whom only with zero-sum on; the decay's button and state follow the saved mode and rules.
 function B.RefreshDkpRules(P, d, r, er)
@@ -2735,7 +2796,7 @@ function B.RefreshDkpRules(P, d, r, er)
 	P.dk.winner:SetText(L["DKP_WINNER_" .. d.winner])
 	P.dk.zs:SetChecked(d.zeroSum); P.dk.zs:SetText(d.zeroSum and L.DKP_ON or L.DKP_OFF)
 	P.dk.zw:SetText(L["DKP_ZW_" .. d.zeroWho])
-	P.dk.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	B.RefreshResetRow(P.dk.resetRow, d, er)
 	local fixed = d.pricing == "fixed"
 	P.dk.winnerLabel:SetShown(fixed); P.dk.winner:SetShown(fixed); P.dk.osLabel:SetShown(fixed); P.dk.os:SetShown(fixed)
 	P.dk.zwLabel:SetShown(d.zeroSum); P.dk.zw:SetShown(d.zeroSum)
@@ -2746,14 +2807,14 @@ function B.RefreshDkpRules(P, d, r, er)
 	P.dk.decayNow:SetEnabled(saved and not dec and dr.decay > 0)
 end
 -- The Rules page's SR+ column (spec 2026-12-07, block 3): the draft's choices; the rest only with SR+ on, the reset
--- day only when a time is a week.
+-- (day, hour, preset) only when a time is a week.
 function B.RefreshSrRules(P, d, er)
 	P.sr.on:SetChecked(d.srOn); P.sr.on:SetText(d.srOn and L.DKP_ON or L.DKP_OFF)
 	P.sr.per:SetText(L["SRP_PER_" .. d.srPer]); P.sr.miss:SetText(L["SRP_MISS_" .. d.srMiss])
-	P.sr.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	B.RefreshResetRow(P.sr.resetRow, d, er)
 	for _, x in ipairs(P.sr.detail) do x:SetShown(d.srOn) end
 	local week = d.srOn and d.srPer == "week"
-	P.sr.dayLabel:SetShown(week); P.sr.day:SetShown(week)
+	for _, x in ipairs(P.sr.resetRow.all) do x:SetShown(week) end
 end
 -- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
 function B.RefreshLootRules()
@@ -2764,7 +2825,7 @@ function B.RefreshLootRules()
 	local EP = ns.Epgp
 	local er = EP.Rules()
 	if not P.draft.loaded then
-		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, weekday = er.weekday, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
+		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
 		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
 		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
 		local dr = ns.DkpRules.Rules()
@@ -2802,7 +2863,7 @@ function B.RefreshLootRules()
 	if showDk then B.RefreshDkpRules(P, d, r, er) end
 	if showSr then B.RefreshSrRules(P, d, er) end
 	if not showEp then return end
-	P.ep.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
+	B.RefreshResetRow(P.ep.resetRow, d, er)
 	local dec = EP.DecayOf(EP.WeekStart())
 	local saved = r.mode == "epgp"   -- the decay uses the saved rules
 	P.ep.decayNow:SetShown(saved); P.ep.decayState:SetShown(saved)
