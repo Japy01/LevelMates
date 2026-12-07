@@ -139,3 +139,89 @@ function SP.Lock()
 	end
 	return n
 end
+
+------------------------------------------------------------------ rolls with the bonus
+-- lsu: someone rolled with their bonus for an item in a session (decision 3, spend): n, i, s (the session's id), at
+-- (when). Written by the master's client at Give for each reserver whose roll was verified; its id comes from the
+-- name, the item and the session (u + 16 hex), any officer may write the same one again; officers only; it lives as
+-- long as an award. Written whatever the rules say, so turning spending on later counts the rolls already made.
+function SP.UseId(name, item, session) return "u" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(session)) end
+S.Define("lsu", { class = "board", life = SP.HISTORY_LIFE, relayMax = 2000,
+	fields = { n = C.V.text(48), i = C.V.int(1, 999999), s = C.V.word(16), at = C.V.int(0, 4000000000) }, required = { "n", "i", "s", "at" },
+	accept = function(f, owner) return officer(owner) and f.id == SP.UseId(f.n, f.i, f.s) end,
+	may = function(rec, who, f)
+		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.n == rec.d.n and tonumber(f.i) == rec.d.i and f.s == rec.d.s)
+	end,
+	onChange = changed })
+-- Officers: name rolled with the bonus for item in session; once (only when missing).
+function SP.Spend(name, item, session)
+	if not officer(me()) then return false end
+	local id = SP.UseId(name, item, session)
+	if S.Get("lsu", id) then return true end
+	return S.Put("lsu", id, { n = name, i = tonumber(item), s = session, at = GetServerTime() }) and true or false
+end
+
+------------------------------------------------------------------ the bonus
+-- When name last got item by a live award (neither cancelled nor corrected), and last rolled with the bonus for it:
+-- their moments, or nil.
+local function lastAward(name, item)
+	local at
+	for _, rec in ipairs(S.List("la")) do
+		local d = rec.d
+		if d.to == name and d.i == item and d.s ~= "x" and d.s ~= "c" and (d.at or 0) > (at or -1) then at = d.at or 0 end
+	end
+	return at
+end
+local function lastUse(name, item)
+	local at
+	for _, rec in ipairs(S.List("lsu")) do if rec.d.n == name and rec.d.i == item and rec.d.at > (at or -1) then at = rec.d.at end end
+	return at
+end
+-- name's bonus for item, worked out from the history (decision 3). The periods that count: of the rules' kind, past (a
+-- week that started a week ago or more; every round but the open one), younger than an award's life, begun after name
+-- last got item and, when rolling spends it, after name last rolled with it. Of those with any entry (a raid), newest
+-- first: keep counts every one with item; switch counts them until one where name reserved another item instead;
+-- lose until one where name was there (any entry, item 0 too) without item; with switch and lose, more than grace
+-- periods in a row with no entry of name's (away) also end it. Bonus per time × times, up to the cap (0: none). The
+-- same on every client with the same records. r: the rules (default: the saved ones).
+function SP.Bonus(name, item, r)
+	r = r or SP.Rules()
+	item = tonumber(item)
+	if not (r.on and name and item) then return 0 end
+	local kind = r.per == "round" and "r" or "w"
+	local now, open = GetServerTime(), kind == "r" and SP.Period() or nil
+	local since = math.max(lastAward(name, item) or -1, now - SP.HISTORY_LIFE)
+	if r.spend then since = math.max(since, lastUse(name, item) or -1) end
+	local periods, raid, mine, other, there = {}, {}, {}, {}, {}
+	for _, rec in ipairs(S.List("lrh")) do
+		local d = rec.d
+		local t = d.pd:sub(1, 1) == kind and tonumber(d.pd:sub(2))
+		if t and t > since and d.pd ~= open and (kind == "r" or t + 604800 <= now) then
+			if not raid[t] then raid[t] = true; periods[#periods + 1] = t end
+			if d.n == name then
+				there[t] = true
+				if d.i == item then mine[t] = true elseif d.i ~= 0 then other[t] = true end
+			end
+		end
+	end
+	local times = 0
+	if r.miss == "keep" then
+		for _ in pairs(mine) do times = times + 1 end
+	else
+		table.sort(periods, function(a, b) return a > b end)
+		local away = 0
+		for _, t in ipairs(periods) do
+			if mine[t] then times = times + 1; away = 0
+			elseif there[t] then
+				if r.miss == "lose" or other[t] then break end
+				away = 0
+			else
+				away = away + 1
+				if away > r.grace then break end
+			end
+		end
+	end
+	local bonus = r.bonus * times
+	if r.cap > 0 then bonus = math.min(r.cap, bonus) end
+	return bonus
+end
