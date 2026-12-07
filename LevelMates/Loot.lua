@@ -360,7 +360,7 @@ function LT.Cancel(id, reason)
 	if not d or not move(id, "x", { r = reason }) then return false end
 	if d.k then LT.RefundAny(d.k, reason) end
 	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
-	if ns.SuicideKings then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end   -- SK: the winner back where they were
+	if ns.SuicideKings and not d.k then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end   -- SK: the winner back (an award with a cost is never SK's)
 	return true
 end
 -- Corrected: the old one marked, a new award to someone else that points back; the cost moves with it, in the
@@ -385,7 +385,7 @@ function LT.Correct(id, newTo, reason)
 	move(id, "c", { r = reason })
 	if d.k then LT.RefundAny(d.k, reason) end
 	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
-	if ns.SuicideKings then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end
+	if ns.SuicideKings and not d.k then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end
 	return n
 end
 -- Live awards, newest first: the data plus id and by.

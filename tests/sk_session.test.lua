@@ -97,6 +97,10 @@ assert(list("main") == main0 and list("os") ~= os0 and K.List("os")[3] == first,
 LS.Close()
 GetMasterLootCandidate = nil; GiveMasterLoot = nil
 
+-- an award with a cost (a DKP one) is never SK's: cancelling it writes no withdrawal
+local paid = LT.Award(9102, "Mario", { cost = 10, ledger = "dkp" })
+assert(paid and LT.Cancel(paid, "error") and S.Get("lsk", K.WinId(paid)) == nil and LT.Balance("Mario") == 50, "no SK record for a paid award")
+
 -- the candidate's side: principal, secundario, pasa, with my place
 STUB.Receive("LVLM2", C.Encode("ls", { s = "sAna1", m = "sk", i = "9101", t = 0 }), "PARTY", "Ana-Testrealm")
 local card = LC.Rows()[1]
