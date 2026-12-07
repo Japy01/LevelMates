@@ -21,4 +21,6 @@ local listed = {}
 for _, k in ipairs(KEYS) do listed[k] = true end
 for k in pairs(ns.LocaleES) do if k:find("^SRP_") or k:find("^TIP_SRP_") then assert(listed[k], "not in the list: " .. k) end end
 for k in pairs(ns.L) do if type(k) == "string" and (k:find("^SRP_") or k:find("^TIP_SRP_")) then assert(listed[k], "not in the list: " .. k) end end
+-- the reset day or hour changed: the warning says SR+'s weeks move too
+assert(rawget(ns.L, "EPGP_DAY_CHANGED"):find("SR+", 1, true) and ns.LocaleES.EPGP_DAY_CHANGED:find("SR+", 1, true), "the reset warning names SR+")
 print("ok")

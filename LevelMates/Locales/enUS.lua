@@ -628,7 +628,7 @@ L.EPGP_RULES_HEAD = "EPGP"; L.EPGP_L_DECAY = "Weekly decay (%)"; L.EPGP_L_BASE =
 L.EPGP_DECAY_NOW = "Apply decay now"
 L.EPGP_DECAY_STATE_DONE = "This week's decay: applied by %s (%s)."; L.EPGP_DECAY_STATE_DUE = "This week's decay: not applied yet."; L.EPGP_DECAY_STATE_OFF = "Weekly decay off (set to 0)."
 L.EPGP_DECAY_NO_done = "This week's decay is already applied."; L.EPGP_DECAY_NO_off = "The weekly decay is off (set to 0)."; L.EPGP_DECAY_NO_bad = "The decay could not be written."
-L.EPGP_DAY_CHANGED = "Reset changed: the weeks moved, so check this week's decay before applying another."
+L.EPGP_DAY_CHANGED = "Reset changed: the weeks moved, so check this week's decay before applying another. SR+ by weeks moves with them: a raid may fall in another week, and a bonus may change."
 L.EPGP_PRICES_HEAD = "Special prices (%d)"; L.EPGP_PRICE_ADD = "Add…"; L.EPGP_PRICE_REMOVE = "Remove"
 L.EPGP_PRICE_ROW = "%s: %d GP (formula %s)"
 L.EPGP_PRICE_PROMPT = "Shift-click the item and type its price in GP:"

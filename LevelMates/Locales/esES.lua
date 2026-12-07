@@ -629,7 +629,7 @@ L.EPGP_RULES_HEAD = "EPGP"; L.EPGP_L_DECAY = "Bajada semanal (%)"; L.EPGP_L_BASE
 L.EPGP_DECAY_NOW = "Aplicar bajada ahora"
 L.EPGP_DECAY_STATE_DONE = "Bajada de esta semana: aplicada por %s (%s)."; L.EPGP_DECAY_STATE_DUE = "Bajada de esta semana: sin aplicar."; L.EPGP_DECAY_STATE_OFF = "Bajada semanal desactivada (puesta a 0)."
 L.EPGP_DECAY_NO_done = "La bajada de esta semana ya está aplicada."; L.EPGP_DECAY_NO_off = "La bajada semanal está desactivada (puesta a 0)."; L.EPGP_DECAY_NO_bad = "No se pudo apuntar la bajada."
-L.EPGP_DAY_CHANGED = "Reinicio cambiado: las semanas se han movido; revisa la bajada de esta semana antes de aplicar otra."
+L.EPGP_DAY_CHANGED = "Reinicio cambiado: las semanas se han movido; revisa la bajada de esta semana antes de aplicar otra. El SR+ por semanas se mueve con ellas: una banda puede caer en otra semana y un bonus puede cambiar."
 L.EPGP_PRICES_HEAD = "Precios especiales (%d)"; L.EPGP_PRICE_ADD = "Añadir…"; L.EPGP_PRICE_REMOVE = "Quitar"
 L.EPGP_PRICE_ROW = "%s: %d GP (fórmula %s)"
 L.EPGP_PRICE_PROMPT = "Mayús+clic en el objeto y escribe su precio en GP:"
