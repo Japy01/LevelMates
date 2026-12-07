@@ -634,3 +634,11 @@ L.EPGP_PRICES_HEAD = "Precios especiales (%d)"; L.EPGP_PRICE_ADD = "Añadir…";
 L.EPGP_PRICE_ROW = "%s: %d GP (fórmula %s)"
 L.EPGP_PRICE_PROMPT = "Mayús+clic en el objeto y escribe su precio en GP:"
 L.EPGP_PRICE_BAD = "Pon un objeto (mayús+clic o su número) y un número de GP."
+
+-- DKP variants (spec 2026-12-07)
+L.DKP_RULE_FIXED = "DKP a precio fijo (tabla de precios de EPGP): %s; el secundario paga el %d%%."
+L.DKP_WIN_balance = "gana quien tiene más saldo"; L.DKP_WIN_roll = "decide una tirada entre los que pueden pagar"; L.DKP_WIN_master = "decide el maestro"
+L.DKP_RULE_ZS_others = "Suma cero: lo que paga el ganador se reparte entre los demás presentes."
+L.DKP_RULE_ZS_all = "Suma cero: lo que paga el ganador se reparte entre todos los presentes, ganador incluido."
+L.DKP_RULE_ZS_askers = "Suma cero: lo que paga el ganador se reparte entre los que pidieron el objeto y no se lo llevaron."
+L.DKP_RULE_DECAY = "Bajada de DKP: -%d%% cada %s."

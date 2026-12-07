@@ -84,7 +84,7 @@ function LR.RulesSummary()
 		for _, w in ipairs(LR.RESPONSES) do if r.responses[w] then names[#names + 1] = L["LS_R_" .. w] end end
 		out[#out + 1] = string.format(L.LOOT_RULE_RESPONSES, table.concat(names, ", "))
 		out[#out + 1] = L["LOOT_RULE_VOTERS_" .. r.voters] or ""
-	elseif r.mode == "dkp" then out[#out + 1] = string.format(L.LOOT_RULE_MINBID, r.minBid)
+	elseif r.mode == "dkp" then out[#out + 1] = ns.DkpRules.RulesText(r.minBid)   -- a bid or a fixed price, zero-sum, the decay
 	elseif r.mode == "epgp" then out[#out + 1] = ns.Epgp.RulesText() end
 	out[#out + 1] = string.format(L.LOOT_RULE_POINTS, r.boss, r.att)
 	out[#out + 1] = string.format(L.LOOT_RULE_QUALITY, L["LOOT_QUALITY_" .. r.quality] or tostring(r.quality))

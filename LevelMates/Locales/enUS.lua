@@ -633,3 +633,11 @@ L.EPGP_PRICES_HEAD = "Special prices (%d)"; L.EPGP_PRICE_ADD = "Add…"; L.EPGP_
 L.EPGP_PRICE_ROW = "%s: %d GP (formula %s)"
 L.EPGP_PRICE_PROMPT = "Shift-click the item and type its price in GP:"
 L.EPGP_PRICE_BAD = "Put an item (shift-click or its number) and a number of GP."
+
+-- DKP variants (spec 2026-12-07)
+L.DKP_RULE_FIXED = "DKP at a fixed price (the EPGP price table): %s; an off-spec win pays %d%%."
+L.DKP_WIN_balance = "the one with the most points wins"; L.DKP_WIN_roll = "a roll among those who can pay decides"; L.DKP_WIN_master = "the master chooses"
+L.DKP_RULE_ZS_others = "Zero-sum: what the winner pays is shared among the others present."
+L.DKP_RULE_ZS_all = "Zero-sum: what the winner pays is shared among everyone present, the winner too."
+L.DKP_RULE_ZS_askers = "Zero-sum: what the winner pays is shared among those who asked for the item and did not get it."
+L.DKP_RULE_DECAY = "DKP decay: -%d%% every %s."

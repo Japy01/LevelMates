@@ -86,3 +86,15 @@ function DR.CostFor(item, response, osPct)
 	if response == "os" then return math.floor(p * (osPct or DR.Rules().osPct) / 100 + 0.5) end
 	return p
 end
+
+------------------------------------------------------------------ words
+-- The DKP settings in sentences, for the rules' summary: how items go, zero-sum, the decay.
+function DR.RulesText(minBid)
+	local r = DR.Rules()
+	local out = {}
+	if r.pricing == "fixed" then out[1] = string.format(L.DKP_RULE_FIXED, L["DKP_WIN_" .. r.winner], r.osPct)
+	else out[1] = string.format(L.LOOT_RULE_MINBID, minBid or ns.LootRaid.Rules().minBid) end
+	if r.zeroSum then out[#out + 1] = L["DKP_RULE_ZS_" .. r.zeroWho] end
+	if r.decay > 0 then out[#out + 1] = string.format(L.DKP_RULE_DECAY, r.decay, L["EPGP_DAY_" .. ns.Epgp.Rules().weekday]) end
+	return table.concat(out, "\n")
+end
