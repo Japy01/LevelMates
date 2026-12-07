@@ -86,3 +86,57 @@ Varias listas SK por banda o por instancia, e importar una lista desde otro addo
   - el contenido en cada modo;
   - la prueba de la norma sigue en verde.
 - **Textos:** en los dos idiomas.
+
+## Decisiones de implementación
+
+Lo que el diseño dejaba abierto y cómo quedó (rama `feat/sk-info`).
+
+### Registros
+
+- **`lsko`** (id `"rules"`, solo oficiales, `writerOwns`): `on` (el modo es SK), `ls` (`one`/`two`), `dr` (`all`/`present`), `nw` (`bottom`/`random`), `au` (0/1). Por defecto: apagado, una lista, al fondo de toda la lista, al final, entrada automática activada.
+- **`lsk`** (365 días, `relayMax` 5000): `k` (`add`, `del`, `move`, `win`, `reset`), `n` (nombre), `l` (`main`/`os`), `at` (la hora del movimiento), `r` (1: entra al azar), `p` (puesto), `a` (la asignación), `i` (el objeto), `x` (1: victoria retirada), `g`, `q`, `m` (grupo, número y total de un reinicio) y `s` (nombres: el orden de un reinicio o los presentes de una victoria). Ningún campo se llama `id`, `v`, `e` ni `o`.
+- **Dónde vive el modo.** Como `lre.on` en EPGP: `lsko.on`, nunca `lru.md`. Elegir EPGP apaga SK y elegir SK apaga EPGP. Si se cruzan (dos oficiales a la vez, o un oficial con una versión anterior que enciende EPGP), gana el registro más nuevo de los dos, y EPGP si empatan. La tooltip de EPGP y su aviso de bajada miran ahora el modo efectivo, no solo `lre.on`.
+
+### La lista
+
+- **Orden del recorrido:** `at` (se fija al escribir el movimiento y se conserva si se reescribe) y luego el id. Los ids de los movimientos normales llevan un contador con ceros delante, para que dos clics del mismo oficial en el mismo segundo no se desordenen. Varias entradas automáticas del mismo momento van por id: el mismo orden en todos los clientes, aunque no sea el del grupo.
+- **`add` y `del` valen para las dos listas** (uno está en SK o no está); `move`, `win` y `reset` son de una lista. Así, al pasar de una lista a dos, la de secundario empieza con el orden de entrada, sin los movimientos de la principal.
+- **Ganador entre los presentes:** la victoria guarda los presentes (el grupo del maestro al asignar). Sin grupo (una asignación a mano lejos de la banda) baja al fondo de toda la lista. Quien gana sin estar en la lista entra al final.
+- **El movimiento contrario:** es la misma victoria reescrita con `x = 1` (su id sale de la asignación); el recorrido la salta. Una copia sin `x` nunca deshace la retirada. Si un oficial recibe una retirada más vieja que la victoria que tiene (relojes distintos, o una cancelación escrita antes de que llegara la victoria), la reescribe más nueva para que la tomen todos, igual que el cierre de ronda de SR+.
+- **Corregir:** la victoria pasa al nuevo ganador en la hora de la original y con sus presentes.
+- **Reiniciar:** tres maneras, alfabético, al azar (con una semilla del id del reinicio) y «tal como está». Esta última no estaba en el diseño: sirve para empezar de nuevo un libro largo, porque el libro dura un año y quien entra tarde recibe como mucho los 5000 movimientos más nuevos. Se reinicia cada lista en uso con todos los que estén en alguna. El orden va en registros de 400 letras como mucho, y un reinicio no cuenta hasta que llegan todos sus registros.
+- **Entrada automática:** solo la gente de la hermandad del grupo de banda (y el propio oficial), al abrirse la banda, al matar un jefe y al abrir una sesión de botín. El id sale del nombre y del movimiento que lo sacó por última vez de la lista: dos oficiales escriben el mismo registro, y quien fue quitado vuelve a entrar si se le vuelve a ver.
+
+### Pantallas y sesión
+
+- **Ventana del maestro:** la columna de puntos enseña el puesto en la lista de la respuesta. No hay coste. Quien no está en la lista va detrás de los que sí están, por nombre.
+- **Tarjeta:** los botones llevan mi puesto: «Principal (#3)» y «Secundario (#5)».
+- **Vista «Lista SK»:** está siempre en el menú de vistas, aunque el modo no sea SK.
+  - Subir, bajar, quitar y reiniciar piden confirmación.
+  - «Poner en un puesto» pide el número, que ya es la confirmación.
+  - «Añadir» pide el nombre.
+- **Tooltip:** solo en modo SK, en objetos desde la calidad mínima de las reglas. Con dos listas dice los dos puestos.
+- Los puntos de jefe y de asistencia siguen yendo a DKP en modo SK.
+
+### `!info`
+
+- **Dónde se guarda:** en `ns.char.infoReply`, con la clave de la hermandad, igual que el aviso de hermandad: encendido solo para la hermandad en la que se encendió. Las palabras van en `ns.char.infoWords`.
+- **Dónde se activa:** en la página de Reglas, junto a Guardar (solo oficiales; se guarda al momento, sin pulsar Guardar), y con `/lm info on|off|palabras …`. Las opciones de la cuenta (`ns.db.settings`) no valen, porque son de todos los personajes.
+- **Contenido:**
+  - DKP solo en modo DKP; EPGP solo en EPGP; SK solo en SK.
+  - SR+ siempre que esté activo, con el bonus de cada reserva suya que cuenta.
+  - Los objetos van por su nombre, sin enlace.
+  - Una línea, con «[Forever Guild]» delante, cortada a 255 bytes.
+- **Límites:**
+  - Quien pregunta dos veces en 30 segundos no recibe una segunda respuesta.
+  - Lo que pasa de 20 por minuto espera y se reintenta durante 10 minutos.
+- **Combate de jefe:** entre `ENCOUNTER_START` y `ENCOUNTER_END` (o mientras `IsEncounterInProgress` lo diga). La respuesta sale 3 segundos después del final, por si el chat sigue bloqueado un momento.
+- **Susurros ilegibles:** un susurro con valores secretos no se puede leer y no se contesta.
+- **Duplicados:** un susurro solo le llega al oficial al que se envía, así que dos oficiales no pueden contestar la misma pregunta. Por eso no hay registro de presencia. La regla del «nombre más bajo» haría callar al oficial que recibió el susurro, mientras que el otro ni siquiera lo vio.
+- **La prueba de la norma:** en `Info.lua`, todo envío al chat es un `WHISPER` justo debajo de la línea `policy: !info opt-in reply`. Ningún otro archivo que escuche susurros puede enviar nada al chat.
+
+### Versiones mezcladas
+
+- **Sesiones SK:** un cliente antiguo rechaza entero un `ls` con `m = "sk"` y no ve la tarjeta.
+- **Oficial o maestro con una versión anterior:** reparte en el modo de antes. Si elige consejo, DKP o tiradas, SK sigue encendido para esta versión; si elige EPGP, gana EPGP porque su registro es más nuevo.
+- **La lista:** las versiones anteriores la ignoran.
