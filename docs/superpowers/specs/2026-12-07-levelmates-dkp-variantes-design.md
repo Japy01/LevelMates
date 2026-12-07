@@ -53,7 +53,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
      - `askers`: los que respondieron principal o secundario a ese objeto en la sesión y no ganaron. Sin sesión, como `others`.
    - **Cuánto a cada uno:** la parte entera; el resto va de 1 en 1 a los primeros por orden alfabético, para que la suma sea exactamente el coste.
    - **Cómo se apunta:**
-     - Cada parte es un apunte `lk` normal de tipo `adj`, con `f` igual al id del gasto. Los clientes antiguos los suman bien.
+     - Cada parte es un apunte `lk` normal de tipo `adj`, sin `f`: se encuentra por su id determinista (abajo), no apunta al gasto. Así la comprobación de «ya devuelto» de un cliente antiguo (cualquier apunte con `f` igual al gasto) no toma una parte por la devolución, y un oficial con una versión anterior aún puede cancelar. Los clientes antiguos los suman bien.
      - El id de cada parte es `LT.OperationId("zs:" .. idDelGasto, nombre)`, así un reintento no las repite.
    - **Cancelar o corregir** la asignación devuelve el gasto (como hoy) y además deshace cada parte con un `refund`.
    - **Nadie con quien repartir:** si no queda nadie, no se reparte nada.
@@ -82,7 +82,7 @@ Proyecto 10, bloque 2. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
 
 - **`ldd`** (board, solo oficiales, vida 365 d), id `"d" .. inicioDeSemana`, campos `at` (inicio de la semana) y `x` (%). El `may` deja a cualquier oficial rescribirla, para que las copias converjan.
 - **`ls.m`** admite `dkpfix`.
-- Las partes de la suma cero y los apuntes de la bajada son registros `lk` de tipo `adj` (ya existentes) con `f` y ids deterministas.
+- Las partes de la suma cero y los apuntes de la bajada son registros `lk` de tipo `adj` (ya existentes), sin `f`, con ids deterministas: una parte se encuentra por su id (`LT.OperationId("zs:" .. idDelGasto, nombre)`).
 
 ## Pantallas
 

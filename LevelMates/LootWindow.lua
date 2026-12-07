@@ -238,7 +238,8 @@ function LW.Refresh()
 			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
 			if epgp or fixed then   -- the cost of this answer, unless the master typed another for this candidate
 				local response = answer and answer.r == "os" and "os" or "main"
-				local want = epgp and ns.Epgp.CostFor(it.id, response) or ns.DkpRules.CostFor(it.id, response, LS.session.osPct)
+				local want   -- each book its own price: an EPGP item without a GP price stays blank, never a DKP price
+				if epgp then want = ns.Epgp.CostFor(it.id, response) else want = ns.DkpRules.CostFor(it.id, response, LS.session.osPct) end
 				r.cost:SetText((it.typed and it.typed[c.name]) or (want and tostring(want) or "")); r.epgpCost = true
 			elseif r.epgpCost then r.cost:SetText(""); r.epgpCost = nil end   -- a later DKP session must not charge it
 			local votes = count[c.name] or 0
