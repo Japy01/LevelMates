@@ -21,7 +21,7 @@ assert(S.Get("lsr", "rules") == nil, "nothing changed: no lsr")
 -- on: the rest, with the defaults; the reset day with a week
 P.sr.on.scripts.OnClick(P.sr.on)
 assert(P.sr.on.checked and P.sr.on:GetText() == L.DKP_ON and P.sr.bonus:GetText() == "10" and P.sr.cap:GetText() == "50", "on: the numbers")
-assert(P.sr.per:IsShown() and P.sr.per:GetText() == L.SRP_PER_week and P.sr.day:IsShown() and P.sr.day:GetText() == L.EPGP_DAY_4 and P.sr.miss:GetText() == L.SRP_MISS_lose, "a week from Wednesday, missing loses it")
+assert(P.sr.per:IsShown() and P.sr.per:GetText() == L.SRP_PER_week and P.sr.day:IsShown() and P.sr.day:GetText() == L.EPGP_DAY_4 and P.sr.miss:GetText() == L.SRP_MISS_switch, "a week from Wednesday, a switch loses it")
 -- a round: no reset day
 P.sr.per.scripts.OnClick(P.sr.per); STUB.MenuEntry(L.SRP_PER_round).cb()
 assert(P.sr.per:GetText() == L.SRP_PER_round and not P.sr.day:IsShown() and not P.sr.hour:IsShown() and not P.sr.reset:IsShown(), "a round: no reset")

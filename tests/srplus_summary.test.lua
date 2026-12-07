@@ -1,6 +1,7 @@
--- The rules' summary says SR+ in sentences (spec 2026-12-07-levelmates-srplus-design, decision 5): the bonus per time
--- and its cap (or none), what a time is (a week from EPGP's reset day, or a round), what missing a time does; nothing
--- of it when off, nor in DKP or EPGP (SR+ goes with a roll or the council)
+-- The rules' summary says SR+ in sentences (spec 2026-12-07-levelmates-srplus-design, decisions 1 and 5): the bonus
+-- per time and its cap (or none), what a time is (a week from EPGP's reset, or a round), what breaks the count
+-- (switching, a raid without it, nothing) and the absences allowed, whether rolling spends it, a tie on the total;
+-- nothing of it when off, nor in DKP or EPGP (SR+ goes with a roll or the council)
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.guildRoles = { Tester = 2 }; STUB.iAmOfficer = true
@@ -13,11 +14,16 @@ assert(text:find(string.format(L.LOOT_RULE_RESERVES, 2), 1, true) and not text:f
 assert(SP.SetRules({ on = true }))
 text = LR.RulesSummary()
 assert(text:find(string.format(L.SRP_RULE_ON, 10, 50), 1, true) and text:find(string.format(L.SRP_RULE_week, L.EPGP_DAY_4), 1, true)
-	and text:find(L.SRP_RULE_lose, 1, true), "the defaults: +10 up to +50, a week from Wednesday, missing loses it: " .. text)
+	and text:find(L.SRP_RULE_switch, 1, true) and text:find(string.format(L.SRP_RULE_GRACE, 3), 1, true) and text:find(L.SRP_RULE_TIE_reroll, 1, true)
+	and not text:find(L.SRP_RULE_SPEND, 1, true), "the defaults: +10 up to +50, a week from Wednesday, a switch loses it, 3 absences, a tie rolls again: " .. text)
+assert(SP.SetRules({ miss = "lose", grace = 0, spend = true, tie = "bonus" }))
+text = LR.RulesSummary()
+assert(text:find(L.SRP_RULE_lose, 1, true) and text:find(L.SRP_RULE_NOGRACE, 1, true) and text:find(L.SRP_RULE_SPEND, 1, true) and text:find(L.SRP_RULE_TIE_bonus, 1, true)
+	and not text:find(L.SRP_RULE_switch, 1, true), "a raid without it loses it, no absence, spent, the higher bonus: " .. text)
 assert(SP.SetRules({ bonus = 25, cap = 0, per = "round", miss = "keep" }))
 text = LR.RulesSummary()
 assert(text:find(string.format(L.SRP_RULE_ON_NOCAP, 25), 1, true) and text:find(L.SRP_RULE_round, 1, true) and text:find(L.SRP_RULE_keep, 1, true)
-	and not text:find(L.SRP_RULE_lose, 1, true), "+25, no cap, a round, kept: " .. text)
+	and not text:find(L.SRP_RULE_lose, 1, true) and not text:find(L.SRP_RULE_NOGRACE, 1, true), "+25, no cap, a round, kept (absences say nothing): " .. text)
 assert(SP.SetRules({ per = "week" }) and EP.SetRules({ weekday = 3 }))
 assert(LR.RulesSummary():find(string.format(L.SRP_RULE_week, L.EPGP_DAY_3), 1, true), "EPGP's reset day: Tuesday")
 assert(LR.SetRules({ mode = "council" }) and LR.RulesSummary():find(string.format(L.SRP_RULE_ON_NOCAP, 25), 1, true), "the council too")
