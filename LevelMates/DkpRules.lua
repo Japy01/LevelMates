@@ -176,3 +176,60 @@ function DR.UndoShares(spendId, reason)
 	for _, rec in ipairs(DR.Shares(spendId)) do if LT.Refund(rec.id, reason) then n = n + 1 end end
 	return n
 end
+
+------------------------------------------------------------------ the weekly decay
+-- One a week, on EPGP's reset day (lre.wd, EP.WeekStart): each person with points above 0 gets an adj entry of
+-- -floor(balance × percent / 100) (none when that is 0). Entries, not a multiplier as in EPGP, so older clients
+-- see the same balances. The week's mark (ldd) is written first; each entry's id comes from the week and the
+-- person, so a second officer's click finds the mark ("done") or collides ("conflict") and writes nothing.
+local function markId(start) return "d" .. tostring(start) end
+-- The mark of the week that started at start, or nil.
+function DR.DecayOf(start) return S.Get("ldd", markId(start)) end
+-- The decay of the week that started at start (default: this week's), an officer's click. Returns the mark's id and
+-- how many entries were written, or false and why ("officer", "off", "done", "bad").
+function DR.ApplyDecay(start)
+	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
+	local pct = DR.Rules().decay
+	if pct <= 0 then return false, "off" end
+	start = tonumber(start) or ns.Epgp.WeekStart()
+	local id = markId(start)
+	if S.Get("ldd", id) then return false, "done" end
+	if not S.Put("ldd", id, { at = start, x = pct }) then return false, "bad" end
+	local reason = string.format(L.DKP_DECAY_REASON, pct)
+	local n = 0
+	for _, s in ipairs(LT.Standings()) do
+		local cut = math.floor(s.total * pct / 100)
+		if cut > 0 and LT.Post(s.name, -cut, "adj", reason, { operation = "dkpdecay:" .. start }) then n = n + 1 end
+	end
+	return id, n
+end
+-- Is the reminder due: an officer outside instances, in DKP, a decay above 0, nobody applied this week's, not
+-- silenced here for it. Returns true and the week's start.
+function DR.DecayDue()
+	if not (DR.Rules().decay > 0 and ns.LootRaid.Rules().mode == "dkp" and officer(me())) then return false end
+	local ok, inside = pcall(IsInInstance)
+	if ok and ns.Plain(inside) then return false end
+	local start = ns.Epgp.WeekStart()
+	if DR.DecayOf(start) or (ns.char and ns.char.dkpSkip == start) then return false end
+	return true, start
+end
+-- The reminder, once a session for a week: Apply, Later (asked again next session), Not this week.
+DR.asked = nil
+function DR.CheckDecay()
+	local due, start = DR.DecayDue()
+	if not due or DR.asked == start then return false end
+	DR.asked = start
+	StaticPopupDialogs["LEVELMATES_DKP_DECAY"] = StaticPopupDialogs["LEVELMATES_DKP_DECAY"] or {
+		text = L.DKP_DECAY_ASK, button1 = L.EPGP_DECAY_APPLY, button2 = L.EPGP_DECAY_LATER, button3 = L.EPGP_DECAY_SKIP,
+		timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(_, data) if DR.ApplyDecay(data) then ns.Say(L.EPGP_DECAY_DONE, DR.Rules().decay) end end,
+		OnCancel = function() end,
+		OnAlt = function(_, data) if ns.char then ns.char.dkpSkip = data end end,
+	}
+	StaticPopup_Show("LEVELMATES_DKP_DECAY", tostring(DR.Rules().decay), nil, start)
+	return true
+end
+ns.On("LM_WORLD", function()
+	ns.Every("dkpDecay", 3600, DR.CheckDecay)   -- a reset passing while playing
+	C_Timer.After(10, DR.CheckDecay)
+end)

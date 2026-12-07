@@ -642,3 +642,5 @@ L.DKP_RULE_ZS_all = "Zero-sum: what the winner pays is shared among everyone pre
 L.DKP_RULE_ZS_askers = "Zero-sum: what the winner pays is shared among those who asked for the item and did not get it."
 L.DKP_RULE_DECAY = "DKP decay: -%d%% every %s."
 L.DKP_ZS_REASON = "Zero-sum · %s"
+L.DKP_DECAY_REASON = "Weekly decay of %d%%"
+L.DKP_DECAY_ASK = "This week's DKP decay (%s%%) has not been applied. Apply it now?"
