@@ -655,3 +655,11 @@ L.DKP_WINNER_balance = "Más saldo"; L.DKP_WINNER_roll = "Tirada"; L.DKP_WINNER_
 L.DKP_ZW_others = "Los demás"; L.DKP_ZW_all = "Todos"; L.DKP_ZW_askers = "Los que lo pidieron"
 L.DKP_ON = "Sí"; L.DKP_OFF = "No"
 L.DKP_ZS_UNDO_LOW = "%d partes de suma cero no se pudieron devolver (no les llegan los puntos): %s. Ajústalas a mano."
+
+-- SR+ (spec 2026-12-07, bloque 3)
+L.SRP_RULE_ON = "SR+: cada vez que reservas un objeto y no te lo dan, tu tirada por él suma +%d más (hasta +%d)."
+L.SRP_RULE_ON_NOCAP = "SR+: cada vez que reservas un objeto y no te lo dan, tu tirada por él suma +%d más (sin tope)."
+L.SRP_RULE_week = "Una vez es una semana, desde el reinicio de cada %s."
+L.SRP_RULE_round = "Una vez es una ronda de reservas."
+L.SRP_RULE_lose = "Si una vez no lo reservas, pierdes el bonus (una vez en que nadie reservó nada no cuenta)."
+L.SRP_RULE_keep = "Si una vez no lo reservas, conservas el bonus."
