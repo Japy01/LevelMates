@@ -712,3 +712,11 @@ L.SK_RULES_HEAD = "Suicide Kings"; L.SK_L_LISTS = "Lists"; L.SK_L_DROP = "The wi
 L.SK_LISTS_one = "One"; L.SK_LISTS_two = "Two (main, off-spec)"; L.SK_DROP_all = "To the bottom of all"; L.SK_DROP_present = "Past the present only"
 L.SK_NEW_bottom = "At the bottom"; L.SK_NEW_random = "At random"
 L.SK_RULES_NOTE = "The list itself: Guild > Loot, view SK list. Automatic entry adds the guildmates of the raid group who are on no list."
+
+-- !info by whisper (spec 2026-12-08, block 4)
+L.INFO_REPLY = "[%s] %s"; L.INFO_DKP = "DKP: %d"; L.INFO_EPGP = "EP %s · GP %s · PR %s"; L.INFO_SK = "SK place: %s"; L.INFO_SR = "SR+: %s"
+L.INFO_NOTHING = "You have no points recorded."
+L.INFO_STATE_ON = "Answering !info by whisper: on. Words: %s."; L.INFO_STATE_OFF = "Answering !info by whisper: off. Words: %s."
+L.INFO_L_ON = "Answer !info (yours)"
+L.TIP_INFO = "Your own setting, off by default: guildmates who whisper you one of these words get their points back in one whisper (at most once every 30 s each, 20 a minute, never in a boss fight)."
+L.TIP_INFO_WORDS = "The words that ask, separated by spaces (Enter saves; empty: !info !dkp !ep !sk)."

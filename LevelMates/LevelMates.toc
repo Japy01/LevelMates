@@ -91,6 +91,7 @@ LootRaid.lua
 LootSession.lua
 LootWindow.lua
 LootCard.lua
+Info.lua
 TalentView.lua
 MateCard.lua
 GearWindow.lua

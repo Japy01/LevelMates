@@ -9,13 +9,25 @@ const CLICK_ONLY = /\bpcall\(\s*SendChatMessage\b|\b(SendChatMessage|C_PartyInfo
 // click-only (spec 2026-12-01, phase 2)
 const WAR_FILE = /^(War|Bounty|WantedPoster)[^/]*\.lua$/;
 const WAR_CHAT = /\bns\.SendChat\s*\(/;
+// The one reply without a click (spec 2026-12-08, block 4; README, !info): an officer who turns on "Answer !info" (their
+// own setting, per character, off by default) has Info.lua whisper one line back to the guildmate who asked. So: every
+// chat send in Info.lua is a WHISPER right under the line "policy: !info opt-in reply", and no other file that hears
+// whispers (CHAT_MSG_WHISPER) sends chat at all, so no other auto-reply slips in.
+const INFO_FILE = 'Info.lua';
+const ANY_CHAT = /\bns\.SendChat\s*\(|\bSendChatMessage\b/;
 let bad = 0;
 // every .lua of the addon, subfolders too (Locales/), as paths relative to it ("WarDeath.lua", "Locales/enUS.lua")
 const luaFiles = (sub = '') => fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? luaFiles(path.join(sub, e.name)) : e.name.endsWith('.lua') ? [path.join(sub, e.name).split(path.sep).join('/')] : []);
 for (const f of luaFiles()) {
   const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/);
+  const hearsWhispers = lines.some(l => /CHAT_MSG_WHISPER/.test(l));
   lines.forEach((line, i) => {
+    if (ANY_CHAT.test(line) && !/^\s*--/.test(line)) {
+      if (f === INFO_FILE) {
+        if (!/"WHISPER"/.test(line) || !/policy: !info opt-in reply/.test(lines[i - 1] || '')) { bad++; console.error(`${f}:${i + 1}: !info sends only its marked whisper: ${line.trim()}`); }
+      } else if (hearsWhispers) { bad++; console.error(`${f}:${i + 1}: chat from a file that hears whispers (only Info.lua's opt-in reply may): ${line.trim()}`); }
+    }
     if (CLICK_ONLY.test(line) || (WAR_FILE.test(f) && WAR_CHAT.test(line))) {
       // allowed only inside functions whose name says click/menu/slash, or the Board/Help action helpers
       const ctx = lines.slice(Math.max(0, i - 12), i + 1).join('\n');

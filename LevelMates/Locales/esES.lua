@@ -713,3 +713,11 @@ L.SK_RULES_HEAD = "Suicide Kings"; L.SK_L_LISTS = "Listas"; L.SK_L_DROP = "El ga
 L.SK_LISTS_one = "Una"; L.SK_LISTS_two = "Dos (principal, secundario)"; L.SK_DROP_all = "Al fondo de toda la lista"; L.SK_DROP_present = "Solo entre los presentes"
 L.SK_NEW_bottom = "Al final"; L.SK_NEW_random = "Al azar"
 L.SK_RULES_NOTE = "La lista en sí: Hermandad > Botín, vista Lista SK. La entrada automática añade a los de la hermandad que estén en la banda y en ninguna lista."
+
+-- !info por susurro (spec 2026-12-08, bloque 4)
+L.INFO_REPLY = "[%s] %s"; L.INFO_DKP = "DKP: %d"; L.INFO_EPGP = "EP %s · GP %s · PR %s"; L.INFO_SK = "Puesto SK: %s"; L.INFO_SR = "SR+: %s"
+L.INFO_NOTHING = "No tienes puntos apuntados."
+L.INFO_STATE_ON = "Responder a !info por susurro: activado. Palabras: %s."; L.INFO_STATE_OFF = "Responder a !info por susurro: desactivado. Palabras: %s."
+L.INFO_L_ON = "Responder a !info (tuyo)"
+L.TIP_INFO = "Ajuste tuyo, desactivado por defecto: a quien de la hermandad te susurre una de estas palabras le contestas sus puntos en un susurro (como mucho una vez cada 30 s por persona, 20 por minuto, nunca en combate de jefe)."
+L.TIP_INFO_WORDS = "Las palabras que preguntan, separadas por espacios (Intro guarda; vacío: !info !dkp !ep !sk)."

@@ -781,6 +781,17 @@ local function Build()
 			B.Refresh()
 		end)
 		table.insert(P.controls, P.save)
+		-- !info (spec 2026-12-08, block 4): the officer's own reply by whisper, beside Save: no Save needed, nothing shared
+		P.infoLabel = label(L.INFO_L_ON, 134, -220)
+		P.info = W.Chip(rp, ""); P.info:SetPoint("TOPLEFT", 270, -216); P.info:SetWidth(56)
+		P.info:SetScript("OnClick", function() ns.Info.SetOn(not ns.Info.On()); B.RefreshLootRules() end)
+		table.insert(P.controls, P.info)
+		P.infoWords = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); P.infoWords:SetSize(130, 20); P.infoWords:SetPoint("TOPLEFT", 334, -216)
+		P.infoWords:SetAutoFocus(false); P.infoWords:SetMaxLetters(120)
+		local function saveWords(self) ns.Info.SetWords(self:GetText()); self:ClearFocus(); self:SetText(ns.Info.WordsText()) end
+		P.infoWords:SetScript("OnEnterPressed", saveWords); P.infoWords:SetScript("OnEditFocusLost", function(self) ns.Info.SetWords(self:GetText()) end)
+		table.insert(P.controls, P.infoWords)
+		ns.Skin.Tip(P.info, L.TIP_INFO); ns.Skin.Tip(P.infoWords, L.TIP_INFO_WORDS)
 		P.summaryHead = rp:CreateFontString(nil, "OVERLAY", "GameFontNormal"); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summaryHead:SetText(L.LOOT_RULE_SUMMARY)
 		P.summary = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		P.summary:SetPoint("TOPLEFT", 4, -270); P.summary:SetWidth(B.WIDTH - 2 * B.MARGIN - 8); P.summary:SetJustifyH("LEFT"); P.summary:SetWordWrap(true)
@@ -3013,6 +3024,8 @@ function B.RefreshLootRules()
 	for _, c in ipairs(P.controls) do c:SetShown(officer) end
 	for _, fs in ipairs(P.labels) do fs:SetShown(officer) end
 	P.save:SetShown(officer)
+	P.info:SetChecked(ns.Info.On()); P.info:SetText(ns.Info.On() and L.DKP_ON or L.DKP_OFF)
+	if not P.infoWords:HasFocus() then P.infoWords:SetText(ns.Info.WordsText()) end
 	P.summary:SetText(LR.RulesSummary())
 	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -270)
 	else P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -4); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -24) end
