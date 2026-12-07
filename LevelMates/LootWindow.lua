@@ -190,7 +190,8 @@ function LW.Refresh()
 	local answerOf = function(name) if council then return it and council.answers[it.id] and council.answers[it.id][name] end; local s = LS.session; return s and it and s.responses[it.id] and s.responses[it.id][name] end
 	local epgp = LS.session and LS.session.mode == "epgp"
 	local fixed = LS.session and LS.session.mode == "dkpfix"
-	LW.head:SetText(epgp and L.LW_HEAD_EPGP or L.LW_HEAD)
+	local sk = LS.session and LS.session.mode == "sk"
+	LW.head:SetText(epgp and L.LW_HEAD_EPGP or sk and L.LW_HEAD_SK or L.LW_HEAD)
 	local srTied   -- SR+: the names tied at the top, to roll again
 	if it and epgp then   -- EPGP: main, off-spec, the silent, passes; PR within each (under the minimum EP last)
 		local EP = ns.Epgp
@@ -203,6 +204,8 @@ function LW.Refresh()
 		end)
 	elseif it and fixed then   -- a fixed DKP price: main, off-spec (who can pay first in each), the silent, passes
 		ns.DkpRules.Order(list, answerOf, it.id, LS.session.winner, LS.session.osPct)
+	elseif it and sk then   -- SK (spec 2026-12-08): main by the main list, off-spec by theirs, the silent, passes
+		ns.SuicideKings.Order(list, answerOf)
 	elseif it and (LS.session or council) and ns.SrPlus.Applies(LS.session and LS.session.mode or "council", it.id) then   -- SR+ (spec 2026-12-07, block 3): reservers first, by roll + bonus
 		local ties = council and council.ties and council.ties[it.id] or (LS.session and LS.session.ties and LS.session.ties[it.id])
 		srTied = select(2, ns.SrPlus.Order(list, answerOf, it.id, ties))
@@ -244,7 +247,8 @@ function LW.Refresh()
 			if col then r.name:SetTextColor(SK.Ink(col.r, col.g, col.b)) else r.name:SetTextColor(SK.Ink(1, 1, 1)) end   -- in ink: the page is parchment
 			r.cantPay = fixed and c.cantPay or nil
 			if r.cantPay then r.name:SetTextColor(0.5, 0.5, 0.5) end   -- grey: the price is more than their points
-			r.points:SetText(epgp and ns.Epgp.FmtPR(select(3, ns.Epgp.Of(c.name))) or LT.Balance(c.name))
+			if sk then r.points:SetText(c.sk and c.sk.pos and ("#" .. c.sk.pos) or "-")   -- the place on the answer's list
+			else r.points:SetText(epgp and ns.Epgp.FmtPR(select(3, ns.Epgp.Of(c.name))) or LT.Balance(c.name)) end
 			r.plus:SetText(LT.PlusOne(c.name))
 			local prio = wanted[c.name] and ns.Wishlist.PriorityOf(c.name, it.id)
 			r.wish:SetText(reserved[c.name] and L.LW_RESERVED or wanted[c.name] and (L.LW_WANTS .. (prio and (" " .. prio) or "")) or "")
@@ -266,7 +270,7 @@ function LW.Refresh()
 			local votes = count[c.name] or 0
 			r.votes:SetText(votes > 0 and tostring(votes) or "")
 			r.vote:SetShown(iVote); r.vote:SetText(myVote == c.name and L.LW_VOTED or L.LW_VOTE)
-			r.cost:SetShown(not council); r.give:SetShown(not council)
+			r.cost:SetShown(not council and not sk); r.give:SetShown(not council)   -- SK costs nothing
 			r.give:SetEnabled(not tied)   -- a tie: the council has not decided
 			r:Show()
 		else
@@ -285,6 +289,8 @@ function LW.Give(r)
 	if cost < 0 then cost = 0 end
 	local LS = ns.LootSession
 	local epgp = LS.session and LS.session.mode == "epgp"
+	local sk = LS.session and LS.session.mode == "sk"
+	if sk then cost = 0 end   -- SK: no points, a win on the list
 	if epgp and (text == nil or text == "") then ns.Say(L.EPGP_COST_NEEDED); return false end   -- an unknown price is typed, not guessed (0 gives it free)
 	if LS.session and LS.session.mode == "dkpfix" and (text == nil or text == "") then ns.Say(L.DKP_COST_NEEDED); return false end   -- the same at a fixed DKP price
 	local ledger = LS.session and (LS.session.mode == "epgp" and "ep" or "dkp") or nil   -- the book follows the session's mode, not today's rules
@@ -292,17 +298,18 @@ function LW.Give(r)
 	local response = epgp and (answer and answer.r == "os" and "os" or "main") or nil
 	-- zero-sum (spec 2026-12-07): the session's mode says whether this is DKP, its answers who asked for the item
 	local share = LS.session and { zeroSum = LS.session.mode == "dkp" or LS.session.mode == "dkpfix", askers = ns.DkpRules.Askers(LS.session.responses[it.id]) } or nil
+	local skList = sk and ns.SuicideKings.ListFor(answer and answer.r) or nil   -- the answer's list (main, or off-spec with two)
 	if not epgp and cost > 0 and LT.Balance(c.name) < cost then ns.Say(L.LOOT_LOW, c.name, LT.Balance(c.name)); return false end   -- GP needs no balance
 	if GiveMasterLoot and c.index then
-		LR.NextCost(it.slot, cost, response, ledger, share)
+		LR.NextCost(it.slot, cost, response, ledger, share, skList)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
-		if not ok then LR.NextCost(it.slot, nil, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
+		if not ok then LR.NextCost(it.slot, nil, nil, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
 		return true
 	end
 	local boss = LR.BossNow()
 	local raid = LR.raid
 	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger,
-		zeroSum = share and share.zeroSum, askers = share and share.askers })
+		zeroSum = share and share.zeroSum, askers = share and share.askers, sk = skList })
 	if id then
 		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end   -- SR+'s spending goes with it
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end

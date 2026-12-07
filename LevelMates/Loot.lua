@@ -306,7 +306,8 @@ local function put(id, d) return S.Put("la", id, d) end
 -- response (main or os, EPGP), ledger ("dkp" or "ep"; by default the mode's: EPGP charges GP), zeroSum and askers
 -- (DKP, spec 2026-12-07: nil, the rules' mode decides; true, the session was DKP; "always", a correction of a
 -- shared award; false, never; askers, those who asked in the session; zeroFallback, who shares when nobody else is
--- present, see DkpRules.Recipients). A DKP cost is a spend entry first: too
+-- present, see DkpRules.Recipients), sk (SK, spec 2026-12-08: the list the win goes in, "main" or "os") and skFrom
+-- (a correction: the corrected win's { at, s }). A DKP cost is a spend entry first: too
 -- expensive, nothing happens; with zero-sum on it is then shared out. An EPGP cost is a GP entry: no balance needed.
 function LT.Award(itemId, to, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
@@ -328,6 +329,7 @@ function LT.Award(itemId, to, opts)
 	local id = newId("a")
 	if not put(id, { i = itemId, to = to, b = opts.boss, en = opts.enc, s = "aw", pf = opts.proof or "manual", c = opts.cost or 0, g = opts.raid, f = opts.ref, k = entry, at = time() }) then return false, "bad" end
 	if ns.SrPlus then ns.SrPlus.Won(to, itemId, id) end   -- SR+: the win resets the bonus, apart from la's relay window
+	if opts.sk and ns.SuicideKings then ns.SuicideKings.Won(to, itemId, id, opts.sk, opts.skFrom) end   -- SK: a win on the list
 	if entry and ledger ~= "ep" and ns.DkpRules then
 		local zs = opts.zeroSum
 		if zs == nil then zs = ns.LootRaid and ns.LootRaid.Rules().mode == "dkp" end
@@ -358,6 +360,7 @@ function LT.Cancel(id, reason)
 	if not d or not move(id, "x", { r = reason }) then return false end
 	if d.k then LT.RefundAny(d.k, reason) end
 	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
+	if ns.SuicideKings then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end   -- SK: the winner back where they were
 	return true
 end
 -- Corrected: the old one marked, a new award to someone else that points back; the cost moves with it, in the
@@ -374,12 +377,15 @@ function LT.Correct(id, newTo, reason)
 		fallback = { d.to }
 		for _, rec in ipairs(ns.DkpRules.Shares(d.k)) do fallback[#fallback + 1] = rec.d.w end
 	end
+	-- SK: the win moves to the new winner, at the corrected one's moment and with who was present then
+	local win = ns.SuicideKings and ns.SuicideKings.WinOf(id)
 	local n = LT.Award(d.i, newTo, { boss = d.b, enc = d.en, proof = "manual", cost = d.c, raid = d.g, ref = id, reason = reason, ledger = ledger,
-		zeroSum = shared and "always" or false, zeroFallback = fallback })
+		zeroSum = shared and "always" or false, zeroFallback = fallback, sk = win and win.d.l, skFrom = win and { at = win.d.at, s = win.d.s or "" } })
 	if not n then return false end
 	move(id, "c", { r = reason })
 	if d.k then LT.RefundAny(d.k, reason) end
 	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
+	if ns.SuicideKings then ns.SuicideKings.Unwon(d.to, d.i, id, d.at) end
 	return n
 end
 -- Live awards, newest first: the data plus id and by.

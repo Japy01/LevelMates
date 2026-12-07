@@ -9,12 +9,12 @@ local LS = {}
 ns.LootSession = LS
 local L, C, R = ns.L, ns.Comm, ns.Roster
 LS.RETRY, LS.HOLD = 30, 600
-LS.MODES = { council = true, dkp = true, roll = true, epgp = true, dkpfix = true }
+LS.MODES = { council = true, dkp = true, roll = true, epgp = true, dkpfix = true, sk = true }
 
--- m = "epgp" (spec 2026-12-06) and m = "dkpfix" (DKP at a fixed price, spec 2026-12-07; b then carries the winner
--- rule and the off-spec percent, DkpRules.PackSession): an older client refuses the whole message and sees no card,
--- so in those modes the raid needs this version
-C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll", "epgp", "dkpfix"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
+-- m = "epgp" (spec 2026-12-06), m = "dkpfix" (DKP at a fixed price, spec 2026-12-07; b then carries the winner rule
+-- and the off-spec percent, DkpRules.PackSession) and m = "sk" (Suicide Kings, spec 2026-12-08): an older client
+-- refuses the whole message and sees no card, so in those modes the raid needs this version
+C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll", "epgp", "dkpfix", "sk"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
 C.SCHEMA.lb = { s = C.V.word(16), i = C.V.int(1, 999999), r = C.V.oneOf("bis", "main", "minor", "os", "tm", "pass", "bid", "roll"), v = C.V.int(0, 100000), n = C.V.text(60), m = C.V.int(0, 100) }; C.REQUIRED.lb = { "s", "i", "r" }
 -- the council: a vote to the master (lv), and the master's relay of an item's answers and tally to the council (lq)
 C.SCHEMA.lv = { s = C.V.word(16), i = C.V.int(1, 999999), to = C.V.text(48) }; C.REQUIRED.lv = { "s", "i", "to" }
@@ -84,6 +84,7 @@ function LS.Open(items)
 	if not groupChannel() or not items or #items == 0 then return false end
 	ns.SrPlus.Lock()   -- the first loot of a round of reserves locks it (SR+'s history)
 	local rules = ns.LootRaid.Rules()
+	if rules.mode == "sk" then ns.SuicideKings.AutoAdd() end   -- whoever is here and on no list enters before the order is read
 	local s = LS.session
 	if not s then
 		local mode, b = ns.DkpRules.SessionMode(rules.mode), rules.minBid
@@ -161,9 +162,9 @@ function LS.Rank(item, name)
 	local s = LS.session
 	return LS.RankOf(s and s.responses[item] and s.responses[item][name])
 end
--- An answer's word: in EPGP and at a fixed DKP price, main and off-spec are "principal" and "secundario".
+-- An answer's word: in EPGP, at a fixed DKP price and in SK, main and off-spec are "principal" and "secundario".
 function LS.Word(r, mode)
-	if (mode == "epgp" or mode == "dkpfix") and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
+	if (mode == "epgp" or mode == "dkpfix" or mode == "sk") and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
 	return L["LS_R_" .. r] or r
 end
 -- EPGP's rank of an answer: main, off-spec, the silent, passes last (PR decides within each: LootWindow).
