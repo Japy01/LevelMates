@@ -274,26 +274,66 @@ function SP.Unwon(name, item, award, at)
 end
 
 ------------------------------------------------------------------ the bonus
--- When name last got item: the latest of their live awards (la neither cancelled nor corrected) and their wins (lsw
--- not withdrawn, whose award, when here, is still live); and when they last rolled with the bonus for it: their
--- moments, or nil.
-local function lastAward(name, item)
-	local at
+-- The bonus is asked for often (every reserve row, every candidate, every tooltip): what it is worked out from is
+-- read once and kept, and each answer too, until a loot record changes (LM_LOOT_CHANGED, heard before anyone else
+-- reads), the guild changes, or a minute passes (weeks and the history's life move with the clock).
+local cache = {}
+local function fresh()
+	local key = tostring(ns.GuildKey()) .. ":" .. math.floor(GetServerTime() / 60)
+	if cache.key ~= key then cache = { key = key, index = {}, bonus = {} } end
+	return cache
+end
+ns.OnFirst("LM_LOOT_CHANGED", function() cache = {} end)
+-- When each person last got each item: the latest of their live awards (la neither cancelled nor corrected) and their
+-- wins (lsw not withdrawn, whose award, when here, is still live); and when they last rolled with the bonus for it:
+-- { award = { [name\0item] = at }, use = { … } }.
+local function lasts()
+	local c = fresh()
+	if c.lasts then return c.lasts end
+	local award, use = {}, {}
+	local function note(t, key, at) if at > (t[key] or -1) then t[key] = at end end
 	for _, rec in ipairs(S.List("la")) do
 		local d = rec.d
-		if d.to == name and d.i == item and d.s ~= "x" and d.s ~= "c" and (d.at or 0) > (at or -1) then at = d.at or 0 end
+		if d.s ~= "x" and d.s ~= "c" then note(award, tostring(d.to) .. "\0" .. d.i, d.at or 0) end
 	end
 	for _, rec in ipairs(S.List("lsw")) do
 		local d = rec.d
-		local award = S.Get("la", d.a)
-		if d.n == name and d.i == item and d.x ~= 1 and not (award and (award.d.s == "x" or award.d.s == "c")) and d.at > (at or -1) then at = d.at end
+		local la = S.Get("la", d.a)
+		if d.x ~= 1 and not (la and (la.d.s == "x" or la.d.s == "c")) then note(award, d.n .. "\0" .. d.i, d.at) end
 	end
-	return at
+	for _, rec in ipairs(S.List("lsu")) do note(use, rec.d.n .. "\0" .. rec.d.i, rec.d.at) end
+	c.lasts = { award = award, use = use }
+	return c.lasts
 end
-local function lastUse(name, item)
-	local at
-	for _, rec in ipairs(S.List("lsu")) do if rec.d.n == name and rec.d.i == item and rec.d.at > (at or -1) then at = rec.d.at end end
-	return at
+-- The history of one kind ("w" or "r") as it counts now: every past period with any entry (a raid), newest first,
+-- and each person's entries; in a week, only those of the first round the person was locked in.
+local function history(kind, open, now)
+	local c = fresh()
+	local key = kind .. ":" .. tostring(open)
+	if c.index[key] then return c.index[key] end
+	local periods, seen, byName, first = {}, {}, {}, {}
+	local list = S.List("lrh")
+	if kind == "w" then
+		for _, rec in ipairs(list) do
+			local d = rec.d
+			local k = d.n .. "\0" .. d.pd
+			if first[k] == nil or (d.rd or 0) < first[k] then first[k] = d.rd or 0 end
+		end
+	end
+	for _, rec in ipairs(list) do
+		local d = rec.d
+		local t = d.pd:sub(1, 1) == kind and tonumber(d.pd:sub(2))
+		if t and d.pd ~= open and (kind == "r" or t + 604800 <= now) then
+			if not seen[t] then seen[t] = true; periods[#periods + 1] = t end
+			if kind == "r" or (d.rd or 0) == first[d.n .. "\0" .. d.pd] then
+				byName[d.n] = byName[d.n] or {}
+				table.insert(byName[d.n], { t = t, i = d.i })
+			end
+		end
+	end
+	table.sort(periods, function(a, b) return a > b end)
+	c.index[key] = { periods = periods, byName = byName }
+	return c.index[key]
 end
 -- name's bonus for item, worked out from the history (decision 3). The periods that count: of the rules' kind, past (a
 -- week that started a week ago or more; every round but the open one), younger than an award's life, begun after name
@@ -308,36 +348,29 @@ function SP.Bonus(name, item, r)
 	r = r or SP.Rules()
 	item = tonumber(item)
 	if not (r.on and name and item) then return 0 end
+	local c = fresh()
+	local memo = table.concat({ name, item, r.bonus, r.cap, r.per, r.miss, r.grace, tostring(r.spend) }, "\0")
+	if c.bonus[memo] then return c.bonus[memo] end
 	local kind = r.per == "round" and "r" or "w"
 	local now, open = GetServerTime(), kind == "r" and SP.Period() or nil
-	local since = math.max(lastAward(name, item) or -1, now - SP.HISTORY_LIFE)
-	if r.spend then since = math.max(since, lastUse(name, item) or -1) end
-	local periods, raid, mine, other, there, first = {}, {}, {}, {}, {}, {}
-	local list = S.List("lrh")
-	if kind == "w" then   -- name's first round of each week
-		for _, rec in ipairs(list) do
-			local d = rec.d
-			if d.n == name and (first[d.pd] == nil or (d.rd or 0) < first[d.pd]) then first[d.pd] = d.rd or 0 end
-		end
-	end
-	for _, rec in ipairs(list) do
-		local d = rec.d
-		local t = d.pd:sub(1, 1) == kind and tonumber(d.pd:sub(2))
-		if t and t > since and d.pd ~= open and (kind == "r" or t + 604800 <= now) then
-			if not raid[t] then raid[t] = true; periods[#periods + 1] = t end
-			if d.n == name and (kind == "r" or (d.rd or 0) == first[d.pd]) then
-				there[t] = true
-				if d.i == item then mine[t] = true elseif d.i ~= 0 then other[t] = true end
-			end
+	local last, key = lasts(), name .. "\0" .. item
+	local since = math.max(last.award[key] or -1, now - SP.HISTORY_LIFE)
+	if r.spend then since = math.max(since, last.use[key] or -1) end
+	local h = history(kind, open, now)
+	local mine, other, there = {}, {}, {}
+	for _, e in ipairs(h.byName[name] or {}) do
+		if e.t > since then
+			there[e.t] = true
+			if e.i == item then mine[e.t] = true elseif e.i ~= 0 then other[e.t] = true end
 		end
 	end
 	local times = 0
 	if r.miss == "keep" then
 		for _ in pairs(mine) do times = times + 1 end
 	else
-		table.sort(periods, function(a, b) return a > b end)
 		local away = 0
-		for _, t in ipairs(periods) do
+		for _, t in ipairs(h.periods) do
+			if t <= since then break end
 			if mine[t] then times = times + 1; away = 0
 			elseif there[t] then
 				if r.miss == "lose" or other[t] then break end
@@ -350,6 +383,7 @@ function SP.Bonus(name, item, r)
 	end
 	local bonus = r.bonus * times
 	if r.cap > 0 then bonus = math.min(r.cap, bonus) end
+	c.bonus[memo] = bonus
 	return bonus
 end
 

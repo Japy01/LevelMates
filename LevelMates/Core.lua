@@ -36,6 +36,8 @@ end
 
 local bus = {}
 function ns.On(event, fn) bus[event] = bus[event] or {}; table.insert(bus[event], fn) end
+-- A listener heard before all others: a cache that must drop before anyone reads it again.
+function ns.OnFirst(event, fn) bus[event] = bus[event] or {}; table.insert(bus[event], 1, fn) end
 local unpack = unpack or table.unpack
 -- Each listener runs on its own: one that fails does not stop the others. Its error is kept for /lm informe and still
 -- goes to the game's error handler (BugGrabber, the default one) as any error would.
