@@ -680,3 +680,4 @@ L.SRP_RULE_TIE_bonus = "A tie on the total goes to the higher bonus, then the hi
 L.SRP_RULES_HEAD = "SR+"; L.SRP_L_ON = "Bonus for reserving again"; L.SRP_L_BONUS = "Bonus per time"; L.SRP_L_CAP = "Cap (0: none)"; L.SRP_L_PER = "A time is"; L.SRP_L_MISS = "A time not reserved"
 L.SRP_PER_week = "A week"; L.SRP_PER_round = "A round"; L.SRP_MISS_switch = "Lost on a switch"; L.SRP_MISS_lose = "Loses it"; L.SRP_MISS_keep = "Keeps it"
 L.SRP_L_GRACE = "Absences in a row"; L.SRP_L_SPEND = "Spent by rolling"; L.SRP_L_TIE = "A tie on the total"; L.SRP_TIE_reroll = "Roll again"; L.SRP_TIE_bonus = "Higher bonus"
+L.LS_ROLL_UNSEEN = "rolls %d? (1-%d)"; L.LW_ROLL_UNSEEN_TIP = "Roll not seen by the master: no roll line with this number came from this player."

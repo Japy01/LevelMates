@@ -141,9 +141,10 @@ ns.On("LM_WORLD", function() LS.Restore() end)
 local RANK = { bis = 1, main = 2, minor = 3, os = 4, tm = 5, bid = 6, roll = 7, pass = 9 }
 LS.SILENT_RANK = 8
 -- An answer record's rank and tie number (rolls: the range first, 100 beats 50, then the number).
+-- A roll the master did not see (ok false, spec 2026-12-07, block 3) ranks after every seen one.
 function LS.RankOf(r)
 	if not r then return LS.SILENT_RANK, 0 end
-	if r.r == "roll" then return RANK.roll, (r.m or 100) * 1000 + (r.v or 0) end
+	if r.r == "roll" then return RANK.roll, (r.ok == false and 0 or 1000000) + (r.m or 100) * 1000 + (r.v or 0) end
 	return RANK[r.r] or LS.SILENT_RANK, r.v or 0
 end
 function LS.Rank(item, name)
@@ -162,13 +163,15 @@ function LS.EpgpRankOf(r)
 	return EPGP_RANK[r.r] or LS.SILENT_RANK
 end
 -- An answer's words from its record (the window, the master's or the council's).
+-- A roll the master did not see is marked: "rolls 63? (1-100)".
 function LS.WordsOf(r, mode)
 	if not r then return "" end
 	local text
+	local roll = r.ok == false and L.LS_ROLL_UNSEEN or L.LS_ROLL_OF
 	if r.r == "bid" then text = string.format(L.LS_BID_OF, r.v or 0)
-	elseif r.r == "roll" then text = string.format(L.LS_ROLL_OF, r.v or 0, r.m or 100)
+	elseif r.r == "roll" then text = string.format(roll, r.v or 0, r.m or 100)
 	else text = LS.Word(r.r, mode) end
-	if mode == "dkpfix" and r.m and r.r ~= "roll" then text = text .. " · " .. string.format(L.LS_ROLL_OF, r.v or 0, r.m) end   -- the roll that rode on the answer
+	if mode == "dkpfix" and r.m and r.r ~= "roll" then text = text .. " · " .. string.format(roll, r.v or 0, r.m) end   -- the roll that rode on the answer
 	if r.n and r.n ~= "" then text = text .. " · " .. r.n end
 	return text
 end
@@ -283,17 +286,42 @@ function LS.Close()
 	ns.Fire("LM_LOOT_SESSION")
 end
 
+------------------------------------------------------------------ verified rolls
+-- The master's client keeps the game's roll lines it sees (spec 2026-12-07, block 3): name, number and range, for
+-- LS.SEEN seconds, the last LS.SEEN_MAX per name. A roll answer is verified (ok) when its line was seen with the same
+-- number and range: before the answer, or up to LS.SEEN seconds after it; each line verifies one answer. Unverified
+-- answers still count, marked and ranked after the verified ones. Nothing goes on the wire.
+LS.SEEN, LS.SEEN_MAX = 60, 5
+local seenRolls = {}   -- [name] = { { v, m, at } }, oldest first
+local function freshSeen(name)
+	local keep = {}
+	for _, x in ipairs(seenRolls[name] or {}) do if GetTime() - x.at <= LS.SEEN then keep[#keep + 1] = x end end
+	seenRolls[name] = keep
+	return keep
+end
+-- A seen line of name with this number and range, taken (true) so it verifies nothing else.
+local function takeSeen(name, v, m)
+	local list = freshSeen(name)
+	for k, x in ipairs(list) do if x.v == v and x.m == m then table.remove(list, k); return true end end
+	return false
+end
+
 -- At a fixed DKP price decided by a roll, someone's first roll on an item is theirs for the session: a later answer
 -- (main and off-spec, or a pass and back) keeps it, so nobody rolls again for a better number. holder is the
--- master's session or my offer; returns the number and range the answer carries.
-local function firstRoll(holder, item, who, r, v, m)
-	if holder.mode ~= "dkpfix" or (r ~= "main" and r ~= "os") then return v, m end
-	holder.rolls = holder.rolls or {}
-	holder.rolls[item] = holder.rolls[item] or {}
-	local first = holder.rolls[item][who]
-	if first then return first.v, first.m end
-	if m then holder.rolls[item][who] = { v = tonumber(v) or 0, m = m } end
-	return v, m
+-- master's session or my offer; verify (the master's) says whether a roll answer's line was seen. Returns the number,
+-- range and verified flag the answer carries (the kept roll's, once there is one).
+local function firstRoll(holder, item, who, r, v, m, verify)
+	local keep = holder.mode == "dkpfix" and (r == "main" or r == "os")
+	local first = keep and holder.rolls and holder.rolls[item] and holder.rolls[item][who]
+	if first then return first.v, first.m, first.ok end
+	local ok
+	if m and verify then ok = verify() end
+	if keep and m then
+		holder.rolls = holder.rolls or {}
+		holder.rolls[item] = holder.rolls[item] or {}
+		holder.rolls[item][who] = { v = tonumber(v) or 0, m = m, ok = ok }
+	end
+	return v, m, ok
 end
 
 ------------------------------------------------------------------ the candidate's side
@@ -350,9 +378,9 @@ function LS.Answer(item, r, v, note, max)
 			o.mine[item].ack = { ok = ok and 1 or 0, y = why }
 			if not ok then saveOffer(); ns.Fire("LM_LOOT_SESSION"); return false, why end
 		end
-		local sv, sm = firstRoll(s, item, me(), r, v, max)
+		local sv, sm, sok = firstRoll(s, item, me(), r, v, max, function() return true end)   -- my own roll: its line is on my screen
 		s.responses[item] = s.responses[item] or {}
-		s.responses[item][me()] = { r = r, v = sv or 0, n = note, m = sm, t = GetTime() }
+		s.responses[item][me()] = { r = r, v = sv or 0, n = note, m = sm, t = GetTime(), ok = sok }
 		if r == "bid" then tellOutbid(item, me()) end
 		saveSession(); scheduleRelay(item)
 	else
@@ -413,13 +441,33 @@ function LS.HasRolled(item)
 end
 local sys = CreateFrame("Frame")
 sys:RegisterEvent("CHAT_MSG_SYSTEM")
+-- The master's side: someone else's line, while my session runs. An answer that came before its line, still
+-- unverified and as recent, is verified by it; else the line waits for its answer.
+local function sawRoll(name, v, lo, hi)
+	local s = LS.session
+	if not s or lo ~= 1 then return end
+	for item, byName in pairs(s.responses) do
+		local r = byName[name]
+		if r and r.ok == false and r.v == v and r.m == hi and GetTime() - (r.t or 0) <= LS.SEEN then
+			r.ok = true
+			local kept = s.rolls and s.rolls[item] and s.rolls[item][name]
+			if kept and kept.v == v and kept.m == hi then kept.ok = true end
+			saveSession(); ns.Fire("LM_LOOT_SESSION")
+			return
+		end
+	end
+	local list = freshSeen(name)
+	list[#list + 1] = { v = v, m = hi, at = GetTime() }
+	if #list > LS.SEEN_MAX then table.remove(list, 1) end
+end
 sys:SetScript("OnEvent", function(_, _, text)
 	freshRolls()
-	if not pendingRolls[1] then return end
 	text = ns.Plain(text)
 	if type(text) ~= "string" then return end
 	local who, v, lo, hi = text:match(rollPatternOf())
-	if not who or ns.ShortName(who) ~= me() then return end
+	if who and ns.ShortName(who) ~= me() then sawRoll(ns.ShortName(who), tonumber(v), tonumber(lo), tonumber(hi)); return end
+	if not pendingRolls[1] then return end
+	if not who then return end
 	local p
 	for k, x in ipairs(pendingRolls) do if x.max == tonumber(hi) then p = table.remove(pendingRolls, k); break end end
 	local o = LS.offer
@@ -458,9 +506,10 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 			local ok, why = LS.JudgeBid(name, f.i, f.v)
 			if not ok then send("ld", { s = s.id, i = f.i, ok = 0, y = why }, name); return end
 		end
-		local v, m = firstRoll(s, f.i, name, f.r, tonumber(f.v) or 0, tonumber(f.m))
+		local fv, fm = tonumber(f.v) or 0, tonumber(f.m)
+		local v, m, ok = firstRoll(s, f.i, name, f.r, fv, fm, function() return takeSeen(name, fv, fm) end)
 		s.responses[f.i] = s.responses[f.i] or {}
-		s.responses[f.i][name] = { r = f.r, v = v, n = f.n, m = m, t = GetTime() }
+		s.responses[f.i][name] = { r = f.r, v = v, n = f.n, m = m, t = GetTime(), ok = ok }
 		if f.r == "bid" then send("ld", { s = s.id, i = f.i, ok = 1 }, name); tellOutbid(f.i, name) end
 		saveSession(); scheduleRelay(f.i)
 		ns.Fire("LM_LOOT_SESSION")

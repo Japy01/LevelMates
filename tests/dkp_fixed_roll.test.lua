@@ -31,6 +31,8 @@ local sid = LS.session.id
 local ls = sentAfter(n, "ls", "PARTY")
 assert(ls[#ls].m == "dkpfix" and ls[#ls].b == 1050 and LS.session.winner == "roll", "roll and 50% in b: " .. tostring(ls[#ls].b))
 local function answer(name, r, v) STUB.Receive("LVLM2", C.Encode("lb", { s = sid, i = 9101, r = r, v = v or 0, m = v and 100 or nil }), "WHISPER", name .. "-Testrealm") end
+-- the master saw their roll lines (verified rolls, spec 2026-12-07 block 3)
+for name, v in pairs({ Mario = 40, Ana = 90, Luis = 99, Pedro = 10 }) do STUB.Fire("CHAT_MSG_SYSTEM", string.format(RANDOM_ROLL_RESULT, name, v, 1, 100)) end
 answer("Mario", "main", 40); answer("Ana", "main", 90); answer("Luis", "main", 99); answer("Pedro", "os", 10); answer("Sara", "os")
 LW.Select(1)
 local rows = shown()

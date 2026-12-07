@@ -94,6 +94,10 @@ local function build()
 		r.wish = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.wish:SetPoint("LEFT", 150, 0); r.wish:SetWidth(42); r.wish:SetJustifyH("LEFT")
 		r.worn = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.worn:SetPoint("LEFT", 194, 0); r.worn:SetWidth(28); r.worn:SetJustifyH("RIGHT")
 		r.resp = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.resp:SetPoint("LEFT", 226, 0); r.resp:SetWidth(90); r.resp:SetJustifyH("LEFT"); r.resp:SetWordWrap(false)
+		-- over the answer: why a roll is marked "63?" (spec 2026-12-07, block 3)
+		r.respTip = CreateFrame("Button", nil, r); r.respTip:SetAllPoints(r.resp)
+		r.respTip:SetScript("OnEnter", function(self) if r.unseen and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(L.LW_ROLL_UNSEEN_TIP); GameTooltip:Show() end end)
+		r.respTip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 		r.votes = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); r.votes:SetPoint("LEFT", 318, 0); r.votes:SetWidth(18); r.votes:SetJustifyH("RIGHT")
 		r.vote = SK.Button(r)
 		r.vote:SetSize(50, 18); r.vote:SetPoint("RIGHT", -2, 0); r.vote:SetText(L.LW_VOTE)
@@ -236,6 +240,7 @@ function LW.Refresh()
 			r.worn:SetText(il and tostring(il) or "")
 			local answer = answerOf(c.name)
 			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
+			r.unseen = answer ~= nil and answer.m ~= nil and answer.ok == false
 			if epgp or fixed then   -- the cost of this answer, unless the master typed another for this candidate
 				local response = answer and answer.r == "os" and "os" or "main"
 				local want   -- each book its own price: an EPGP item without a GP price stays blank, never a DKP price

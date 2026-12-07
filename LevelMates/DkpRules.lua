@@ -318,7 +318,8 @@ function DR.Order(list, answerOf, item, winner, osPct)
 		local cost = DR.CostFor(item, a and a.r == "os" and "os" or "main", osPct)
 		local balance = LT.Balance(c.name)
 		local group = DR.Group(a, cost, balance)
-		info[c.name] = { group = group, cost = cost, balance = balance, roll = (a and a.m and a.v) or -1 }
+		-- a roll the master did not see (ok false) after every seen one
+		info[c.name] = { group = group, cost = cost, balance = balance, roll = (a and a.m and a.v) and (a.v + (a.ok == false and 0 or 1000)) or -1 }
 		c.cantPay = group == 2 or group == 4
 	end
 	table.sort(list, function(x, y)
