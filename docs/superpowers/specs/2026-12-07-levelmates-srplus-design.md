@@ -79,7 +79,8 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
    - una respuesta sin línea todavía espera a la suya (sin verificar mientras tanto);
    - **varias tiradas:** las líneas del mismo rango que siguen a la primera se cuentan y marcan la respuesta («×3», con la tooltip «tiró varias veces por este objeto: solo cuenta la primera tirada desde que se ofreció»); lo verificado sigue siendo la primera línea;
    - una tirada sin verificar se ve, marcada («63?», con la tooltip «tirada no vista por el maestro»), y va detrás de las verificadas de su grupo;
-   - no cambia ningún mensaje.
+   - **el consejo ve las mismas marcas:** junto al `lq` (que no cambia), el maestro manda a cada miembro del consejo un mensaje nuevo, `lqv` (los clientes antiguos lo ignoran): por objeto, los nombres con tirada sin verificar, las tiradas contadas («×3») y los desempates de un empate SR+ (`u = "nombre:ok:tiradas:desempates;…"`). La ventana del consejo enseña las mismas marcas y el mismo orden que la del maestro; si las marcas desaparecen, un `lqv` vacío las borra; solo cuenta el `lqv` del maestro de la sesión;
+   - no cambia ningún mensaje publicado (`lb`, `lq`, `ls` siguen igual).
 
 ## Registros
 
@@ -100,6 +101,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
 - **`llk`** (board, solo oficiales, vida la de una ronda, 8 h): el cierre de una ronda. Campos `at` (la hora del cierre, la más temprana que conoce el oficial) y `r` (la apertura de la ronda, de la que sale el id). Id determinista; `may` para oficiales, solo con la misma ronda y una hora igual o anterior.
 - **`lsu`** (board, solo oficiales, vida 180 d): alguien tiró con su bonus por un objeto en una sesión. Campos `n`, `i`, `s` (la sesión) y `at` (cuándo). Id determinista (persona, objeto y sesión); `may` para oficiales con los mismos datos.
 - **`lsw`** (board, solo oficiales, vida 180 d): P consiguió I con una asignación. Campos `n`, `i`, `a` (el id de la asignación), `at` (cuándo) y `x` (1: asignación cancelada o corregida, ya no reinicia). Id determinista (persona, objeto y asignación); `may` para oficiales con los mismos `n`, `i` y `a`, y nunca para quitar una retirada.
+- **`lqv`** (mensaje nuevo, susurro del maestro al consejo): `s` (sesión), `i` (objeto), `u` (las marcas). No es un registro.
 - **Respuesta con tirada:** `lb` con `r = "roll"`, `v` y `m`, que ya existen; sin campos nuevos en mensajes existentes.
 
 ## Fuera de alcance

@@ -19,6 +19,11 @@ C.SCHEMA.lb = { s = C.V.word(16), i = C.V.int(1, 999999), r = C.V.oneOf("bis", "
 -- the council: a vote to the master (lv), and the master's relay of an item's answers and tally to the council (lq)
 C.SCHEMA.lv = { s = C.V.word(16), i = C.V.int(1, 999999), to = C.V.text(48) }; C.REQUIRED.lv = { "s", "i", "to" }
 C.SCHEMA.lq = { s = C.V.word(16), i = C.V.int(1, 999999), r = C.V.text(240), v = C.V.text(120) }; C.REQUIRED.lq = { "s", "i" }
+-- beside lq (a kind of its own: older clients ignore it, and lq stays as released), the master's marks on an item's
+-- roll answers (spec 2026-12-07, block 3): u = "name:ok:rolls:tie-breaks;…" (ok 0 not verified, 1 verified; rolls,
+-- the roll lines counted; tie-breaks, an SR+ tie's rolls joined by "/"), so the council sees the master's marks and
+-- order
+C.SCHEMA.lqv = { s = C.V.word(16), i = C.V.int(1, 999999), u = C.V.text(240) }; C.REQUIRED.lqv = { "s", "i" }
 LS.KEEP = 4 * 3600   -- a session or an offer saved for a reload lives this long
 C.SCHEMA.lw = { s = C.V.word(16), i = C.V.int(1, 999999), to = C.V.text(48), c = C.V.int(0, 100000) }; C.REQUIRED.lw = { "s", "i", "to" }
 C.SCHEMA.lc = { s = C.V.word(16) }; C.REQUIRED.lc = { "s" }
@@ -225,10 +230,44 @@ local function flushRelay()
 			table.sort(vparts)
 			local r = table.concat(parts, ";"):sub(1, 240)
 			local v = table.concat(vparts, ";"):sub(1, 120)
-			for _, n in ipairs(council) do send("lq", { s = s.id, i = item, r = r ~= "" and r or nil, v = v ~= "" and v or nil }, n) end
+			local u = LS.Marks(item)
+			s.marked = s.marked or {}
+			for _, n in ipairs(council) do
+				send("lq", { s = s.id, i = item, r = r ~= "" and r or nil, v = v ~= "" and v or nil }, n)
+				if u ~= "" or s.marked[item] then send("lqv", { s = s.id, i = item, u = u ~= "" and u or nil }, n) end   -- also to clear old marks
+			end
+			s.marked[item] = u ~= "" or nil
 		end
 	end
 	relayDue = {}
+end
+-- The marks of an item's roll answers for lqv, by name: those not verified, rolled more than once or with an SR+
+-- tie-break; "" without any.
+function LS.Marks(item)
+	local s = LS.session
+	if not s then return "" end
+	local t = s.ties and s.ties[item]
+	local parts = {}
+	for name, r in pairs(s.responses[item] or {}) do
+		local rolls = LS.RollCount(item, name)
+		local tb = t and t.tb[name] or {}
+		if r.m and (r.ok == false or rolls > 1 or #tb > 0) then parts[#parts + 1] = string.format("%s:%d:%d:%s", name, r.ok == false and 0 or 1, rolls, table.concat(tb, "/")) end
+	end
+	table.sort(parts)
+	return table.concat(parts, ";"):sub(1, 240)
+end
+-- The council's side: an item's relayed answers with the master's marks on them (ok, x the rolls counted) and the
+-- tie-breaks where SR+'s order looks for them.
+local function applyMarks(c, item)
+	local marks = c.marks and c.marks[item] or {}
+	local tb = {}
+	for name, a in pairs(c.answers[item] or {}) do
+		local m = marks[name]
+		if m then a.ok, a.x = m.ok, m.x else a.ok, a.x = nil, nil end
+		if m and #m.tb > 0 then tb[name] = m.tb end
+	end
+	c.ties = c.ties or {}
+	c.ties[item] = { tb = tb }
 end
 LS.RELAY_WAIT = 2
 local function scheduleRelay(item)
@@ -550,6 +589,7 @@ local function sawRoll(name, v, lo, hi)
 	else
 		x.tb = tieBreak(s, name, v, hi, x.q)
 		if x.tb then scheduleRelay(x.tb) end
+		for item, byName in pairs(s.responses) do if byName[name] and byName[name].m == hi then scheduleRelay(item) end end   -- one more roll to mark
 	end
 	saveSession(); ns.Fire("LM_LOOT_SESSION")   -- a verified answer, a tie-break, or one more roll to count
 end
@@ -559,6 +599,7 @@ sys:SetScript("OnEvent", function(_, _, text)
 	if type(text) ~= "string" then return end
 	local who, v, lo, hi = text:match(rollPatternOf())
 	if who and ns.ShortName(who) ~= me() then sawRoll(ns.ShortName(who), tonumber(v), tonumber(lo), tonumber(hi)); return end
+	if who then sawRoll(me(), tonumber(v), tonumber(lo), tonumber(hi)) end   -- mine as the master: counted, and a tie-break (my answers verify themselves)
 	if not pendingRolls[1] then return end
 	if not who then return end
 	local p
@@ -582,7 +623,7 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 	if issecretvalue and (issecretvalue(text) or issecretvalue(channel) or issecretvalue(sender)) then return end
 	if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "WHISPER" then return end
 	local kind, f = C.Decode(text)
-	if not kind or (kind ~= "ls" and kind ~= "lb" and kind ~= "lw" and kind ~= "lc" and kind ~= "ld" and kind ~= "lv" and kind ~= "lq") then return end
+	if not kind or (kind ~= "ls" and kind ~= "lb" and kind ~= "lw" and kind ~= "lc" and kind ~= "ld" and kind ~= "lv" and kind ~= "lq" and kind ~= "lqv") then return end
 	local name = ns.ShortName(sender)
 	if name == me() then return end
 	local inGroup = false
@@ -617,6 +658,21 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 			for who, r, v, m in tostring(f.r or ""):gmatch("([^:;]+):([^:;]+):([^:;]+):([^:;]+)") do answers[who] = { r = r, v = tonumber(v) or 0, m = tonumber(m) or 0 } end
 			for who, cnt in tostring(f.v or ""):gmatch("([^:;]+):(%d+)") do votes[who] = tonumber(cnt) end
 			c.answers[f.i], c.votes[f.i] = answers, votes
+			applyMarks(c, f.i)
+			ns.Fire("LM_LOOT_SESSION")
+		end
+	elseif kind == "lqv" then   -- the master's marks on those answers
+		local c = LS.council
+		if c and f.s == c.id and name == c.from then
+			local marks = {}
+			for who, ok, x, tb in tostring(f.u or ""):gmatch("([^:;]+):(%d):(%d+):([%d/]*)") do
+				local rolls = {}
+				for n in tb:gmatch("%d+") do rolls[#rolls + 1] = tonumber(n) end
+				marks[who] = { ok = ok == "1", x = tonumber(x), tb = rolls }
+			end
+			c.marks = c.marks or {}
+			c.marks[f.i] = marks
+			applyMarks(c, f.i)
 			ns.Fire("LM_LOOT_SESSION")
 		end
 	elseif kind == "ld" then   -- the master's word on my bid
