@@ -47,19 +47,25 @@ function LR.Rules()
 	local x = S.Get("lrx", "rules")
 	x = x and x.d or {}
 	local epgp = ns.Epgp and ns.Epgp.Rules().on
-	-- mode: what the session asks; baseMode: lru's own, which EPGP leaves in place for older clients and for later
-	return { boss = d.bp or 0, att = d.ap or 0, quality = d.mq or 3, minBid = d.mb or 1, reserves = d.rl or 2, mode = epgp and "epgp" or (d.md or "council"),
+	local sk = ns.SuicideKings and ns.SuicideKings.Rules().on
+	if epgp and sk then   -- never both (spec 2026-12-08): two officers' choices crossed, the newer record wins (EPGP on a tie)
+		local e, k = S.Get("lre", "rules"), S.Get("lsko", "rules")
+		if (k and k.v or 0) > (e and e.v or 0) then epgp = false else sk = false end
+	end
+	-- mode: what the session asks; baseMode: lru's own, which EPGP and SK leave in place for older clients and for later
+	return { boss = d.bp or 0, att = d.ap or 0, quality = d.mq or 3, minBid = d.mb or 1, reserves = d.rl or 2, mode = epgp and "epgp" or sk and "sk" or (d.md or "council"),
 		baseMode = d.md or "council", timer = x.tm or 0, scope = x.sc or "guild", responses = responseSet(x.rs), voters = x.vr or "officers" }
 end
 function LR.SetRules(r)
 	if not officer() then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	local cur = LR.Rules()
-	cur.mode = cur.baseMode   -- lru never holds "epgp" (older clients would refuse the record): EPGP is lre's on
-	local extra, epgp = false, nil
+	cur.mode = cur.baseMode   -- lru never holds "epgp" nor "sk" (older clients would refuse the record): they are lre's on and lsko's
+	local extra, epgp, sk = false, nil, nil
 	for k, v in pairs(r or {}) do
 		if k == "mode" then
-			if v == "council" or v == "dkp" or v == "roll" then cur.mode = v; epgp = false
-			elseif v == "epgp" then epgp = true end
+			if v == "council" or v == "dkp" or v == "roll" then cur.mode = v; epgp = false; sk = false
+			elseif v == "epgp" then epgp = true; sk = false
+			elseif v == "sk" then sk = true; epgp = false end   -- choosing one turns the other off
 		elseif k == "scope" then if v == "guild" or v == "raid" then cur.scope = v; extra = true end
 		elseif k == "voters" then if v == "officers" or v == "master" or v == "all" then cur.voters = v; extra = true end
 		elseif k == "responses" and type(v) == "table" then cur.responses = responseSet(table.concat((function() local t = {}; for _, w in ipairs(LR.RESPONSES) do if v[w] then t[#t + 1] = w end end; return t end)(), ",")); extra = true
@@ -68,6 +74,7 @@ function LR.SetRules(r)
 	end
 	local ok = S.Put("lru", "rules", { bp = cur.boss, ap = cur.att, mq = cur.quality, mb = cur.minBid, rl = cur.reserves, md = cur.mode }) and true or false
 	if epgp ~= nil and epgp ~= ns.Epgp.Rules().on then ok = ns.Epgp.SetRules({ on = epgp }) and ok end
+	if sk ~= nil and sk ~= ns.SuicideKings.Rules().on then ok = ns.SuicideKings.SetRules({ on = sk }) and ok end
 	if extra then
 		local list = {}
 		for _, w in ipairs(LR.RESPONSES) do if cur.responses[w] then list[#list + 1] = w end end
@@ -85,7 +92,8 @@ function LR.RulesSummary()
 		out[#out + 1] = string.format(L.LOOT_RULE_RESPONSES, table.concat(names, ", "))
 		out[#out + 1] = L["LOOT_RULE_VOTERS_" .. r.voters] or ""
 	elseif r.mode == "dkp" then out[#out + 1] = ns.DkpRules.RulesText(r.minBid)   -- a bid or a fixed price, zero-sum, the decay
-	elseif r.mode == "epgp" then out[#out + 1] = ns.Epgp.RulesText() end
+	elseif r.mode == "epgp" then out[#out + 1] = ns.Epgp.RulesText()
+	elseif r.mode == "sk" then out[#out + 1] = ns.SuicideKings.RulesText() end
 	out[#out + 1] = string.format(L.LOOT_RULE_POINTS, r.boss, r.att)
 	out[#out + 1] = string.format(L.LOOT_RULE_QUALITY, L["LOOT_QUALITY_" .. r.quality] or tostring(r.quality))
 	out[#out + 1] = r.timer > 0 and string.format(L.LOOT_RULE_TIMER, r.timer) or L.LOOT_RULE_NO_TIMER
@@ -347,9 +355,10 @@ end
 function LR.BossNow() return bossNow() end
 function LR.GroupNames() return groupNames() end
 -- The cost the master looter's window set for a slot before giving it (LootWindow): the award carries it.
--- share: { zeroSum, askers } from the session, for zero-sum (spec 2026-12-07).
-local nextCost, nextResponse, nextLedger, nextShare = {}, {}, {}, {}
-function LR.NextCost(slot, cost, response, ledger, share) nextCost[slot] = cost; nextResponse[slot] = response; nextLedger[slot] = ledger; nextShare[slot] = share end
+-- share: { zeroSum, askers } from the session, for zero-sum (spec 2026-12-07); sk: the SK list the win goes in
+-- (spec 2026-12-08).
+local nextCost, nextResponse, nextLedger, nextShare, nextSk = {}, {}, {}, {}, {}
+function LR.NextCost(slot, cost, response, ledger, share, sk) nextCost[slot] = cost; nextResponse[slot] = response; nextLedger[slot] = ledger; nextShare[slot] = share; nextSk[slot] = sk end
 
 ------------------------------------------------------------------ master loot
 local slots, given, recorded, hooked = {}, {}, {}, false
@@ -384,10 +393,10 @@ local function onSlotCleared(slot)
 	recorded[key] = GetTime()
 	local boss = bossNow()
 	local r = raid()
-	local cost, response, ledger, share = nextCost[slot], nextResponse[slot], nextLedger[slot], nextShare[slot]
-	nextCost[slot], nextResponse[slot], nextLedger[slot], nextShare[slot] = nil, nil, nil, nil
+	local cost, response, ledger, share, sk = nextCost[slot], nextResponse[slot], nextLedger[slot], nextShare[slot], nextSk[slot]
+	nextCost[slot], nextResponse[slot], nextLedger[slot], nextShare[slot], nextSk[slot] = nil, nil, nil, nil, nil
 	local id = LT.Award(s.id, ns.ShortName(to), { boss = boss and boss.name, enc = boss and boss.id, proof = "ml", cost = cost, raid = r and r.id, response = response, ledger = ledger,
-		zeroSum = share and share.zeroSum, askers = share and share.askers })
+		zeroSum = share and share.zeroSum, askers = share and share.askers, sk = sk })
 	if id then LT.Confirm(id, "ml"); if ns.LootSession then ns.LootSession.Awarded(s.id, ns.ShortName(to), cost) end end
 end
 
@@ -518,10 +527,10 @@ ns.Slash("banda", function()
 	if not officer() then ns.Chat(L.LOOT_NOT_OFFICER); return end
 	if raid() then LR.Stop(); ns.Chat(L.LOOT_RAID_STOPPED) else LR.Start(); ns.Chat(L.LOOT_RAID_STARTED, raid().name) end
 end)
--- /lm botinmodo council|dkp|roll|epgp: how the live session asks.
+-- /lm botinmodo council|dkp|roll|epgp|sk: how the live session asks.
 ns.Slash("botinmodo", function(rest)
 	local m = strtrim(tostring(rest or "")):lower()
-	if m ~= "council" and m ~= "dkp" and m ~= "roll" and m ~= "epgp" then ns.Chat(L.LOOT_MODE_HELP, LR.Rules().mode); return end
+	if m ~= "council" and m ~= "dkp" and m ~= "roll" and m ~= "epgp" and m ~= "sk" then ns.Chat(L.LOOT_MODE_HELP, LR.Rules().mode); return end
 	if LR.SetRules({ mode = m }) then ns.Chat(L.LOOT_MODE_SET, m) end
 end)
 -- /lm botinreglas <jefe> <asistencia> [calidad]: the points.

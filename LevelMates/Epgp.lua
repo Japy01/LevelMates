@@ -327,7 +327,7 @@ end
 -- above 0, nobody applied this week's, not silenced here for it. Returns true and the week's start.
 function EP.DecayDue()
 	local rules = EP.Rules()
-	if not (rules.on and rules.decay > 0 and officer(me())) then return false end
+	if not (ns.LootRaid.Rules().mode == "epgp" and rules.decay > 0 and officer(me())) then return false end   -- the mode, not lre.on alone (SK may hold it)
 	local ok, inside = pcall(IsInInstance)
 	if ok and ns.Plain(inside) then return false end
 	local start = EP.WeekStart()
@@ -392,7 +392,7 @@ end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
 		if not ns.db or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or type(data) ~= "table" or not data.id then return end
-		if not EP.Rules().on then return end
+		if ns.LootRaid.Rules().mode ~= "epgp" then return end
 		local quality = select(3, ns.ItemInfo(data.id))
 		quality = ns.Plain(quality)
 		if not quality or quality < ns.LootRaid.Rules().quality then return end

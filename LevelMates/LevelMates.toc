@@ -85,6 +85,7 @@ Loot.lua
 Epgp.lua
 DkpRules.lua
 SrPlus.lua
+SuicideKings.lua
 LootExport.lua
 LootRaid.lua
 LootSession.lua
