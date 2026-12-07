@@ -453,7 +453,8 @@ local function Build()
 	B.lootRulesButton = lootRules
 	local lootCopy = ns.Skin.Button(f)
 	lootCopy:SetSize(130, 20); lootCopy:SetPoint("LEFT", lootRules, "RIGHT", 6, 0); lootCopy:SetText(L.BTN_LOOT_COPY)
-	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or B.LootEpgp() and ns.Epgp.StandingsText() or ns.Loot.StandingsText()) end)
+	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or B.lootView == "sk" and ns.SuicideKings.ListText(B.SkList())
+		or B.LootEpgp() and ns.Epgp.StandingsText() or ns.Loot.StandingsText()) end)
 	B.lootCopyButton = lootCopy
 	local lootReserve = ns.Skin.Button(f)
 	lootReserve:SetSize(110, 20); lootReserve:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootReserve:SetText(L.BTN_LOOT_RESERVE)
@@ -466,6 +467,16 @@ local function Build()
 		end)
 	end)
 	B.lootReserveButton = lootReserve
+	-- Guild > Loot > SK list (spec 2026-12-08): the officers' actions (add, reset) and, with two lists, which one is shown
+	local lootSk = ns.Skin.Button(f)
+	lootSk:SetSize(110, 20); lootSk:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootSk:SetText(L.BTN_SK_ACTIONS)
+	lootSk:SetScript("OnClick", function(self) B.OpenSkActions(self) end)
+	B.lootSkButton = lootSk
+	local lootSkList = ns.Skin.Button(f)
+	lootSkList:SetSize(170, 20); lootSkList:SetPoint("LEFT", lootSk, "RIGHT", 6, 0)
+	lootSkList:SetScript("OnClick", function() B.lootSkList = B.SkList() == "os" and "main" or "os"; B.lootPage = 1; B.Refresh() end)
+	B.lootSkListButton = lootSkList
+	lootSk:Hide(); lootSkList:Hide()
 	-- the history's filter: everything, open awards, tonight
 	B.lootHistFilter = "all"
 	B.LOOT_HIST_FILTERS = { { value = "all", label = L.LOOT_HIST_ALL }, { value = "open", label = L.LOOT_HIST_OPEN }, { value = "night", label = L.LOOT_HIST_NIGHT } }
@@ -532,7 +543,8 @@ local function Build()
 	-- Loot: standings / history, and Back from someone's entries
 	local lootView = ns.Skin.Button(f)
 	lootView:SetSize(120, 20); lootView:SetPoint("RIGHT", filter, "LEFT", -8, 0)
-	B.LOOT_VIEWS = { { value = "standings", label = L.BTN_LOOT_STANDINGS }, { value = "history", label = L.BTN_LOOT_HISTORY }, { value = "reserves", label = L.BTN_LOOT_RESERVES }, { value = "rules", label = L.BTN_LOOT_RULES_VIEW } }
+	B.LOOT_VIEWS = { { value = "standings", label = L.BTN_LOOT_STANDINGS }, { value = "history", label = L.BTN_LOOT_HISTORY }, { value = "reserves", label = L.BTN_LOOT_RESERVES }, { value = "sk", label = L.BTN_LOOT_SK },
+		{ value = "rules", label = L.BTN_LOOT_RULES_VIEW } }
 	lootView:SetScript("OnClick", function(self)
 		if B.lootView == "ledger" then B.lootView, B.lootPerson = "standings", nil; B.lootPage = 1; B.Refresh(); return end   -- Back
 		W.PickMenu(self, L.BTN_VIEW_TITLE, B.LOOT_VIEWS, B.lootView or "standings", function(v) B.lootView = v; B.lootPage = 1; B.Refresh() end)
@@ -699,7 +711,8 @@ local function Build()
 		P.draft = {}   -- what the dropdowns chose, until Save
 		label(L.LOOT_RULE_L_MODE, 4, -4)
 		P.mode = pick(150, 0, 130, function(self)
-			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll }, { value = "epgp", label = L.LC_MODE_epgp } }, P.draft.mode, function(v) P.draft.mode = v; B.RefreshLootRules() end)
+			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll }, { value = "epgp", label = L.LC_MODE_epgp }, { value = "sk", label = L.LC_MODE_sk } }, P.draft.mode,
+				function(v) P.draft.mode = v; B.RefreshLootRules() end)
 		end)
 		label(L.LOOT_RULE_L_RESPONSES, 4, -30)
 		P.rs = {}
@@ -757,6 +770,8 @@ local function Build()
 				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss,
 					grace = tonumber(P.sr.grace:GetText()), spend = P.draft.srSpend, tie = P.draft.srTie })
 				if P.draft.srOn and P.draft.srPer == "week" then saveReset(P.sr.resetRow) end
+			elseif P.draft.mode == "sk" then   -- SK's settings (spec 2026-12-08); its switch is written below, with the mode
+				ns.SuicideKings.SetRules({ lists = P.draft.skLists, drop = P.draft.skDrop, newcomers = P.draft.skNew, auto = P.draft.skAuto })
 			end
 			local dayChanged = before ~= reset()
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
@@ -930,6 +945,32 @@ local function Build()
 		P.sr.spend:SetScript("OnClick", function() P.draft.srSpend = not P.draft.srSpend; B.RefreshLootRules() end)
 		table.insert(P.sr.controls, P.sr.spend); table.insert(P.sr.detail, P.sr.spend)
 		srLabel(L.SRP_L_TIE, -290, nil, true); P.sr.tie = srPick(-286, L.SRP_L_TIE, "SRP_TIE_", SP.TIES, "srTie")
+		-- SK (spec 2026-12-08, block 4): its column in the same place, shown to officers when the mode is SK
+		P.sk = { labels = {}, controls = {} }
+		local function skLabel(text, y, font)
+			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
+			table.insert(P.sk.labels, fs); return fs
+		end
+		local function skPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
+			local b = ns.Skin.Button(rp); b:SetSize(150, 20); b:SetPoint("TOPLEFT", EPB, y)
+			b:SetScript("OnClick", function(self)
+				local options = {}
+				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
+				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
+			end)
+			table.insert(P.sk.controls, b); return b
+		end
+		local K = ns.SuicideKings
+		skLabel(L.SK_RULES_HEAD, -4, "GameFontNormal")
+		skLabel(L.SK_L_LISTS, -30); P.sk.lists = skPick(-26, L.SK_L_LISTS, "SK_LISTS_", K.LISTS, "skLists")
+		skLabel(L.SK_L_DROP, -56); P.sk.drop = skPick(-52, L.SK_L_DROP, "SK_DROP_", K.DROPS, "skDrop")
+		skLabel(L.SK_L_NEW, -82); P.sk.newcomers = skPick(-78, L.SK_L_NEW, "SK_NEW_", K.NEWCOMERS, "skNew")
+		skLabel(L.SK_L_AUTO, -108)
+		P.sk.auto = W.Chip(rp, ""); P.sk.auto:SetPoint("TOPLEFT", EPB, -104); P.sk.auto:SetWidth(60)
+		P.sk.auto:SetScript("OnClick", function() P.draft.skAuto = not P.draft.skAuto; B.RefreshLootRules() end)
+		table.insert(P.sk.controls, P.sk.auto)
+		P.sk.note = skLabel(L.SK_RULES_NOTE, -136)
+		P.sk.note:SetWidth(B.WIDTH - 2 * B.MARGIN - EPX - 8); P.sk.note:SetWordWrap(true)
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -1053,7 +1094,7 @@ local function Build()
 	ns.Skin.InkPass()
 	-- what each button does, on hover
 	local TIPS = { discordButton = "TIP_DISCORD", helpButton = "TIP_HELP", lootRaidButton = "TIP_LOOT_RAID", lootRulesButton = "TIP_LOOT_RULES", lootCopyButton = "TIP_LOOT_COPY",
-		lootReserveButton = "TIP_LOOT_RESERVE", lootLiveButton = "TIP_LOOT_LIVE", lootHistButton = "TIP_LOOT_HIST", lootViewButton = "TIP_VIEW", journalClear = "TIP_J_CLEAR",
+		lootReserveButton = "TIP_LOOT_RESERVE", lootSkButton = "TIP_SK_ACTIONS", lootSkListButton = "TIP_SK_LIST", lootLiveButton = "TIP_LOOT_LIVE", lootHistButton = "TIP_LOOT_HIST", lootViewButton = "TIP_VIEW", journalClear = "TIP_J_CLEAR",
 		journalFilterButton = "TIP_J_FILTER", journalAchButton = "TIP_ACH", togetherButton = "TIP_TOGETHER", questsButton = "TIP_QUESTS", questFilterButton = "TIP_SHOW",
 		questPostButton = "TIP_Q_POST", memberViewButton = "TIP_VIEW", memberFilterButton = "TIP_SHOW", classShare = "TIP_CLASS_SHARE", classAsk = "TIP_CLASS_ASK",
 		feedCemetery = "TIP_CEMETERY", recruitViewButton = "TIP_INACTIVE", recruitDaysButton = "TIP_DAYS", recruitEvery = "TIP_EVERY", recruitPost = "TIP_RECRUIT_POST",
@@ -1258,6 +1299,8 @@ local function SetHeaders()
 		if B.lootView == "rules" then for i = 1, 5 do B.headText[i]:SetText("") end; return
 		elseif B.lootView == "history" then
 			B.headText[1]:SetText(L.COL_ITEM); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_FOR); B.headText[4]:SetText(L.COL_STATE); B.headText[5]:SetText(L.COL_WHEN)
+		elseif B.lootView == "sk" then
+			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_SK_POS); B.headText[3]:SetText(L.COL_SK_LAST); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "reserves" then
 			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(ns.SrPlus.Active() and L.SRP_COL or ""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "ledger" then
@@ -2257,6 +2300,9 @@ local function LootVisible()
 		for _, e in ipairs(LT.Ledger(B.lootPerson)) do out[#out + 1] = { entry = e } end
 	elseif B.lootView == "reserves" then
 		for _, r in ipairs(LT.Reserves()) do out[#out + 1] = { reserve = r } end
+	elseif B.lootView == "sk" then   -- the SK list shown (spec 2026-12-08): place, name, last item won
+		local K, q, which = ns.SuicideKings, (B.search or ""):lower(), B.SkList()
+		for i, n in ipairs(K.List(which)) do if q == "" or n:lower():find(q, 1, true) then out[#out + 1] = { sk = { pos = i, name = n, which = which, last = K.LastWin(n) } } end end
 	elseif B.lootView == "history" then
 		local filter, night = B.lootHistFilter or "all", LT.LastRaidId()
 		for _, a in ipairs(LT.History(B.search)) do
@@ -2318,6 +2364,15 @@ local function FillLoot(list)
 			r.zone:SetText(e.i and (ns.Recipes.Link(e.i) .. "  ·  " .. e.r) or e.r); r.zone:SetTextColor(1, 1, 1)
 			r.group:SetText(L["LOOT_KIND_" .. e.k] or e.k); r.group:SetTextColor(0.8, 0.8, 0.8)
 			r.xph:SetText(e.by or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
+			r.button:Show(); RowBg(r, i, false)
+		elseif c and c.sk then
+			local k = c.sk
+			r.name:SetText(k.name); r.name:SetTextColor(ClassColor(R.mates[k.name] and R.mates[k.name].class))
+			SetClassIcon(r.icon, R.mates[k.name] and R.mates[k.name].class)
+			r.level:SetText("#" .. k.pos); r.level:SetTextColor(1, 0.82, 0)
+			r.zone:SetText(k.last and ns.Recipes.Link(k.last.i) or ""); r.zone:SetTextColor(1, 1, 1)
+			r.group:SetText(k.name == ns.Me() and L.LOOT_MINE or ""); r.group:SetTextColor(0.8, 0.8, 0.8)
+			r.xph:SetText(k.last and ago(k.last.at) or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
 			r.button:Show(); RowBg(r, i, false)
 		elseif c and c.reserve then
 			local v = c.reserve
@@ -2564,6 +2619,49 @@ function B.AskLootRules()
 	local r = ns.LootRaid.Rules()
 	StaticPopup_Show("LEVELMATES_LOOT_RULES", r.boss, r.att)
 end
+-- The SK list Guild > Loot shows: the off-spec one when chosen and there are two, else the main one.
+function B.SkList() return (B.lootSkList == "os" and ns.SuicideKings.Rules().lists == "two") and "os" or "main" end
+-- An officer's SK actions (the button): add someone by name, reset the list alphabetically, at random or as it stands
+-- (a book a year long starts afresh from there), each reset after a confirmation.
+function B.OpenSkActions(owner)
+	local K = ns.SuicideKings
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(L.BTN_SK_ACTIONS)
+		root:CreateButton(L.SK_MENU_ADD, function() B.AskSkAdd() end)
+		for _, how in ipairs(K.RESETS) do
+			root:CreateButton(L["SK_MENU_RESET_" .. how], function() ns.Confirm(L["SK_RESET_CONFIRM_" .. how], function() if K.Reset(how) then ns.Say(L.SK_RESET_DONE) end; B.Refresh() end) end)
+		end
+	end)
+end
+local function skAdd(text)
+	local name = strtrim(tostring(text or ""))
+	if name == "" then return end
+	if ns.SuicideKings.Add(name) then ns.Say(L.SK_ADDED, name) else ns.Say(L.SK_ADD_BAD, name) end
+	B.Refresh()
+end
+function B.AskSkAdd()
+	StaticPopupDialogs["LEVELMATES_SK_ADD"] = StaticPopupDialogs["LEVELMATES_SK_ADD"] or {
+		text = L.SK_ADD_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; skAdd(eb and eb:GetText()) end,
+		EditBoxOnEnterPressed = function(self) skAdd(self:GetText()); self:GetParent():Hide() end,
+	}
+	StaticPopup_Show("LEVELMATES_SK_ADD")
+end
+local function skMove(data, text)
+	local pos = tonumber(strtrim(tostring(text or "")))
+	if not (data and pos) then ns.Say(L.SK_MOVE_BAD); return end
+	ns.SuicideKings.Move(data.name, data.which, pos)
+	B.Refresh()
+end
+-- Someone to a place: the number typed is the confirmation.
+function B.AskSkMove(name, which)
+	StaticPopupDialogs["LEVELMATES_SK_MOVE"] = StaticPopupDialogs["LEVELMATES_SK_MOVE"] or {
+		text = L.SK_MOVE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 4, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self, data) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; skMove(data, eb and eb:GetText()) end,
+		EditBoxOnEnterPressed = function(self) local dialog = self:GetParent(); skMove(dialog.data, self:GetText()); dialog:Hide() end,
+	}
+	StaticPopup_Show("LEVELMATES_SK_MOVE", name, nil, { name = name, which = which })
+end
 -- A row's click: someone's entries (and, for officers, an entry); an award's hand-over or cancel (officers).
 function B.OpenLootMenu(c)
 	local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
@@ -2592,6 +2690,17 @@ function B.OpenLootMenu(c)
 		elseif c.entry then
 			root:CreateTitle(c.entry.r)
 			if officer and c.entry.k ~= "refund" then root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.LOOT_REFUND_CONFIRM, c.entry.p, B.lootPerson or "?"), function() ns.Loot.Refund(c.entry.id, L.LOOT_REFUND) end) end) end
+		elseif c.sk then   -- SK (spec 2026-12-08): officers move people, always after a confirmation
+			local k, K = c.sk, ns.SuicideKings
+			root:CreateTitle(string.format(L.SK_MENU_TITLE, k.pos, k.name))
+			if officer then
+				local last = #K.List(k.which)
+				if k.pos > 1 then root:CreateButton(L.SK_MENU_UP, function() ns.Confirm(string.format(L.SK_MOVE_CONFIRM, k.name, k.pos - 1), function() K.Up(k.name, k.which); B.Refresh() end) end) end
+				if k.pos < last then root:CreateButton(L.SK_MENU_DOWN, function() ns.Confirm(string.format(L.SK_MOVE_CONFIRM, k.name, k.pos + 1), function() K.Down(k.name, k.which); B.Refresh() end) end) end
+				root:CreateButton(L.SK_MENU_MOVE, function() B.AskSkMove(k.name, k.which) end)
+				root:CreateButton(L.SK_MENU_REMOVE, function() ns.Confirm(string.format(L.SK_REMOVE_CONFIRM, k.name), function() K.Remove(k.name); B.Refresh() end) end)
+			end
+			if R.mates[k.name] or k.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(k.name) end) end
 		elseif c.reserve then
 			root:CreateTitle(ns.ItemInfo(c.reserve.i) or ("#" .. c.reserve.i))
 			if c.reserve.name == ns.Me() then root:CreateButton(L.LOOT_MENU_UNRESERVE, function() ns.Loot.Unreserve(c.reserve.i) end) end
@@ -2890,6 +2999,8 @@ function B.RefreshLootRules()
 		local sr = ns.SrPlus.Rules()
 		P.draft.srOn, P.draft.srPer, P.draft.srMiss, P.draft.srSpend, P.draft.srTie = sr.on, sr.per, sr.miss, sr.spend, sr.tie
 		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap)); P.sr.grace:SetText(tostring(sr.grace))
+		local sk = ns.SuicideKings.Rules()
+		P.draft.skLists, P.draft.skDrop, P.draft.skNew, P.draft.skAuto = sk.lists, sk.drop, sk.newcomers, sk.auto
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
@@ -2909,13 +3020,20 @@ function B.RefreshLootRules()
 	-- left column beside them
 	local showEp, showDk = officer and d.mode == "epgp", officer and d.mode == "dkp"
 	local showSr = officer and (d.mode == "council" or d.mode == "roll")   -- SR+ goes with these two
+	local showSk = officer and d.mode == "sk"
 	for _, fs in ipairs(P.ep.labels) do fs:SetShown(showEp) end
 	for _, c in ipairs(P.ep.controls) do c:SetShown(showEp) end
 	for _, fs in ipairs(P.dk.labels) do fs:SetShown(showDk) end
 	for _, c in ipairs(P.dk.controls) do c:SetShown(showDk) end
 	for _, fs in ipairs(P.sr.labels) do fs:SetShown(showSr) end
 	for _, c in ipairs(P.sr.controls) do c:SetShown(showSr) end
-	P.summary:SetWidth((showEp or showDk or showSr) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
+	for _, fs in ipairs(P.sk.labels) do fs:SetShown(showSk) end
+	for _, c in ipairs(P.sk.controls) do c:SetShown(showSk) end
+	if showSk then
+		P.sk.lists:SetText(L["SK_LISTS_" .. d.skLists]); P.sk.drop:SetText(L["SK_DROP_" .. d.skDrop]); P.sk.newcomers:SetText(L["SK_NEW_" .. d.skNew])
+		P.sk.auto:SetChecked(d.skAuto); P.sk.auto:SetText(d.skAuto and L.DKP_ON or L.DKP_OFF)
+	end
+	P.summary:SetWidth((showEp or showDk or showSr or showSk) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
 	if showDk then B.RefreshDkpRules(P, d, r, er) end
 	if showSr then B.RefreshSrRules(P, d, er) end
 	if not showEp then return end
@@ -3017,6 +3135,13 @@ local function RefreshTabs()
 	B.lootReserveButton:SetShown(B.tab == "loot" and B.lootView == "reserves" and ns.Loot.ReservesOpen())
 	B.lootRulesButton:SetShown(lootOfficer); B.lootCopyButton:SetShown(B.tab == "loot")
 	B.lootHistButton:SetShown(B.tab == "loot" and B.lootView == "history")
+	local skView = B.tab == "loot" and B.lootView == "sk"
+	B.lootSkButton:SetShown(skView and lootOfficer and true or false)
+	B.lootSkListButton:SetShown(skView and ns.SuicideKings.Rules().lists == "two")
+	if skView then
+		B.lootSkListButton:SetText(string.format(L.BTN_SHOW_FMT, L["SK_LIST_" .. B.SkList()]))
+		B.lootSkListButton:ClearAllPoints(); B.lootSkListButton:SetPoint("LEFT", lootOfficer and B.lootSkButton or B.lootCopyButton, "RIGHT", 6, 0)
+	end
 	if B.tab == "loot" then
 		local labels = {}
 		for _, o in ipairs(B.LOOT_HIST_FILTERS) do labels[o.value] = o.label end
@@ -3027,7 +3152,7 @@ local function RefreshTabs()
 	B.lootLiveButton:SetShown(live and true or false)
 	if live then B.lootLiveButton:SetText(ns.LootSession.session and L.BTN_LOOT_SESSION or L.BTN_LOOT_CARD) end
 	if B.tab == "loot" then B.lootCopyButton:ClearAllPoints(); if lootOfficer then B.lootCopyButton:SetPoint("LEFT", B.lootRulesButton, "RIGHT", 6, 0) else B.lootCopyButton:SetPoint("BOTTOMLEFT", 12, 3) end end
-	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
+	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "sk" and L.BTN_LOOT_SK or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
 	B.journalPrev:SetShown(journal); B.journalNext:SetShown(journal); B.journalPageText:SetShown(journal)
 	B.goalNew:SetShown(goals and R.IAmOfficer())
 	B.myGoal:SetShown(goals)
@@ -3118,7 +3243,7 @@ function B.Refresh()
 	end
 	if recruit and B.recruitView == "inactive" then B.heading:SetText(L.HEAD_INACTIVE); B.subtitle:SetText(L.SUB_INACTIVE) end
 	if B.tab == "loot" then   -- whose entries, with their balance
-		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or L.SUB_LOOT)
+		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or L.SUB_LOOT)
 	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
@@ -3192,7 +3317,7 @@ function B.Refresh()
 		elseif feed then emptyText = L.FEED_EMPTY
 		elseif crafts then emptyText = #ns.Professions.List() > 0 and L.EMPTY_FILTERED or L.CRAFTS_EMPTY
 		elseif B.tab == "loot" and B.lootView == "rules" then emptyText = ""
-		elseif B.tab == "loot" then emptyText = B.lootView == "history" and L.LOOT_HISTORY_EMPTY or B.lootView == "ledger" and L.LOOT_LEDGER_EMPTY or B.lootView == "reserves" and (ns.Loot.ReservesOpen() and L.LOOT_RESERVES_EMPTY or L.LOOT_NO_ROUND_YET) or L.LOOT_EMPTY
+		elseif B.tab == "loot" then emptyText = B.lootView == "history" and L.LOOT_HISTORY_EMPTY or B.lootView == "ledger" and L.LOOT_LEDGER_EMPTY or B.lootView == "reserves" and (ns.Loot.ReservesOpen() and L.LOOT_RESERVES_EMPTY or L.LOOT_NO_ROUND_YET) or B.lootView == "sk" and L.SK_EMPTY or L.LOOT_EMPTY
 		elseif wishes then emptyText = L.WISH_EMPTY
 		elseif not IsInGuild() then emptyText = L.NOT_IN_GUILD
 		elseif lfg then emptyText = B.lfgCalendar and L.CAL_EMPTY or B.lfgTogether and L.TOGETHER_EMPTY or B.lfgQuests and L.QH_EMPTY or L.EMPTY_FILTERED   -- every dungeon has a card: empty only when the search hides them all
