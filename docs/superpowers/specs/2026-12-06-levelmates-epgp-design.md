@@ -12,7 +12,7 @@ GDKP queda fuera: está prohibido en los reinos EU/NA de Forever.
 ## Lo que se ha mirado (2026-12-06)
 
 - **CEPGP y EPGP Classic** guardan EP y GP en las notas de oficial, que en Forever no se pueden escribir desde un addon. Además, ninguno tiene versión para Forever. No se pueden portar tal cual.
-- **CLM** (Core Loot Manager, v5.9.0, 2026-11-28) hace DKP, EPGP y SK sobre un libro de apuntes solo-añadir, escrito por oficiales y ordenado por (hora, autor, contador), con la bajada como una entrada más. Es la misma arquitectura que nuestro libro `lk`. No tiene versión para Forever. Se lee para entenderlo; no se copia código.
+- **CLM** (Core Loot Manager, v5.9.0, 2026-11-28) hace DKP, EPGP y SK sobre un libro de apuntes solo-añadir, escrito por oficiales y ordenado por (hora, autor, contador), con la bajada como una entrada más. Es la misma arquitectura que nuestro libro `lk`. Su código detecta el cliente Forever (corregido el 2026-12-07: antes aquí ponía que no tenía versión para Forever), pero en diciembre de 2026 su lista de jefes de Forever estaba vacía. Se lee para entenderlo; no se copia código.
 - **En Forever** ofrecen EPGP ForeverGuild+ y, sin verificar, GuildOS. Gargul y RCLootCouncil tienen versión Forever, pero no llevan puntos de hermandad.
 - **Lo que gusta de EPGP**: la bajada castiga acumular y es difícil de manipular. **Lo que no gusta**: hay que poner precio a cada objeto, y la gente pasa de mejoras pequeñas para guardar prioridad. La fórmula de precios con excepciones responde a la primera queja.
 
