@@ -296,7 +296,6 @@ function LW.Give(r)
 		LR.NextCost(it.slot, cost, response, ledger, share)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
 		if not ok then LR.NextCost(it.slot, nil, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
-		ns.SrPlus.SpendRolls(it.id, LS.session)   -- SR+: who rolled with their bonus for it
 		return true
 	end
 	local boss = LR.BossNow()
@@ -304,8 +303,7 @@ function LW.Give(r)
 	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger,
 		zeroSum = share and share.zeroSum, askers = share and share.askers })
 	if id then
-		ns.SrPlus.SpendRolls(it.id, LS.session)   -- SR+: who rolled with their bonus for it
-		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end
+		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end   -- SR+'s spending goes with it
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end
 		LW.current = 1
 		if #LW.items == 0 then LW.frame:Hide() else LW.Refresh() end

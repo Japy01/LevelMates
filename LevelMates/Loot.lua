@@ -327,6 +327,7 @@ function LT.Award(itemId, to, opts)
 	end
 	local id = newId("a")
 	if not put(id, { i = itemId, to = to, b = opts.boss, en = opts.enc, s = "aw", pf = opts.proof or "manual", c = opts.cost or 0, g = opts.raid, f = opts.ref, k = entry, at = time() }) then return false, "bad" end
+	if ns.SrPlus then ns.SrPlus.Won(to, itemId, id) end   -- SR+: the win resets the bonus, apart from la's relay window
 	if entry and ledger ~= "ep" and ns.DkpRules then
 		local zs = opts.zeroSum
 		if zs == nil then zs = ns.LootRaid and ns.LootRaid.Rules().mode == "dkp" end
@@ -356,6 +357,7 @@ function LT.Cancel(id, reason)
 	local d = award(id)
 	if not d or not move(id, "x", { r = reason }) then return false end
 	if d.k then LT.RefundAny(d.k, reason) end
+	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
 	return true
 end
 -- Corrected: the old one marked, a new award to someone else that points back; the cost moves with it, in the
@@ -377,6 +379,7 @@ function LT.Correct(id, newTo, reason)
 	if not n then return false end
 	move(id, "c", { r = reason })
 	if d.k then LT.RefundAny(d.k, reason) end
+	if ns.SrPlus then ns.SrPlus.Unwon(d.to, d.i, id, d.at) end
 	return n
 end
 -- Live awards, newest first: the data plus id and by.

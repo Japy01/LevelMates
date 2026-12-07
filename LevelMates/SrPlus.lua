@@ -207,7 +207,7 @@ end
 
 ------------------------------------------------------------------ rolls with the bonus
 -- lsu: someone rolled with their bonus for an item in a session (decision 3, spend): n, i, s (the session's id), at
--- (when). Written by the master's client at Give for each reserver whose roll was verified; its id comes from the
+-- (when). Written by the master's client when the item is given, for each reserver who rolled 100; its id comes from the
 -- name, the item and the session (u + 16 hex), any officer may write the same one again; officers only; it lives as
 -- long as an award. Written whatever the rules say, so turning spending on later counts the rolls already made.
 function SP.UseId(name, item, session) return "u" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(session)) end
@@ -226,14 +226,61 @@ function SP.Spend(name, item, session)
 	return S.Put("lsu", id, { n = name, i = tonumber(item), s = session, at = GetServerTime() }) and true or false
 end
 
+------------------------------------------------------------------ wins
+-- lsw: name won item by an award (decision 3): n, i, a (the award's id), at (when), x (1: the award was cancelled
+-- or corrected, so it resets nothing). An award (la) is relayed to newcomers only among the newest 500, so the reset
+-- has its own record, kept as long as the history. Written by an officer's client at LT.Award to someone with SR+
+-- history for the item or who reserved it (it counts), whatever the rules say; its id comes from the name, the item
+-- and the award (w + 16 hex), any officer may write the same one again. Cancelling or correcting the award writes it
+-- again with x = 1 (even on a client that lacked it), and a copy without x never undoes that.
+function SP.WonId(name, item, award) return "w" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(award)) end
+S.Define("lsw", { class = "board", life = SP.HISTORY_LIFE, relayMax = 2000,
+	fields = { n = C.V.text(48), i = C.V.int(1, 999999), a = C.V.word(24), at = C.V.int(0, 4000000000), x = C.V.int(0, 1) }, required = { "n", "i", "a", "at" },
+	accept = function(f, owner) return officer(owner) and f.id == SP.WonId(f.n, f.i, f.a) end,
+	may = function(rec, who, f)
+		if f ~= nil and rec.d ~= nil and rec.d.x == 1 and tonumber(f.x) ~= 1 then return false end   -- withdrawn stays withdrawn
+		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.n == rec.d.n and tonumber(f.i) == rec.d.i and f.a == rec.d.a)
+	end,
+	onChange = changed })
+-- Could an award of item to name reset an SR+ bonus: any history of theirs for it, or a reserve of it that counts.
+local function eligible(name, item)
+	for _, rec in ipairs(S.List("lrh")) do if rec.d.n == name and rec.d.i == item then return true end end
+	local _, counts = SP.ReserveOf(name, item)
+	return counts
+end
+-- Officers, from LT.Award: the award (id) of item to name, once (only when missing).
+function SP.Won(name, item, award)
+	item = tonumber(item)
+	if not (officer(me()) and name and item and award and eligible(name, item)) then return false end
+	local id = SP.WonId(name, item, award)
+	if S.Get("lsw", id) then return true end
+	return S.Put("lsw", id, { n = name, i = item, a = award, at = GetServerTime() }) and true or false
+end
+-- Officers, from LT.Cancel and LT.Correct: that award no longer resets the bonus. at: the award's moment.
+function SP.Unwon(name, item, award, at)
+	item = tonumber(item)
+	if not (officer(me()) and name and item and award) then return false end
+	local id = SP.WonId(name, item, award)
+	local rec = S.Get("lsw", id)
+	if not rec and not eligible(name, item) then return false end
+	if rec and rec.d.x == 1 then return true end
+	return S.Put("lsw", id, { n = name, i = item, a = award, at = rec and rec.d.at or at or GetServerTime(), x = 1 }) and true or false
+end
+
 ------------------------------------------------------------------ the bonus
--- When name last got item by a live award (neither cancelled nor corrected), and last rolled with the bonus for it:
--- their moments, or nil.
+-- When name last got item: the latest of their live awards (la neither cancelled nor corrected) and their wins (lsw
+-- not withdrawn, whose award, when here, is still live); and when they last rolled with the bonus for it: their
+-- moments, or nil.
 local function lastAward(name, item)
 	local at
 	for _, rec in ipairs(S.List("la")) do
 		local d = rec.d
 		if d.to == name and d.i == item and d.s ~= "x" and d.s ~= "c" and (d.at or 0) > (at or -1) then at = d.at or 0 end
+	end
+	for _, rec in ipairs(S.List("lsw")) do
+		local d = rec.d
+		local award = S.Get("la", d.a)
+		if d.n == name and d.i == item and d.x ~= 1 and not (award and (award.d.s == "x" or award.d.s == "c")) and d.at > (at or -1) then at = d.at end
 	end
 	return at
 end
@@ -356,14 +403,17 @@ function SP.Words(x, words)
 	local plus = string.format(L.SRP_PLUS, x.bonus)
 	return (words and words ~= "") and (words .. " · " .. plus) or plus
 end
--- At Give (decision 3, spend): each reserver of item whose /roll 100 in session s the master saw has rolled with their
--- bonus (lsu). Returns how many were written.
+-- When item is given in session s (decision 3, spend; LootSession.Awarded, from a click or the master loot's
+-- hand-over): each reserver of item that counts who answered with a /roll 100 has rolled with their bonus (lsu),
+-- verified or not (an unverified roll still took its chance). Needs an officer's client: the master's, which a session
+-- always is (the master's window opens only for officers). Returns how many were written.
 function SP.SpendRolls(item, s)
-	if not (s and SP.Applies(s.mode, item)) then return 0 end
+	item = tonumber(item)
+	if not (s and item and SP.Applies(s.mode, item)) then return 0 end
 	local n = 0
 	for _, name in ipairs(SP.Reservers(item)) do
 		local a = s.responses[item] and s.responses[item][name]
-		if a and a.r == "roll" and (a.m or 100) == 100 and a.ok and SP.Spend(name, item, s.id) then n = n + 1 end
+		if a and a.r == "roll" and (a.m or 100) == 100 and SP.Spend(name, item, s.id) then n = n + 1 end
 	end
 	return n
 end

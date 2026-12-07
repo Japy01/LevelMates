@@ -278,8 +278,11 @@ function LS.ResponseText(item, name)
 	if r.n and r.n ~= "" then text = text .. " · " .. r.n end
 	return text
 end
+-- An item given in my session (a manual award or the master loot's hand-over): SR+ records who rolled with their
+-- bonus for it, and the group hears who got it.
 function LS.Awarded(item, to, cost)
 	if not LS.session then return end
+	ns.SrPlus.SpendRolls(item, LS.session)
 	send("lw", { s = LS.session.id, i = item, to = to, c = cost or 0 })
 end
 function LS.Close()

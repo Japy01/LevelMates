@@ -47,7 +47,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
    - **Vida:** la de una asignación (`AWARD_LIFE`, 180 días): así el bonus no resucita cuando caduca la asignación que lo reinició. Al calcular también se ignoran los periodos más viejos que eso.
 
 3. **El bonus se calcula, no se guarda.** Para la persona P y el objeto I:
-   - **Desde cuándo:** solo cuentan los periodos que empezaron después de la última asignación viva de I a P (ni cancelada ni corregida), y, con «se gasta al tirar», después de la última tirada de P con su bonus por I (`lsu`, ver la decisión 4), la ganara o no.
+   - **Desde cuándo:** solo cuentan los periodos que empezaron después de la última vez que P consiguió I, y, con «se gasta al tirar», después de la última tirada de P con su bonus por I (`lsu`, ver la decisión 4), la ganara o no. «Consiguió I» es lo más reciente de: una asignación viva de I a P (`la`, ni cancelada ni corregida) y una victoria (`lsw`, abajo) no retirada. Como de `la` solo se pasan las 500 más nuevas a quien entra tarde, el reinicio no puede depender solo de `la`: **toda asignación** (`LT.Award`, en el cliente de un oficial, sea a mano o por el maestro despojador) de I a alguien con historial SR+ de I (o con una reserva de I que cuenta) escribe un `lsw` con id determinista (persona, objeto y asignación). Al cancelar o corregir la asignación se vuelve a escribir con `x = 1` (retirada), aunque ese cliente no tuviera el `lsw`; una copia sin `x` nunca deshace la retirada, y un `lsw` cuya asignación está aquí cancelada o corregida tampoco cuenta.
    - **Qué periodos:** solo los anteriores al actual (el de esta noche no da bonus todavía) y no más viejos que la vida del historial.
    - **Con `keep`:** se cuentan todos los periodos de P con I.
    - **Con `switch` y `lose`:** solo la racha final, del más nuevo hacia atrás, por los periodos en que hubo banda (cualquier `lrh` del periodo):
@@ -62,7 +62,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
    - **Tarjeta del jugador:** quien lo reservó ve «Tirar (+20)». La tirada es la del juego (`/roll 100`), una por objeto; la respuesta lleva el número (`lb` con `r = "roll"`, `v` y `m`, que ya existen).
    - **Ventana del maestro:** los que lo reservaron van primero, ordenados por tirada más bonus, con los números visibles («63 + 20 = 83»); las tiradas que el maestro vio van antes que las que no (decisión 7). El maestro asigna con un clic.
    - **Empate en el total:** con `reroll`, se marca a los empatados en cabeza («empate: que vuelvan a tirar»), sin ganador automático (el maestro puede asignar igualmente); con `bonus`, gana el bonus más alto y luego la tirada más alta.
-   - **Al asignar**, el cliente del maestro apunta quién tiró con su bonus (`lsu`: cada uno de los que lo reservaron con una tirada de 100 verificada en esa sesión), lo gane o no. Se apunta siempre; solo cuenta con «se gasta al tirar».
+   - **Al entregarse el objeto** (desde «Dar» o desde la entrega del botín maestro, cuando el juego confirma a quién fue), el cliente del maestro apunta quién tiró con su bonus (`lsu`: cada uno de los que lo reservaron, con una reserva que cuenta, y respondieron con una tirada de 100 en esa sesión, verificada o no: una tirada sin verificar también jugó su oportunidad), lo gane o no. Se apunta siempre; solo cuenta con «se gasta al tirar». Hace falta un cliente de oficial: el del maestro lo es siempre, porque la ventana del maestro solo se abre a oficiales (un maestro que no es oficial no abre sesión, así que no hay tiradas que apuntar).
    - **Si nadie lo reservó**, se reparte con el modo de siempre.
    - **El bonus que cuenta** es el que calcula el maestro. El de la tarjeta es informativo.
 
@@ -99,6 +99,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
 - **`lrh`** (board, solo oficiales, vida 180 d): un registro por persona, objeto y periodo, escrito al cierre de la ronda. Campos `n` (nombre), `i` (objeto; 0: estaba sin reservar nada) y `pd` (periodo). Id determinista; `may` para oficiales con los mismos datos.
 - **`llk`** (board, solo oficiales, vida la de una ronda, 8 h): el cierre de una ronda. Campos `at` (la hora del cierre, la más temprana que conoce el oficial) y `r` (la apertura de la ronda, de la que sale el id). Id determinista; `may` para oficiales, solo con la misma ronda y una hora igual o anterior.
 - **`lsu`** (board, solo oficiales, vida 180 d): alguien tiró con su bonus por un objeto en una sesión. Campos `n`, `i`, `s` (la sesión) y `at` (cuándo). Id determinista (persona, objeto y sesión); `may` para oficiales con los mismos datos.
+- **`lsw`** (board, solo oficiales, vida 180 d): P consiguió I con una asignación. Campos `n`, `i`, `a` (el id de la asignación), `at` (cuándo) y `x` (1: asignación cancelada o corregida, ya no reinicia). Id determinista (persona, objeto y asignación); `may` para oficiales con los mismos `n`, `i` y `a`, y nunca para quitar una retirada.
 - **Respuesta con tirada:** `lb` con `r = "roll"`, `v` y `m`, que ya existen; sin campos nuevos en mensajes existentes.
 
 ## Fuera de alcance
@@ -116,7 +117,7 @@ Con el simulador:
   - `week` y `round`;
   - `switch`, `lose` y `keep`, con ausencias dentro y fuera de `grace`;
   - el tope;
-  - una asignación lo reinicia, pero no si está cancelada;
+  - una asignación lo reinicia, pero no si está cancelada o corregida; el `lsw` lo reinicia aunque la asignación ya no esté (fuera de las 500 más nuevas);
   - «se gasta al tirar» con `lsu`;
   - el periodo actual no cuenta, ni los más viejos que la vida del historial.
 - **Tiradas verificadas:** una tirada falsificada sin línea no se verifica; la primera línea tras la oferta la verifica (antes o después de la respuesta); una línea de otro rango no, ni una anterior a la oferta; cada línea, un objeto; la mejor de tres no se verifica; responder primero y tirar hasta acertar tampoco (la ventana es la de la primera respuesta); las tiradas de más se marcan «×N».
