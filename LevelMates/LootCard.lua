@@ -81,11 +81,14 @@ function LC.Rows()
 end
 
 function LC.Answer(r, kind, v)
-	if not r.item then return end
-	local ok, why = LS.Answer(r.item, kind, v)
+	-- the item now: the answer refreshes the card, answered items move down, and r may then hold another one
+	local item = r.item
+	if not item then return end
+	local ok, why = LS.Answer(item, kind, v)
 	local o = LS.offer
-	if ok and o and o.mode == "dkpfix" and (kind == "main" or kind == "os") and ns.DkpRules.UnpackSession(o.minBid) == "roll" then
-		LS.StartRoll(r.item, 100, kind)   -- a roll decides: the game's /roll 100, and its number goes after the answer
+	if ok and o and o.mode == "dkpfix" and (kind == "main" or kind == "os") and ns.DkpRules.UnpackSession(o.minBid) == "roll"
+		and not LS.HasRolled(item) then
+		LS.StartRoll(item, 100, kind)   -- a roll decides: the game's /roll 100 (once an item), its number goes after the answer
 	end
 	if ok then LC.Refresh()
 	elseif why == "min" then r.status:SetText(string.format(L.LS_MIN_BID, LS.offer and LS.offer.minBid or 0)) end   -- said on the line too

@@ -283,6 +283,19 @@ function LS.Close()
 	ns.Fire("LM_LOOT_SESSION")
 end
 
+-- At a fixed DKP price decided by a roll, someone's first roll on an item is theirs for the session: a later answer
+-- (main and off-spec, or a pass and back) keeps it, so nobody rolls again for a better number. holder is the
+-- master's session or my offer; returns the number and range the answer carries.
+local function firstRoll(holder, item, who, r, v, m)
+	if holder.mode ~= "dkpfix" or (r ~= "main" and r ~= "os") then return v, m end
+	holder.rolls = holder.rolls or {}
+	holder.rolls[item] = holder.rolls[item] or {}
+	local first = holder.rolls[item][who]
+	if first then return first.v, first.m end
+	if m then holder.rolls[item][who] = { v = tonumber(v) or 0, m = m } end
+	return v, m
+end
+
 ------------------------------------------------------------------ the candidate's side
 LS.offer = nil   -- the session on my screen: { id, from, mode, minBid, items = { id… }, mine = { [item] = answer }, given = { [item] = name }, deadline, at }
 -- A session offered to me (or my own, as the master): new, or the same one with more items (answers kept).
@@ -328,6 +341,7 @@ function LS.Answer(item, r, v, note, max)
 		v = tonumber(v) or 0
 		if v < (o.minBid or 0) then ns.Say(L.LS_MIN_BID, o.minBid or 0); return false, "min" end
 	end
+	v, max = firstRoll(o, item, me(), r, v, max)
 	o.mine[item] = { r = r, v = v, n = note, m = max }
 	local s = LS.session
 	if o.from == me() and s and s.id == o.id then
@@ -336,8 +350,9 @@ function LS.Answer(item, r, v, note, max)
 			o.mine[item].ack = { ok = ok and 1 or 0, y = why }
 			if not ok then saveOffer(); ns.Fire("LM_LOOT_SESSION"); return false, why end
 		end
+		local sv, sm = firstRoll(s, item, me(), r, v, max)
 		s.responses[item] = s.responses[item] or {}
-		s.responses[item][me()] = { r = r, v = v or 0, n = note, m = max, t = GetTime() }
+		s.responses[item][me()] = { r = r, v = sv or 0, n = note, m = sm, t = GetTime() }
 		if r == "bid" then tellOutbid(item, me()) end
 		saveSession(); scheduleRelay(item)
 	else
@@ -361,7 +376,9 @@ end
 ------------------------------------------------------------------ real rolls
 -- The roll is the game's own (/roll from the click); the number comes back on the game's own line and goes to
 -- the master with its range (100, 50 or 25), so a 100 roll beats a 50 roll whatever the numbers.
-local pendingRoll, rollPattern
+-- Each roll waits for its own line, in the order they were asked (two quick answers on two items each get theirs):
+-- a line goes to the oldest pending roll of its range. Pending for 30 s.
+local pendingRolls, rollPattern = {}, nil
 local function rollPatternOf()
 	if rollPattern then return rollPattern end
 	local fmt = RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"
@@ -369,27 +386,51 @@ local function rollPatternOf()
 	rollPattern = "^" .. escaped:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$"
 	return rollPattern
 end
+local function freshRolls()
+	local keep = {}
+	for _, p in ipairs(pendingRolls) do if GetTime() - p.at <= 30 then keep[#keep + 1] = p end end
+	pendingRolls = keep
+end
 -- response: the answer the roll rides on (a fixed DKP price decided by a roll: main or os, spec 2026-12-07); without
 -- it the answer is the roll itself.
 function LS.StartRoll(item, max, response)
 	if not LS.offer then return false end
-	pendingRoll = { item = item, max = max, at = GetTime(), response = response }
+	freshRolls()
+	pendingRolls[#pendingRolls + 1] = { item = item, max = max, at = GetTime(), response = response, offer = LS.offer.id }
 	if RandomRoll then pcall(RandomRoll, 1, max) end
 	ns.Fire("LM_LOOT_SESSION")
 	return true
 end
-function LS.RollPending(item) return pendingRoll and pendingRoll.item == item and GetTime() - pendingRoll.at < 30 end
+function LS.RollPending(item)
+	for _, p in ipairs(pendingRolls) do if p.item == item and GetTime() - p.at < 30 then return true end end
+	return false
+end
+-- Have I rolled for this item in the session on my screen (or is my roll on its way)? A fixed DKP price keeps the
+-- first roll, so the card does not roll again.
+function LS.HasRolled(item)
+	local o = LS.offer
+	return (o and o.rolls and o.rolls[item] and o.rolls[item][me()]) ~= nil or LS.RollPending(item)
+end
 local sys = CreateFrame("Frame")
 sys:RegisterEvent("CHAT_MSG_SYSTEM")
 sys:SetScript("OnEvent", function(_, _, text)
-	if not pendingRoll or GetTime() - pendingRoll.at > 30 then pendingRoll = nil; return end
+	freshRolls()
+	if not pendingRolls[1] then return end
 	text = ns.Plain(text)
 	if type(text) ~= "string" then return end
 	local who, v, lo, hi = text:match(rollPatternOf())
-	if not who or ns.ShortName(who) ~= me() or tonumber(hi) ~= pendingRoll.max then return end
-	local p = pendingRoll
-	pendingRoll = nil
-	LS.Answer(p.item, p.response or "roll", tonumber(v), nil, tonumber(hi))
+	if not who or ns.ShortName(who) ~= me() then return end
+	local p
+	for k, x in ipairs(pendingRolls) do if x.max == tonumber(hi) then p = table.remove(pendingRolls, k); break end end
+	local o = LS.offer
+	if not p or not (o and o.id == p.offer) then return end
+	if not p.response then LS.Answer(p.item, "roll", tonumber(v), nil, tonumber(hi)); return end
+	-- a roll riding on an answer goes with the answer standing now (a change of mind before the line came); after
+	-- a pass it is only kept, for a later main or off-spec
+	local cur = o.mine[p.item]
+	local r = cur and (cur.r == "main" or cur.r == "os") and cur.r
+	if r then LS.Answer(p.item, r, tonumber(v), cur.n, tonumber(hi))
+	else firstRoll(o, p.item, me(), "main", tonumber(v), tonumber(hi)); saveOffer(); ns.Fire("LM_LOOT_SESSION") end
 end)
 
 ------------------------------------------------------------------ hearing the group
@@ -417,8 +458,9 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 			local ok, why = LS.JudgeBid(name, f.i, f.v)
 			if not ok then send("ld", { s = s.id, i = f.i, ok = 0, y = why }, name); return end
 		end
+		local v, m = firstRoll(s, f.i, name, f.r, tonumber(f.v) or 0, tonumber(f.m))
 		s.responses[f.i] = s.responses[f.i] or {}
-		s.responses[f.i][name] = { r = f.r, v = tonumber(f.v) or 0, n = f.n, m = tonumber(f.m), t = GetTime() }
+		s.responses[f.i][name] = { r = f.r, v = v, n = f.n, m = m, t = GetTime() }
 		if f.r == "bid" then send("ld", { s = s.id, i = f.i, ok = 1 }, name); tellOutbid(f.i, name) end
 		saveSession(); scheduleRelay(f.i)
 		ns.Fire("LM_LOOT_SESSION")
