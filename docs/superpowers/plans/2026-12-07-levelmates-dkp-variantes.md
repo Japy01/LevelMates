@@ -8,7 +8,7 @@
 
 **Tech Stack:** Lua 5.1 (WoW Forever client), tests with fengari via `tools/run-lua-test.mjs` and `tools/wow-stub.lua`, network tests with `tools/lua-net.mjs`. Spec: `docs/superpowers/specs/2026-12-07-levelmates-dkp-variantes-design.md`. Model plan: `docs/superpowers/plans/2026-12-06-levelmates-epgp.md`.
 
-Every snippet below was applied to a scratch copy of branch `feat/dkp-variantes` at `d908044` and every test in this plan passed there, together with the existing loot, EPGP, bounty and board tests and the loot network tests (the full `npm test` run was still going when the plan was committed; Task 10 runs it); the "replace" blocks quote the files as they are on that commit.
+Every snippet below was applied to a scratch copy of branch `feat/dkp-variantes` at `d908044` and every test in this plan passed there, together with the existing loot, EPGP, bounty and board tests and the loot network tests: the full `npm test` gave 457 `ok` lines and exit 0; the "replace" blocks quote the files as they are on that commit.
 
 ---
 
@@ -40,7 +40,8 @@ Every snippet below was applied to a scratch copy of branch `feat/dkp-variantes`
 - **Zero-sum applies** when an award charges the DKP book and the mode is DKP: the session's mode (`dkp` or `dkpfix`) when the award comes from the session, else the rules' mode. A typed cost in a council or roll session is not shared. EPGP never shares.
 - **Present** is the master's group (`LR.GroupNames()`); outside a group nobody is present and nothing is shared (a hand-typed award away from the raid). **Askers** are those who gave any answer but pass in the session (in a sealed-bid session, the bidders), minus the winner; without the session's answers (a correction, an award from the history), "askers" falls back to "others".
 - **A correction** of a shared award shares again (whatever the rule says now), among the new winner's others; an award that was not shared is not shared by its correction.
-- **Undo:** any refund of a spend takes its shares back (a cancel, a correction, and the ledger's own "Refund" on a spend entry). `LT.Refund`'s once-per-entry check now counts only refunds (a share points to its spend too). A share whose receiver already spent the points cannot be taken back (balances never go below 0: `LOOT_LOW` is said and the officer fixes it by hand).
+- **Shares carry no `f`** (the spec gives them `f` = the spend's id; left out on purpose, see below). A share is found by its id: `DR.Shares(spendId)` takes every live `lk` entry (not a refund) whose id is `LT.OperationId("zs:" .. spendId, its w)`; its reason ("Suma cero · [objeto]") says what it is. Nothing points to the spend, so `LT.Refund`'s once-per-entry check (any entry whose `f` is the spend) is unchanged and an officer on an older version can still cancel a shared award (he refunds the cost; the shares stay, to be taken back by hand or by a newer officer's refund of them).
+- **Undo:** any refund of a spend takes its shares back (a cancel, a correction, and the ledger's own "Refund" on a spend entry); each share's refund points to the share (`f` = the share's id), so it is refunded once. A share whose receiver already spent the points cannot be taken back (balances never go below 0: `LOOT_LOW` is said and the officer fixes it by hand).
 - **"Apply decay now"** does not check the mode itself (as EPGP's); the Rules page shows it only when the saved mode is DKP, and the reminder asks only in DKP. Generic words (Apply, Later, Not this week, the decay's state lines, "Off-spec pays (%)", "Weekly decay (%)", "Reset day", "Apply decay now", the weekdays) reuse the EPGP strings.
 - **The DKP column** shows "Who wins" and "Off-spec pays (%)" only at a fixed price (as the spec says) and "Shared among" only with zero-sum on; hidden values are kept and saved as they are.
 - **CHANGELOG** is English only in this repository; README gets both languages.
@@ -51,7 +52,7 @@ Every snippet below was applied to a scratch copy of branch `feat/dkp-variantes`
 |---|---|
 | `LevelMates/DkpRules.lua` | **new**: records `lrd`, `ldd`; rules; session mode and `ls.b`; fixed price; summary text; zero-sum (split, post, shares, undo); weekly decay and reminder; the fixed price's order |
 | `LevelMates/LevelMates.toc` | `DkpRules.lua` right after `Epgp.lua` |
-| `LevelMates/Loot.lua` | `lk` `may` for operation ids; `LT.Refund` counts only refunds and takes a spend's shares back; `LT.Award` shares a DKP cost; `LT.Correct` re-shares a shared award |
+| `LevelMates/Loot.lua` | `lk` `may` for operation ids; `LT.Refund` takes a spend's shares back; `LT.Award` shares a DKP cost; `LT.Correct` re-shares a shared award |
 | `LevelMates/LootRaid.lua` | the DKP summary line from `DR.RulesText`; `LR.NextCost` and `onSlotCleared` carry the session's zero-sum data |
 | `LevelMates/LootSession.lua` | `ls.m` accepts `dkpfix`; `LS.Open` opens `dkpfix` with `b` packed; words; the roll riding on an answer |
 | `LevelMates/LootCard.lua` | `dkpfix` buttons "Principal (56 DKP)", "Secundario (28 DKP)", "Pasa"; roll on the answer with "roll" |
@@ -406,8 +407,9 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 Create `tests/dkp_zerosum.test.lua`:
 
 ```lua
--- Zero-sum in DKP (spec 2026-12-07, decision 3): an award with a DKP cost shares the cost out as adj entries that
--- point to the spend: the whole part each and the rest one by one by name, so it adds up exactly; among the others
+-- Zero-sum in DKP (spec 2026-12-07, decision 3): an award with a DKP cost shares the cost out as adj entries whose
+-- ids come from the spend and the person (no f: nothing points to the spend, so an older officer can still refund
+-- it): the whole part each and the rest one by one by name, so it adds up exactly; among the others
 -- present, everyone present or those who asked; nobody to share with, nothing shared; a retry writes nothing twice;
 -- a cancel or a correction takes the shares back; never in EPGP, with the rule off or outside DKP; two officers'
 -- copies of a share converge
@@ -422,7 +424,7 @@ STUB.groupSize = 4
 IsInGroup = function() return true end; IsInRaid = function() return false end
 STUB.units.party1 = { name = "Mario" }; STUB.units.party2 = { name = "Luis" }; STUB.units.party3 = { name = "Ana" }
 local function bal(name) return (LT.Balance(name)) end
-local function shares(spend) local n = 0; for _, rec in ipairs(S.List("lk")) do if rec.d.f == spend and rec.d.k == "adj" then n = n + 1 end end; return n end
+local function shares(spend) return #DR.Shares(spend) end
 local function spendOf(aw) return S.Get("la", aw).d.k end
 assert(LR.SetRules({ mode = "dkp" }) and DR.SetRules({ zeroSum = true, zeroWho = "others" }))
 LT.Post("Mario", 100, "adj", "inicio"); LT.Post("Luis", 50, "adj", "inicio")
@@ -438,7 +440,8 @@ local aw = LT.Award(9101, "Mario", { cost = 10, proof = "manual" })
 local spend = spendOf(aw)
 assert(aw and bal("Mario") == 90 and bal("Ana") == 4 and bal("Luis") == 53 and bal("Tester") == 3, "shared among the others: " .. bal("Ana") .. "/" .. bal("Luis") .. "/" .. bal("Tester"))
 local share = S.Get("lk", DR.ShareId(spend, "Ana"))
-assert(share and share.id == LT.OperationId("zs:" .. spend, "Ana") and share.d.k == "adj" and share.d.p == 4 and share.d.f == spend and share.d.i == 9101 and share.d.r == string.format(L.DKP_ZS_REASON, "Mandoble"), "a share: adj, pointing to the spend, its reason")
+assert(share and share.id == LT.OperationId("zs:" .. spend, "Ana") and share.d.k == "adj" and share.d.p == 4 and share.d.f == nil and share.d.i == 9101 and share.d.r == string.format(L.DKP_ZS_REASON, "Mandoble"), "a share: adj, its id from the spend, no f, its reason")
+for _, rec in ipairs(S.List("lk")) do assert(rec.d.f ~= spend, "nothing points to the spend: an older officer's refund check finds it unrefunded") end
 assert(DR.HasShares(spend) and #DR.Shares(spend) == 3, "three shares")
 -- a retry writes nothing twice
 local before = #S.List("lk")
@@ -489,7 +492,7 @@ local awt = LT.Award(9101, "Mario", { cost = 3, proof = "manual" })
 local st = spendOf(awt)
 local sid = DR.ShareId(st, "Luis")
 local newer = GetServerTime() + 100
-STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = sid, w = "Luis", p = 1, k = "adj", r = S.Get("lk", sid).d.r, i = 9101, f = st, v = newer }), "GUILD", "Ana-Testrealm")
+STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = sid, w = "Luis", p = 1, k = "adj", r = S.Get("lk", sid).d.r, i = 9101, v = newer }), "GUILD", "Ana-Testrealm")
 assert(S.Get("lk", sid).v == newer and bal("Luis") == 56, "Ana's newer copy of the share replaced mine: " .. bal("Luis"))
 STUB.Receive("LVLM2", C.Encode("lk", STUB.Rec{ id = st, w = "Mario", p = -300, k = "spend", r = "x", v = newer + 1 }), "GUILD", "Ana-Testrealm")
 assert(S.Get("lk", st).d.p == -3, "a spend is not replaced by another officer")
@@ -501,7 +504,7 @@ The figures: Mario has 100 and Luis 50; the group is Tester, Mario, Luis, Ana. 1
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `node tools/run-lua-test.mjs LevelMates tests/dkp_zerosum.test.lua`
-Expected: FAIL with `tests/dkp_zerosum.test.lua:22: attempt to call a nil value (field 'Split')`.
+Expected: FAIL with `tests/dkp_zerosum.test.lua:23: attempt to call a nil value (field 'Split')`.
 
 - [ ] **Step 3: Append to `LevelMates/DkpRules.lua`**
 
@@ -551,7 +554,8 @@ function DR.Split(cost, names)
 end
 -- A share's id: from the spend and the person, the same on every try.
 function DR.ShareId(spendId, name) return LT.OperationId("zs:" .. spendId, name) end
--- After a DKP spend (an award's cost): the cost shared out as adj entries that point to it (f). opts: always (a
+-- After a DKP spend (an award's cost): the cost shared out as adj entries, found again by their ids (they carry no
+-- f: an older client's refund check would take a share pointing to the spend for its refund). opts: always (a
 -- correction of a shared award: shared whatever the rule says now), who (default: the rules'), askers (a session's,
 -- see DR.Askers). Returns how many shares are written (a retry finds them written and adds none).
 function DR.ZeroSum(spendId, opts)
@@ -563,21 +567,21 @@ function DR.ZeroSum(spendId, opts)
 	local reason = ns.CutUtf8(string.format(L.DKP_ZS_REASON, d.r), 80)
 	local n = 0
 	for _, s in ipairs(DR.Split(-d.p, DR.Recipients(d.w, opts.who, opts.askers))) do
-		if LT.Post(s.name, s.points, "adj", reason, { item = d.i, raid = d.g, ref = spendId, operation = "zs:" .. spendId }) then n = n + 1 end
+		if LT.Post(s.name, s.points, "adj", reason, { item = d.i, raid = d.g, operation = "zs:" .. spendId }) then n = n + 1 end
 	end
 	return n
 end
--- A spend's shares (live entries).
+-- A spend's shares (live entries): those whose id is the share id of the spend and their person.
 function DR.Shares(spendId)
 	local out = {}
 	for _, rec in ipairs(S.List("lk")) do
 		local d = rec.d
-		if spendId and d.f == spendId and d.k == "adj" and rec.id == DR.ShareId(spendId, d.w) then out[#out + 1] = rec end
+		if spendId and d.w and d.k ~= "refund" and rec.id == DR.ShareId(spendId, d.w) then out[#out + 1] = rec end
 	end
 	return out
 end
 function DR.HasShares(spendId) return #DR.Shares(spendId) > 0 end
--- Each share taken back with a refund (a cancel or a correction of the award). Returns how many.
+-- Each share taken back with a refund, once (the refund points to the share: LT.Refund's own check). Returns how many.
 function DR.UndoShares(spendId, reason)
 	local n = 0
 	for _, rec in ipairs(DR.Shares(spendId)) do if LT.Refund(rec.id, reason) then n = n + 1 end end
@@ -615,7 +619,7 @@ S.Define("la", { class = "board", life = LT.AWARD_LIFE, relayMax = 500,
 	fields = { i = C.V.int(1, 999999), to = C.V.text(48), b = C.V.text(60), en = C.V.int(0, 100000), s = C.V.oneOf("aw", "rc", "eq", "x", "c"),
 ```
 
-Replace `LT.Refund` (only a refund counts as done; a spend's shares go back with it):
+Replace `LT.Refund` (its check unchanged; a spend's shares go back with it):
 
 ```lua
 	for _, name in ipairs(names or {}) do if LT.Post(name, points, kind, reason, opts) then n = n + 1 end end
@@ -638,12 +642,12 @@ with:
 	for _, name in ipairs(names or {}) do if LT.Post(name, points, kind, reason, opts) then n = n + 1 end end
 	return n
 end
--- An opposite entry that points to the original; once per entry (only a refund counts: a zero-sum share points to
--- its spend too). A spend's zero-sum shares are taken back with it (spec 2026-12-07).
+-- An opposite entry that points to the original; once per entry. A spend's zero-sum shares are taken back with it
+-- (spec 2026-12-07).
 function LT.Refund(entryId, reason)
 	local rec = S.Get("lk", entryId)
 	if not rec then return false, "bad" end
-	for _, r in ipairs(S.List("lk")) do if r.d.f == entryId and r.d.k == "refund" then return false, "done" end end
+	for _, r in ipairs(S.List("lk")) do if r.d.f == entryId then return false, "done" end end
 	local id, why = LT.Post(rec.d.w, -rec.d.p, "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId })
 	if id and rec.d.k == "spend" and ns.DkpRules then ns.DkpRules.UndoShares(entryId, reason) end
 	return id, why
@@ -2263,7 +2267,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 Under `## Unreleased` in `CHANGELOG.md`, right after the line that starts `- **EPGP** (Guild > Loot > Rules, mode EPGP)`, add:
 
 ```markdown
-- **DKP variants** (Guild > Loot > Rules, mode DKP): every option is an officer's setting with a default. How items go: a sealed bid as before, or a fixed price from the EPGP price table (formula and special prices), where the winner is the one with the most points, a roll among those who can pay (the card rolls /roll 100 with the answer) or the master's choice, and an off-spec win pays a percent of its own. The card shows "Main (56 DKP)" and "Off-spec (28 DKP)"; the master's window puts main who can pay first, those who cannot in grey, then off-spec, and fills in the cost (an unknown price is typed; 0 gives it free). Zero-sum: what the winner pays is shared among the others present, everyone present, or those who asked and did not win, as ordinary adjustments; cancelling or correcting the award takes them back. Weekly decay: a percent of every positive balance as one entry per person, applied by an officer from a reminder on EPGP's reset day, once a week. Mixed versions: at a fixed price everyone in the raid needs this version (older versions do not see the loot card); with zero-sum on, every officer needs it (an older one cannot refund a shared award's cost: it takes a share for the refund); older versions add the shares and the decay into the same balances.
+- **DKP variants** (Guild > Loot > Rules, mode DKP): every option is an officer's setting with a default. How items go: a sealed bid as before, or a fixed price from the EPGP price table (formula and special prices), where the winner is the one with the most points, a roll among those who can pay (the card rolls /roll 100 with the answer) or the master's choice, and an off-spec win pays a percent of its own. The card shows "Main (56 DKP)" and "Off-spec (28 DKP)"; the master's window puts main who can pay first, those who cannot in grey, then off-spec, and fills in the cost (an unknown price is typed; 0 gives it free). Zero-sum: what the winner pays is shared among the others present, everyone present, or those who asked and did not win, as ordinary adjustments; cancelling or correcting the award takes them back. Weekly decay: a percent of every positive balance as one entry per person, applied by an officer from a reminder on EPGP's reset day, once a week. Mixed versions: at a fixed price everyone in the raid needs this version (older versions do not see the loot card); older versions add the zero-sum shares and the decay into the same balances, and an officer on an older version who cancels a shared award gives back its cost but not the shares (cancel it from this version, or undo the shares by hand).
 ```
 
 - [ ] **Step 2: README**
@@ -2271,13 +2275,13 @@ Under `## Unreleased` in `CHANGELOG.md`, right after the line that starts `- **E
 In the English part of `README.md`, after the paragraph that starts `**EPGP** (Guild > Loot > Rules, choose EPGP)`, add:
 
 ```markdown
-**DKP variants** (Guild > Loot > Rules, choose DKP; officers): how items go (a sealed bid, or a fixed price from the EPGP price table, won by the most points, a roll among those who can pay, or the master; off-spec pays a percent), zero-sum (what the winner pays is shared among the others present, everyone present, or those who asked and did not get it; undone with the award) and a weekly decay (a percent of every positive balance, one adjustment per person, applied by an officer from a reminder on EPGP's reset day). Every option has a default: a sealed bid, no zero-sum, no decay. Mixed versions: at a fixed price the whole raid needs this version (older versions do not see the loot card); with zero-sum, every officer needs it (an older one cannot refund a shared award); older versions still show the right balances.
+**DKP variants** (Guild > Loot > Rules, choose DKP; officers): how items go (a sealed bid, or a fixed price from the EPGP price table, won by the most points, a roll among those who can pay, or the master; off-spec pays a percent), zero-sum (what the winner pays is shared among the others present, everyone present, or those who asked and did not get it; undone with the award) and a weekly decay (a percent of every positive balance, one adjustment per person, applied by an officer from a reminder on EPGP's reset day). Every option has a default: a sealed bid, no zero-sum, no decay. Mixed versions: at a fixed price the whole raid needs this version (older versions do not see the loot card); older versions show the right balances, but an officer on an older version who cancels a shared award gives back its cost and not the shares (cancel it from this version).
 ```
 
 In the Spanish part, after the paragraph that starts `**EPGP** (Hermandad > Botín > Reglas, elige EPGP)`, add:
 
 ```markdown
-**Variantes de DKP** (Hermandad > Botín > Reglas, elige DKP; oficiales): cómo se reparte (puja secreta, o precio fijo con la tabla de precios de EPGP, que gana quien tiene más saldo, una tirada entre los que pueden pagar o el maestro; el secundario paga un porcentaje), suma cero (lo que paga el ganador se reparte entre los demás presentes, todos los presentes o los que lo pidieron y no se lo llevaron; se deshace con la asignación) y bajada semanal (un porcentaje de cada saldo positivo, un ajuste por persona, que aplica un oficial desde un aviso el día de reinicio de EPGP). Cada opción tiene un valor por defecto: puja secreta, sin suma cero, sin bajada. Versiones mezcladas: a precio fijo toda la banda necesita esta versión (las anteriores no ven la tarjeta de reparto); con suma cero, todos los oficiales la necesitan (uno con una versión anterior no puede devolver una asignación repartida); las versiones anteriores siguen viendo bien los saldos.
+**Variantes de DKP** (Hermandad > Botín > Reglas, elige DKP; oficiales): cómo se reparte (puja secreta, o precio fijo con la tabla de precios de EPGP, que gana quien tiene más saldo, una tirada entre los que pueden pagar o el maestro; el secundario paga un porcentaje), suma cero (lo que paga el ganador se reparte entre los demás presentes, todos los presentes o los que lo pidieron y no se lo llevaron; se deshace con la asignación) y bajada semanal (un porcentaje de cada saldo positivo, un ajuste por persona, que aplica un oficial desde un aviso el día de reinicio de EPGP). Cada opción tiene un valor por defecto: puja secreta, sin suma cero, sin bajada. Versiones mezcladas: a precio fijo toda la banda necesita esta versión (las anteriores no ven la tarjeta de reparto); las versiones anteriores ven bien los saldos, pero un oficial con una versión anterior que cancela una asignación repartida devuelve el coste y no las partes (cancélala desde esta versión).
 ```
 
 - [ ] **Step 3: Run the whole suite**
