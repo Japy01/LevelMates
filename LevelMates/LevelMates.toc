@@ -83,6 +83,7 @@ Achievements.lua
 GuildFirsts.lua
 Loot.lua
 Epgp.lua
+DkpRules.lua
 LootExport.lua
 LootRaid.lua
 LootSession.lua
