@@ -18,6 +18,8 @@ Proyecto 10, bloque 3. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
 
 ## Decisiones
 
+Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas verificadas, historial al cierre de la ronda, y las opciones `switch`, `grace`, `spend` y `tie`. `lsr`, `lrh` y `lsu` no se han publicado todavía, así que sus campos aún pueden cambiar.
+
 1. **SR+: cada vez que reservas el mismo objeto sin que te lo den, tu tirada por él suma un bonus.** Todo se configura en la página de Reglas, en un registro nuevo, `lsr`:
 
    | Ajuste | Valores | Por defecto |
@@ -26,38 +28,54 @@ Proyecto 10, bloque 3. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
    | Bonus por vez | 1–100 | 10 |
    | Tope del bonus | 0 (sin tope) – 500 | 50 |
    | Qué cuenta como «una vez» | `week` (cada semana, desde el reinicio, con el mismo día y hora que EPGP: `EP.WeekStart`) / `round` (cada ronda de reservas) | `week` |
-   | Si una vez no reservas ese objeto | `lose` (se pierde el bonus) / `keep` (se conserva) | `lose` |
+   | Qué rompe la cuenta | `switch` (reservar otro objeto en su lugar) / `lose` (ir a una banda sin reservarlo) / `keep` (nada) | `switch` |
+   | Ausencias seguidas permitidas (con `switch` y `lose`) | 0–20 | 3 |
+   | El bonus se gasta al tirar | sí / no | no |
+   | Empate en el total | `reroll` (los empatados vuelven a tirar) / `bonus` (gana el bonus más alto, luego la tirada) | `reroll` |
 
-2. **El historial lo apuntan los oficiales, no cada jugador.**
-   - **Qué se apunta:** mientras hay ronda abierta, cualquier oficial conectado que ve una reserva (propia de un jugador, o de una lista de oficial) escribe un registro `lrh` con el nombre, el objeto y el periodo.
-   - **El id es determinista** (persona, objeto y periodo). Si lo escriben dos oficiales, queda uno; su `may` deja que un oficial sustituya la copia de otro, para que converjan.
-   - **Por qué así:** un jugador no puede inflarse el bonus, y no hace falta que nadie cierre la ronda.
-   - **Periodo:**
-     - con `week`, el inicio de la semana;
-     - con `round`, un identificador de la ronda, que sale del registro de ronda (el que la abrió y cuándo). El plan elige cuál, siempre que sea igual para todos los clientes.
-   - **Vida:** 365 días.
-   - **Quitar una reserva** no borra el historial de ese periodo: reservar cuenta aunque luego se retire.
+   SR+ va con los modos de tirada y de consejo; con DKP o EPGP no se aplica (fuera de alcance).
+
+2. **El historial lo apuntan los oficiales, al cierre de la ronda.**
+   - **El cierre** (*lock*) de una ronda es lo primero que ocurra de: la primera sesión de botín abierta con la ronda abierta (la del maestro, o una que oye un oficial del grupo), o un oficial que cierra la ronda.
+   - **Qué se apunta:** en ese momento, el cliente de cada oficial escribe un `lrh` por cada reserva viva dentro del límite de su persona (propia o de una lista de oficial), y un `lrh` con objeto 0 («estaba, sin reservar nada») por cada miembro de su grupo sin reservas. Una vez por ronda en cada cliente de oficial; los ids son deterministas, así que varios oficiales convergen.
+   - **Antes del cierre**, reservar y quitar no escribe nada; **después**, nada más se apunta esa ronda (quitar una reserva no borra lo apuntado). **Una ronda sin botín** no deja historial.
+   - **Por qué así:** cuenta lo que estaba reservado cuando empezó el reparto, no lo que se movió por el camino, y un jugador no puede inflarse el bonus.
+   - **El id es determinista** (persona, objeto y periodo). Si lo escriben dos oficiales, queda uno; su `may` deja que un oficial sustituya la copia de otro, solo con los mismos datos.
+   - **Periodo:** con `week`, la semana en que se abrió la ronda; con `round`, la apertura de la ronda (la revisión de su registro, igual en todos los clientes).
+   - **Vida:** la de una asignación (`AWARD_LIFE`, 180 días): así el bonus no resucita cuando caduca la asignación que lo reinició. Al calcular también se ignoran los periodos más viejos que eso.
 
 3. **El bonus se calcula, no se guarda.** Para la persona P y el objeto I:
-   - **Desde cuándo:** solo cuentan los periodos posteriores a la última asignación viva de I a P (las asignaciones `la` que no estén canceladas ni corregidas).
-   - **Qué periodos:** solo los anteriores al actual; el de esta noche no da bonus todavía.
+   - **Desde cuándo:** solo cuentan los periodos que empezaron después de la última asignación viva de I a P (ni cancelada ni corregida), y, con «se gasta al tirar», después de la última tirada de P con su bonus por I (`lsu`, ver la decisión 4), la ganara o no.
+   - **Qué periodos:** solo los anteriores al actual (el de esta noche no da bonus todavía) y no más viejos que la vida del historial.
    - **Con `keep`:** se cuentan todos los periodos de P con I.
-   - **Con `lose`:** solo la racha final de periodos seguidos. Una vez es «seguida» si en cada periodo en que hubo reservas de alguien (cualquier `lrh` de ese periodo), P reservó I. Un periodo en el que nadie reservó nada (no hubo banda) no rompe la racha.
+   - **Con `switch` y `lose`:** solo la racha final, del más nuevo hacia atrás, por los periodos en que hubo banda (cualquier `lrh` del periodo):
+     - un periodo con I suma una vez;
+     - con `switch`, la rompe un periodo en que P reservó otro objeto y no I; estar sin reservar nada (objeto 0) no la rompe;
+     - con `lose`, la rompe cualquier periodo en que P estaba (cualquier `lrh` suyo, también el 0) sin I;
+     - un periodo sin ningún `lrh` de P es una ausencia: más de `grace` ausencias seguidas la rompen.
    - **Bonus:** `min(tope, bonus por vez × vueltas)`; con tope 0, sin tope.
    - **Es igual en todos los clientes:** solo depende de registros sincronizados.
 
 4. **Al caer un objeto reservado:**
-   - **Tarjeta del jugador:** quien lo reservó ve «Tirar (+20)». La tirada es la del juego (`/roll 100`); la respuesta lleva el número.
-   - **Ventana del maestro:** los que lo reservaron van primero, ordenados por tirada más bonus, con los números visibles («63 + 20 = 83»). El maestro asigna con un clic. A igual total, decide la tirada más alta y luego el nombre.
+   - **Tarjeta del jugador:** quien lo reservó ve «Tirar (+20)». La tirada es la del juego (`/roll 100`), una por objeto; la respuesta lleva el número (`lb` con `r = "roll"`, `v` y `m`, que ya existen).
+   - **Ventana del maestro:** los que lo reservaron van primero, ordenados por tirada más bonus, con los números visibles («63 + 20 = 83»); las tiradas que el maestro vio van antes que las que no (decisión 7). El maestro asigna con un clic.
+   - **Empate en el total:** con `reroll`, se marca a los empatados en cabeza («empate: que vuelvan a tirar»), sin ganador automático (el maestro puede asignar igualmente); con `bonus`, gana el bonus más alto y luego la tirada más alta.
+   - **Al asignar**, el cliente del maestro apunta quién tiró con su bonus (`lsu`: cada uno de los que lo reservaron con una tirada de 100 verificada en esa sesión), lo gane o no. Se apunta siempre; solo cuenta con «se gasta al tirar».
    - **Si nadie lo reservó**, se reparte con el modo de siempre.
-   - **El bonus que cuenta** es el que calcula el maestro. El de la tarjeta es informativo, aunque coincidirá si los dos tienen los mismos registros.
+   - **El bonus que cuenta** es el que calcula el maestro. El de la tarjeta es informativo.
 
 5. **Visible en más sitios:**
    - en la vista de Reservas, una columna con el bonus de cada reserva;
    - en la tooltip del objeto, «Tu bonus SR+: +20» si tienes bonus por él;
-   - en el resumen de reglas, en frases.
+   - en el resumen de reglas, en frases (cada opción).
 
-6. **Versiones antiguas:** ven las reservas como siempre, ignoran `lsr` y `lrh` y tiran sin bonus. El bonus solo lo aplica la ventana del maestro con la versión nueva. Se documenta.
+6. **Versiones antiguas:** ven las reservas como siempre, ignoran `lsr`, `lrh` y `lsu` y tiran sin bonus. El bonus y la verificación solo los aplica la ventana del maestro con la versión nueva. Se documenta.
+
+7. **Tiradas verificadas** (toda tirada que ordena la ventana del maestro, no solo las de SR+: modo tirada, SR+, DKP a precio fijo decidido por tirada):
+   - el cliente del maestro guarda las líneas de tirada del juego que ve (`RANDOM_ROLL_RESULT` en `CHAT_MSG_SYSTEM`: nombre, número, rango) durante unos 60 s, unas pocas por nombre;
+   - una respuesta con tirada cuenta como verificada solo si el maestro vio la línea de esa persona con el mismo número y rango, antes de la respuesta o hasta 60 s después; cada línea verifica una sola respuesta;
+   - una tirada sin verificar se ve, marcada («63?», con la tooltip «tirada no vista por el maestro»), y va detrás de las verificadas de su grupo;
+   - no cambia ningún mensaje.
 
 ## Registros
 
@@ -69,10 +87,14 @@ Proyecto 10, bloque 3. Fecha: 2026-12-07. Pedido por el usuario: "me gustaría q
   | `bp` | bonus por vez |
   | `cap` | tope |
   | `per` | `week` o `round` |
-  | `miss` | `lose` o `keep` |
+  | `miss` | `switch`, `lose` o `keep` |
+  | `gr` | ausencias seguidas permitidas |
+  | `sp` | 0 o 1: se gasta al tirar |
+  | `tie` | `reroll` o `bonus` |
 
-- **`lrh`** (board, solo oficiales, vida 365 d): un registro por persona, objeto y periodo. Campos `n` (nombre), `i` (objeto) y `pd` (periodo). Id determinista; `may` para oficiales.
-- **Respuesta con tirada:** el plan elige cómo viaja (por ejemplo, `lb` con `r = "roll"`, `v` y `m`, que ya existen), sin campos nuevos en mensajes existentes.
+- **`lrh`** (board, solo oficiales, vida 180 d): un registro por persona, objeto y periodo, escrito al cierre de la ronda. Campos `n` (nombre), `i` (objeto; 0: estaba sin reservar nada) y `pd` (periodo). Id determinista; `may` para oficiales con los mismos datos.
+- **`lsu`** (board, solo oficiales, vida 180 d): alguien tiró con su bonus por un objeto en una sesión. Campos `n`, `i`, `s` (la sesión) y `at` (cuándo). Id determinista (persona, objeto y sesión); `may` para oficiales con los mismos datos.
+- **Respuesta con tirada:** `lb` con `r = "roll"`, `v` y `m`, que ya existen; sin campos nuevos en mensajes existentes.
 
 ## Fuera de alcance
 
@@ -82,17 +104,19 @@ Importar desde softres.it, bonus por clase o rol, y SR+ con DKP o EPGP a la vez.
 
 Con el simulador:
 
-- **Reglas:** valores por defecto, solo oficiales, el resumen.
-- **Historial:** un oficial lo apunta al ver una reserva y una lista; un miembro no puede; dos oficiales dejan una sola copia; retirar una reserva no lo borra.
+- **Reglas:** valores por defecto, solo oficiales, cada opción y el resumen.
+- **Historial:** se escribe al cierre (primera sesión de botín, sesión oída por un oficial o cierre de la ronda), solo dentro del límite, el objeto 0 para quien estaba sin reservas; antes del cierre no se escribe nada y después tampoco; sin cierre no hay historial; un miembro no puede; dos oficiales dejan una sola copia.
 - **Cálculo del bonus:**
   - `week` y `round`;
-  - `lose` y `keep`, incluido un periodo sin banda que no rompe la racha;
+  - `switch`, `lose` y `keep`, con ausencias dentro y fuera de `grace`;
   - el tope;
   - una asignación lo reinicia, pero no si está cancelada;
-  - el periodo actual no cuenta.
-- **Tarjeta y ventana:** «Tirar (+N)», el orden por total con los números, el desempate.
+  - «se gasta al tirar» con `lsu`;
+  - el periodo actual no cuenta, ni los más viejos que la vida del historial.
+- **Tiradas verificadas:** una tirada falsificada sin línea no se verifica; una línea igual la verifica (antes o después de la respuesta); una línea de otro rango no; cada línea, una respuesta.
+- **Tarjeta y ventana:** «Tirar (+N)», el orden por total con los números, las sin verificar detrás, los dos desempates, `lsu` al asignar.
 - **Vistas:** la columna en Reservas y la tooltip.
 - **Textos:** en los dos idiomas.
-- **Red:** dos oficiales y un miembro que entra tarde calculan el mismo bonus.
+- **Red:** dos oficiales cierran la ronda a la vez, una tirada gastada, y un miembro que entra tarde calculan el mismo bonus.
 
-En el juego: tres semanas reservando lo mismo, y comprobar el bonus y que se reinicia al conseguirlo.
+En el juego: tres semanas reservando lo mismo, y comprobar el bonus, que se reinicia al conseguirlo, que reservar tras el primer botín no cuenta y que una tirada escrita a mano sale «63?».
