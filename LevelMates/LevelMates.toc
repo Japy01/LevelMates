@@ -84,6 +84,7 @@ GuildFirsts.lua
 Loot.lua
 Epgp.lua
 DkpRules.lua
+SrPlus.lua
 LootExport.lua
 LootRaid.lua
 LootSession.lua
