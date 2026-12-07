@@ -63,12 +63,14 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
    - Si nadie aplica la bajada, el aviso vuelve al entrar hasta que se aplique o se descarte esa semana.
    - En Reglas hay además «Aplicar bajada ahora».
 6. **Cálculo determinista.**
-   - Todos los clientes ordenan los apuntes `le` por (hora, id) y los recorren: la hora de un apunte es su `v`; la de una bajada, el reinicio de su semana (`at`).
+   - Todos los clientes ordenan los apuntes `le` por (hora, id) y los recorren: la hora de un apunte es su `at` si lo tiene y si no su `v`; una bajada lleva en `at` el reinicio de su semana, y una devolución la hora del apunte que deshace.
+   - Una devolución con `at` va justo detrás de su original: a igual hora se ordena por el id del original (el de la devolución es su `f`) y después del original; el resto, por su propio id. Es un orden total, el mismo en todos los clientes.
    - `ep`, `gp`, `adj` y `refund` suman al jugador; `decay` multiplica el EP y el GP de todos por (1 − %).
    - El EP y el GP nunca bajan de 0.
    - Se guarda con decimales, se muestra con uno y el PR con dos.
    - Con una bajada del 10 %, un apunte de hace 365 días (la vida del registro) pesa un 0,4 %, así que su caducidad no descuadra los saldos de forma apreciable.
 7. **Devoluciones automáticas.** Cancelar o corregir una asignación (`LT.Cancel`, `LT.Correct`) escribe un `refund` que apunta al `gp` original, una sola vez por apunte, como `LT.Refund`.
+   - **Una devolución se coloca en la hora del original** (corregido el 2026-12-07, como las entradas que anulan otra en CLM). Antes se colocaba en la hora del clic y devolvía el importe entero aunque una bajada lo hubiera encogido: +100 EP, bajada del 10 % y devolución daba 90 − 100, que el suelo dejaba en 0, pero con más EP de otros apuntes se llevaba 10 de más. Ahora el `refund` lleva `at` = el `v` del original y se recorre justo detrás de él, antes de las bajadas posteriores: las bajadas se aplican al neto (0) y un apunte posterior cuenta entero. En el historial la devolución aparece junto a su original.
 8. **Todo se ajusta desde la interfaz.** Las reglas de EPGP se cambian en la página de Reglas, no por comandos. Van en un registro propio, `lre`, como se hizo con `lrx`, para que los clientes anteriores sigan leyendo las reglas base. El propio modo EPGP también va ahí (ver *Registros*).
 
 ## Registros
@@ -87,7 +89,7 @@ EPGP no añade mensajes nuevos dentro de la instancia: va por la sesión de grup
   | `g` | banda |
   | `f` | apunte al que deshace |
   | `s` | respuesta: `main` u `os` |
-  | `at` | en la bajada: el reinicio de su semana (hora del servidor); ordena la bajada y forma su id |
+  | `at` | en la bajada: el reinicio de su semana (hora del servidor); ordena la bajada y forma su id. En la devolución: la hora (`v`) del apunte que deshace; la ordena justo detrás de él |
 
   Obligatorios: `k` y `r`, además de `w` salvo en `decay`. EP y GP se llaman `ep` y `gp`, no `e` y `p`: un registro viaja en una tabla plana junto a su `id`, `v` y `e` (caducidad).
 
@@ -179,7 +181,7 @@ Con el simulador (`tests/*.test.lua`, fengari) y la red simulada (`tests/*.net.m
   - «Esta semana no» lo calla;
   - un no oficial no puede aplicarla.
 - Permisos: solo los oficiales escriben `le`, `lgp`, `lgs` y `lre`; un apunte de un no oficial se rechaza.
-- Devoluciones: cancelar o corregir una asignación devuelve el GP una vez.
+- Devoluciones: cancelar o corregir una asignación devuelve el GP una vez; una devolución tras una bajada deja el neto en 0 (+100 EP, bajada del 10 % la semana siguiente, devolución → 0) y un apunte posterior cuenta entero; con varios apuntes del mismo segundo la devolución va justo detrás de su original.
 - Sesión:
   - en modo `epgp` la tarjeta muestra precio y los tres botones;
   - la ventana ordena por respuesta y PR;

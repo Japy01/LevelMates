@@ -3,8 +3,8 @@
 -- officer applies with a click. Its own book, apart from the DKP one (lk): DKP points never turn into EP.
 -- Records, all board records synced by guild outside instances and held inside:
 --   le:  an entry, append-only, written by officers: ep (+EP), gp (+GP for an item, with the answer main or os),
---        adj (±EP and/or ±GP), refund (the opposite of an entry, pointing to it), decay (x percent off everyone's
---        EP and GP; one a week, its id made from the week, so two officers write the same record).
+--        adj (±EP and/or ±GP), refund (the opposite of an entry, pointing to it, at its time), decay (x percent off
+--        everyone's EP and GP; one a week, its id made from the week, so two officers write the same record).
 --   lgp: an officer's price for one item, over the formula.
 --   lgs: the formula's slot factors (id "slots"), officers only: one whole percent per slot group (200 is ×2).
 --   lre: the EPGP rules: decay %, base GP, what an off-spec win pays (%), minimum EP, the reset weekday and hour
@@ -166,17 +166,33 @@ function EP.SpecialPrices()
 end
 
 ------------------------------------------------------------------ the book
--- Replay every entry, oldest first (by server time, then id: the same order on every client): ep, gp, adj and
--- refund add to their person, a decay multiplies everyone's EP and GP by (1 − x%); nothing goes below zero.
+-- An entry's place in the replay: its time (at when it has one, else v), then the entry it goes with (a refund with
+-- at goes with its original, f; any other entry with itself) and after it, then its own id. A total order, the same
+-- on every client.
+local function sortKey(rec)
+	local d = rec.d
+	if d.k == "refund" and d.at and d.f then return d.at, d.f, 1 end
+	return d.at or rec.v or 0, rec.id, 0
+end
+local function before(a, b)
+	local ka, ga, sa = sortKey(a)
+	local kb, gb, sb = sortKey(b)
+	if ka ~= kb then return ka < kb end
+	if ga ~= gb then return ga < gb end
+	if sa ~= sb then return sa < sb end
+	return a.id < b.id
+end
+-- Replay every entry, oldest first (in sortKey's order): ep, gp, adj and refund add to their person, a decay
+-- multiplies everyone's EP and GP by (1 − x%); nothing goes below zero.
 -- Returns { [name] = { ep, gp, last } } and, when who is given, that person's entries with what was left after each.
 local function replay(who)
 	local by, trail = {}, who and {} or nil
 	-- A decay sits at its week's reset (at), whichever officer's copy a client holds, so every client replays the same
-	-- order; entries written after the reset are not decayed even if the click came later.
+	-- order; entries written after the reset are not decayed even if the click came later. A refund sits right after
+	-- the entry it undoes (at, its time), so a later decay applies to what is left (0), never to the whole amount.
 	local list = {}
 	for i, rec in ipairs(S.List("le")) do list[i] = rec end
-	local function key(rec) return rec.d.k == "decay" and rec.d.at or rec.v or 0 end
-	table.sort(list, function(a, b) local ka, kb = key(a), key(b); if ka ~= kb then return ka < kb end; return a.id < b.id end)
+	table.sort(list, before)
 	for _, rec in ipairs(list) do
 		local d = rec.d
 		if d.k == "decay" then
@@ -237,8 +253,8 @@ function EP.FmtPR(v) return string.format("%.2f", v or 0) end
 function EP.OperationId(operation, who) return "ke" .. S.OwnerRecordId(operation .. ":" .. who) end
 EP.KINDS = { ep = true, gp = true, adj = true, refund = true }
 -- An entry (an officer's click): whole ep and gp, not both 0, and a reason. opts: item, raid, ref (the entry it
--- undoes), response (main or os), operation (ep and refund: one entry per operation and person). Returns the id, or
--- false and why ("officer", "bad", "conflict").
+-- undoes), at (a refund: the time of the entry it undoes), response (main or os), operation (ep and refund: one entry
+-- per operation and person). Returns the id, or false and why ("officer", "bad", "conflict").
 function EP.Post(who, ep, gp, kind, reason, opts)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false, "officer" end
 	ep, gp = tonumber(ep) or 0, tonumber(gp) or 0
@@ -259,7 +275,8 @@ function EP.Post(who, ep, gp, kind, reason, opts)
 	else
 		id = LT.NewId("e")
 	end
-	local data = { w = who, k = kind, ep = ep ~= 0 and ep or nil, gp = gp ~= 0 and gp or nil, r = reason, i = opts.item, g = opts.raid, f = opts.ref, s = opts.response }
+	local data = { w = who, k = kind, ep = ep ~= 0 and ep or nil, gp = gp ~= 0 and gp or nil, r = reason, i = opts.item, g = opts.raid, f = opts.ref, s = opts.response,
+		at = kind == "refund" and tonumber(opts.at) or nil }
 	if not S.Put("le", id, data) then return false, "bad" end
 	return id
 end
@@ -269,13 +286,15 @@ function EP.PostAll(names, ep, gp, kind, reason, opts)
 	for _, name in ipairs(names or {}) do if EP.Post(name, ep, gp, kind, reason, opts) then n = n + 1 end end
 	return n
 end
--- An opposite entry that points to the original; once per entry; never of a refund or a decay.
+-- An opposite entry that points to the original; once per entry; never of a refund or a decay. It carries the
+-- original's time (at, its v): the replay puts it right after the original, so a decay since then applies to the
+-- net and the refund takes back exactly what the entry gave (as CLM's ignore entries).
 function EP.Refund(entryId, reason)
-	-- It takes back the whole original amount even if a decay shrank it since (the balance is floored at 0), as the spec allows.
 	local rec = S.Get("le", entryId)
 	if not rec or not rec.d.w or rec.d.k == "refund" then return false, "bad" end
 	for _, r in ipairs(S.List("le")) do if r.d.f == entryId then return false, "done" end end
-	return EP.Post(rec.d.w, -(rec.d.ep or 0), -(rec.d.gp or 0), "refund", reason or L.LOOT_REFUND, { item = rec.d.i, raid = rec.d.g, ref = entryId, operation = "refund:" .. entryId })   -- the same id for every officer
+	return EP.Post(rec.d.w, -(rec.d.ep or 0), -(rec.d.gp or 0), "refund", reason or L.LOOT_REFUND,
+		{ item = rec.d.i, raid = rec.d.g, ref = entryId, at = rec.v, operation = "refund:" .. entryId })   -- the same id for every officer
 end
 -- Is this id an entry of the EPGP book (an award's cost may be one, or a DKP entry)?
 function EP.IsEntry(id) return id ~= nil and S.Get("le", id) ~= nil end
