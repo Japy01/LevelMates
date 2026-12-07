@@ -9,11 +9,12 @@ local LS = {}
 ns.LootSession = LS
 local L, C, R = ns.L, ns.Comm, ns.Roster
 LS.RETRY, LS.HOLD = 30, 600
-LS.MODES = { council = true, dkp = true, roll = true, epgp = true }
+LS.MODES = { council = true, dkp = true, roll = true, epgp = true, dkpfix = true }
 
--- m = "epgp" (spec 2026-12-06): an older client refuses the whole message and sees no card, so in EPGP the raid
--- needs this version
-C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll", "epgp"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
+-- m = "epgp" (spec 2026-12-06) and m = "dkpfix" (DKP at a fixed price, spec 2026-12-07; b then carries the winner
+-- rule and the off-spec percent, DkpRules.PackSession): an older client refuses the whole message and sees no card,
+-- so in those modes the raid needs this version
+C.SCHEMA.ls = { s = C.V.word(16), m = C.V.oneOf("council", "dkp", "roll", "epgp", "dkpfix"), i = C.V.idlist(80), b = C.V.int(0, 100000), t = C.V.int(0, 600) }; C.REQUIRED.ls = { "s", "m", "i" }
 C.SCHEMA.lb = { s = C.V.word(16), i = C.V.int(1, 999999), r = C.V.oneOf("bis", "main", "minor", "os", "tm", "pass", "bid", "roll"), v = C.V.int(0, 100000), n = C.V.text(60), m = C.V.int(0, 100) }; C.REQUIRED.lb = { "s", "i", "r" }
 -- the council: a vote to the master (lv), and the master's relay of an item's answers and tally to the council (lq)
 C.SCHEMA.lv = { s = C.V.word(16), i = C.V.int(1, 999999), to = C.V.text(48) }; C.REQUIRED.lv = { "s", "i", "to" }
@@ -79,7 +80,10 @@ function LS.Open(items)
 	local rules = ns.LootRaid.Rules()
 	local s = LS.session
 	if not s then
-		s = { id = string.format("s%x%x", time() % 1000000, math.random(0, 4095)), mode = rules.mode, minBid = rules.minBid, items = {}, responses = {}, openedAt = nowS() }
+		local mode, b = ns.DkpRules.SessionMode(rules.mode), rules.minBid
+		if mode == "dkpfix" then b = ns.DkpRules.PackSession() end   -- a fixed price: b says who wins and what off-spec pays
+		s = { id = string.format("s%x%x", time() % 1000000, math.random(0, 4095)), mode = mode, minBid = b, items = {}, responses = {}, openedAt = nowS() }
+		if mode == "dkpfix" then s.winner, s.osPct = ns.DkpRules.UnpackSession(b) end   -- kept for the session: a rule changed later does not move it
 		LS.session = s
 	end
 	local have = {}
@@ -146,9 +150,9 @@ function LS.Rank(item, name)
 	local s = LS.session
 	return LS.RankOf(s and s.responses[item] and s.responses[item][name])
 end
--- An answer's word: in EPGP, main and off-spec are "principal" and "secundario".
+-- An answer's word: in EPGP and at a fixed DKP price, main and off-spec are "principal" and "secundario".
 function LS.Word(r, mode)
-	if mode == "epgp" and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
+	if (mode == "epgp" or mode == "dkpfix") and (r == "main" or r == "os") then return L["EPGP_R_" .. r] end
 	return L["LS_R_" .. r] or r
 end
 -- EPGP's rank of an answer: main, off-spec, the silent, passes last (PR decides within each: LootWindow).
@@ -164,6 +168,7 @@ function LS.WordsOf(r, mode)
 	if r.r == "bid" then text = string.format(L.LS_BID_OF, r.v or 0)
 	elseif r.r == "roll" then text = string.format(L.LS_ROLL_OF, r.v or 0, r.m or 100)
 	else text = LS.Word(r.r, mode) end
+	if mode == "dkpfix" and r.m and r.r ~= "roll" then text = text .. " · " .. string.format(L.LS_ROLL_OF, r.v or 0, r.m) end   -- the roll that rode on the answer
 	if r.n and r.n ~= "" then text = text .. " · " .. r.n end
 	return text
 end
@@ -364,9 +369,11 @@ local function rollPatternOf()
 	rollPattern = "^" .. escaped:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$"
 	return rollPattern
 end
-function LS.StartRoll(item, max)
+-- response: the answer the roll rides on (a fixed DKP price decided by a roll: main or os, spec 2026-12-07); without
+-- it the answer is the roll itself.
+function LS.StartRoll(item, max, response)
 	if not LS.offer then return false end
-	pendingRoll = { item = item, max = max, at = GetTime() }
+	pendingRoll = { item = item, max = max, at = GetTime(), response = response }
 	if RandomRoll then pcall(RandomRoll, 1, max) end
 	ns.Fire("LM_LOOT_SESSION")
 	return true
@@ -382,7 +389,7 @@ sys:SetScript("OnEvent", function(_, _, text)
 	if not who or ns.ShortName(who) ~= me() or tonumber(hi) ~= pendingRoll.max then return end
 	local p = pendingRoll
 	pendingRoll = nil
-	LS.Answer(p.item, "roll", tonumber(v), nil, tonumber(hi))
+	LS.Answer(p.item, p.response or "roll", tonumber(v), nil, tonumber(hi))
 end)
 
 ------------------------------------------------------------------ hearing the group

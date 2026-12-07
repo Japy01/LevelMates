@@ -178,6 +178,7 @@ function LW.Refresh()
 	elseif it then list = candidates(it.slot) end
 	local answerOf = function(name) if council then return it and council.answers[it.id] and council.answers[it.id][name] end; local s = LS.session; return s and it and s.responses[it.id] and s.responses[it.id][name] end
 	local epgp = LS.session and LS.session.mode == "epgp"
+	local fixed = LS.session and LS.session.mode == "dkpfix"
 	LW.head:SetText(epgp and L.LW_HEAD_EPGP or L.LW_HEAD)
 	if it and epgp then   -- EPGP: main, off-spec, the silent, passes; PR within each (under the minimum EP last)
 		local EP = ns.Epgp
@@ -188,6 +189,8 @@ function LW.Refresh()
 			if ra ~= rb then return ra < rb end
 			return EP.Before(book[a.name], book[b.name], min)
 		end)
+	elseif it and fixed then   -- a fixed DKP price: main, off-spec (who can pay first in each), the silent, passes
+		ns.DkpRules.Order(list, answerOf, it.id, LS.session.winner, LS.session.osPct)
 	elseif it and (LS.session or council) then   -- answered first, by what they said; the silent next; passes last
 		table.sort(list, function(a, b)
 			local ra, va = LS.RankOf(answerOf(a.name))
@@ -223,6 +226,8 @@ function LW.Refresh()
 			r.name:SetText(c.name)
 			local col = RAID_CLASS_COLORS and R.mates[c.name] and RAID_CLASS_COLORS[R.mates[c.name].class or ""]
 			if col then r.name:SetTextColor(SK.Ink(col.r, col.g, col.b)) else r.name:SetTextColor(SK.Ink(1, 1, 1)) end   -- in ink: the page is parchment
+			r.cantPay = fixed and c.cantPay or nil
+			if r.cantPay then r.name:SetTextColor(0.5, 0.5, 0.5) end   -- grey: the price is more than their points
 			r.points:SetText(epgp and ns.Epgp.FmtPR(select(3, ns.Epgp.Of(c.name))) or LT.Balance(c.name))
 			r.plus:SetText(LT.PlusOne(c.name))
 			local prio = wanted[c.name] and ns.Wishlist.PriorityOf(c.name, it.id)
@@ -231,8 +236,9 @@ function LW.Refresh()
 			r.worn:SetText(il and tostring(il) or "")
 			local answer = answerOf(c.name)
 			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
-			if epgp then   -- the cost of this answer, unless the master typed another for this candidate
-				local want = ns.Epgp.CostFor(it.id, answer and answer.r == "os" and "os" or "main")
+			if epgp or fixed then   -- the cost of this answer, unless the master typed another for this candidate
+				local response = answer and answer.r == "os" and "os" or "main"
+				local want = epgp and ns.Epgp.CostFor(it.id, response) or ns.DkpRules.CostFor(it.id, response, LS.session.osPct)
 				r.cost:SetText((it.typed and it.typed[c.name]) or (want and tostring(want) or "")); r.epgpCost = true
 			elseif r.epgpCost then r.cost:SetText(""); r.epgpCost = nil end   -- a later DKP session must not charge it
 			local votes = count[c.name] or 0
@@ -258,6 +264,7 @@ function LW.Give(r)
 	local LS = ns.LootSession
 	local epgp = LS.session and LS.session.mode == "epgp"
 	if epgp and (text == nil or text == "") then ns.Say(L.EPGP_COST_NEEDED); return false end   -- an unknown price is typed, not guessed (0 gives it free)
+	if LS.session and LS.session.mode == "dkpfix" and (text == nil or text == "") then ns.Say(L.DKP_COST_NEEDED); return false end   -- the same at a fixed DKP price
 	local ledger = LS.session and (LS.session.mode == "epgp" and "ep" or "dkp") or nil   -- the book follows the session's mode, not today's rules
 	local answer = LS.session and LS.session.responses[it.id] and LS.session.responses[it.id][c.name]
 	local response = epgp and (answer and answer.r == "os" and "os" or "main") or nil

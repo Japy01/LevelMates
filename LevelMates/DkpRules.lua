@@ -233,3 +233,34 @@ ns.On("LM_WORLD", function()
 	ns.Every("dkpDecay", 3600, DR.CheckDecay)   -- a reset passing while playing
 	C_Timer.After(10, DR.CheckDecay)
 end)
+
+------------------------------------------------------------------ the fixed price's order
+-- The master's list at a fixed price (decision 2): main who can pay, main who cannot, off-spec who can, off-spec
+-- who cannot, the silent, passes. Within each group: balance (most first) with "balance", the roll (highest first,
+-- no roll last) with "roll", only the name with "master"; ties by name. An unknown price counts as payable (it is
+-- typed at Give). Sorts list ({ name }) in place and marks each entry's cantPay; returns { [name] = { group, cost } }.
+function DR.Group(answer, cost, balance)
+	local r = answer and answer.r
+	if r == "main" or r == "os" then return (r == "main" and 1 or 3) + ((cost == nil or balance >= cost) and 0 or 1) end
+	if r == "pass" then return 6 end
+	return 5
+end
+function DR.Order(list, answerOf, item, winner, osPct)
+	local info = {}
+	for _, c in ipairs(list) do
+		local a = answerOf(c.name)
+		local cost = DR.CostFor(item, a and a.r == "os" and "os" or "main", osPct)
+		local balance = LT.Balance(c.name)
+		local group = DR.Group(a, cost, balance)
+		info[c.name] = { group = group, cost = cost, balance = balance, roll = (a and a.m and a.v) or -1 }
+		c.cantPay = group == 2 or group == 4
+	end
+	table.sort(list, function(x, y)
+		local a, b = info[x.name], info[y.name]
+		if a.group ~= b.group then return a.group < b.group end
+		if winner == "roll" then if a.roll ~= b.roll then return a.roll > b.roll end
+		elseif winner ~= "master" then if a.balance ~= b.balance then return a.balance > b.balance end end
+		return x.name < y.name
+	end)
+	return info
+end

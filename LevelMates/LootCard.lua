@@ -83,6 +83,10 @@ end
 function LC.Answer(r, kind, v)
 	if not r.item then return end
 	local ok, why = LS.Answer(r.item, kind, v)
+	local o = LS.offer
+	if ok and o and o.mode == "dkpfix" and (kind == "main" or kind == "os") and ns.DkpRules.UnpackSession(o.minBid) == "roll" then
+		LS.StartRoll(r.item, 100, kind)   -- a roll decides: the game's /roll 100, and its number goes after the answer
+	end
 	if ok then LC.Refresh()
 	elseif why == "min" then r.status:SetText(string.format(L.LS_MIN_BID, LS.offer and LS.offer.minBid or 0)) end   -- said on the line too
 end
@@ -155,7 +159,7 @@ function LC.Refresh()
 				elseif mine.ack and mine.ack.ok == 1 then words = words .. " · " .. L.LS_ACK_OK end
 				r.status:SetText(string.format(L.LC_SENT, words))
 			elseif mine then
-				r.status:SetText(string.format(L.LC_SENT, mine.r == "roll" and string.format(L.LS_ROLL_OF, mine.v or 0, mine.m or 100) or LS.Word(mine.r, o.mode)))
+				r.status:SetText(string.format(L.LC_SENT, mine.r == "roll" and string.format(L.LS_ROLL_OF, mine.v or 0, mine.m or 100) or (o.mode == "dkpfix" and LS.WordsOf(mine, o.mode)) or LS.Word(mine.r, o.mode)))
 			elseif LS.RollPending(item) then
 				r.status:SetText(L.LC_ROLLING)
 			else
@@ -171,6 +175,11 @@ function LC.Refresh()
 					local main, os = ns.Epgp.CostFor(item, "main"), ns.Epgp.CostFor(item, "os")
 					r.main:SetText(main and string.format(L.EPGP_BTN_MAIN, main) or L.EPGP_R_main); r.main:SetWidth(118); r.main:Show()
 					r.os:SetText(os and string.format(L.EPGP_BTN_OS, os) or L.EPGP_R_os); r.os:SetWidth(118); r.os:Show()
+				elseif o.mode == "dkpfix" then   -- a fixed DKP price: the same, in DKP, with the master's off-spec percent
+					local _, pct = ns.DkpRules.UnpackSession(o.minBid)
+					local main, os = ns.DkpRules.CostFor(item, "main", pct), ns.DkpRules.CostFor(item, "os", pct)
+					r.main:SetText(main and string.format(L.DKP_BTN_MAIN, main) or L.EPGP_R_main); r.main:SetWidth(118); r.main:Show()
+					r.os:SetText(os and string.format(L.DKP_BTN_OS, os) or L.EPGP_R_os); r.os:SetWidth(118); r.os:Show()
 				else if rs.bis then r.bis:Show() end; if rs.main then r.main:Show() end; if rs.minor then r.minor:Show() end; if rs.os then r.os:Show() end; if rs.tm then r.tm:Show() end end
 			end
 			-- the answer buttons sit right of each other, only the ones on: re-anchor the chain
