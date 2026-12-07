@@ -43,7 +43,8 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
    - **Antes del cierre**, reservar y quitar no escribe nada; **después**, nada más se apunta esa ronda (quitar una reserva no borra lo apuntado). **Una ronda que caduca sin sesión de botín ni cierre** no deja historial; cerrar la ronda también es un cierre.
    - **Por qué así:** cuenta lo que estaba reservado cuando empezó el reparto, no lo que se movió por el camino, y un jugador no puede inflarse el bonus.
    - **El id es determinista** (persona, objeto y periodo). Si lo escriben dos oficiales, queda uno; su `may` deja que un oficial sustituya la copia de otro, solo con los mismos datos.
-   - **Periodo:** con `week`, la semana en que se abrió la ronda; con `round`, la apertura de la ronda (la revisión de su registro, igual en todos los clientes).
+   - **Periodo:** con `week`, la semana en que se abrió la ronda; con `round`, la apertura de la ronda (la revisión de su registro, igual en todos los clientes). Cada entrada lleva también su ronda (`rd`, la apertura).
+   - **Varias rondas en una semana** (con `week`): cuentan, para cada persona, solo las entradas de la **primera ronda** en que se cerró con ella esa semana; así hay un solo juego de objetos por persona y semana (reservar otra cosa en una segunda ronda no suma ni rompe). Con `week`, la ronda entra en el id de la entrada, así que dos rondas de la misma semana escriben entradas distintas; una entrada sin ronda cuenta como de la primera.
    - **Vida:** la de una asignación (`AWARD_LIFE`, 180 días): así el bonus no resucita cuando caduca la asignación que lo reinició. Al calcular también se ignoran los periodos más viejos que eso.
 
 3. **El bonus se calcula, no se guarda.** Para la persona P y el objeto I:
@@ -97,7 +98,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
   | `sp` | 0 o 1: se gasta al tirar |
   | `tie` | `reroll` o `bonus` |
 
-- **`lrh`** (board, solo oficiales, vida 180 d): un registro por persona, objeto y periodo, escrito al cierre de la ronda. Campos `n` (nombre), `i` (objeto; 0: estaba sin reservar nada) y `pd` (periodo). Id determinista; `may` para oficiales con los mismos datos.
+- **`lrh`** (board, solo oficiales, vida 180 d): un registro por persona, objeto, periodo y (con `week`) ronda, escrito al cierre de la ronda. Campos `n` (nombre), `i` (objeto; 0: estaba sin reservar nada), `pd` (periodo) y `rd` (la apertura de la ronda). Id determinista; `may` para oficiales con los mismos datos.
 - **`llk`** (board, solo oficiales, vida la de una ronda, 8 h): el cierre de una ronda. Campos `at` (la hora del cierre, la más temprana que conoce el oficial) y `r` (la apertura de la ronda, de la que sale el id). Id determinista; `may` para oficiales, solo con la misma ronda y una hora igual o anterior.
 - **`lsu`** (board, solo oficiales, vida 180 d): alguien tiró con su bonus por un objeto en una sesión. Campos `n`, `i`, `s` (la sesión) y `at` (cuándo). Id determinista (persona, objeto y sesión); `may` para oficiales con los mismos datos.
 - **`lsw`** (board, solo oficiales, vida 180 d): P consiguió I con una asignación. Campos `n`, `i`, `a` (el id de la asignación), `at` (cuándo) y `x` (1: asignación cancelada o corregida, ya no reinicia). Id determinista (persona, objeto y asignación); `may` para oficiales con los mismos `n`, `i` y `a`, y nunca para quitar una retirada.
@@ -116,7 +117,7 @@ Con el simulador:
 - **Historial:** se escribe al cierre (primera sesión de botín, sesión oída por un oficial o cierre de la ronda), solo dentro del límite y solo para los del grupo, el objeto 0 para quien estaba sin reservas; un cierre fuera de un grupo no escribe nada; antes del cierre no se escribe nada y después tampoco; sin cierre no hay historial; un miembro no puede; dos oficiales dejan una sola copia.
 - **Cierre compartido:** `llk` converge en la hora más temprana; un oficial que cierra tarde usa esa hora; una reserva posterior al cierre se ve pero no cuenta para SR+ (ventana, tarjeta, Reservas, tooltip).
 - **Cálculo del bonus:**
-  - `week` y `round`;
+  - `week` y `round`; con `week` y varias rondas en una semana, solo la primera ronda de cada persona;
   - `switch`, `lose` y `keep`, con ausencias dentro y fuera de `grace`;
   - el tope;
   - una asignación lo reinicia, pero no si está cancelada o corregida; el `lsw` lo reinicia aunque la asignación ya no esté (fuera de las 500 más nuevas);

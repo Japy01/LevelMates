@@ -7,9 +7,10 @@
 -- Records, board records synced by guild outside instances and held inside:
 --   lsr: the settings (id "rules"), officers only.
 --   lrh: someone's reserve of an item in a period, as it stood at the round's lock: n (the name), i (the item; 0: in
---        the group then, nothing reserved), pd (the period: "w" .. a week's start, or "r" .. the round's opening).
---        Written by officers' clients once a round (only when missing); its id comes from the three, and any officer
---        may write the same one again, so two officers end with one copy. It lives as long as an award (180 days),
+--        the group then, nothing reserved), pd (the period: "w" .. a week's start, or "r" .. the round's opening), rd
+--        (the round's opening: a week may hold several rounds, and only a person's first one counts). Written by
+--        officers' clients once a round (only when missing); its id comes from the name, the item, the period and,
+--        in a week, the round, and any officer may write the same one again, so two officers end with one copy. It lives as long as an award (180 days),
 --        so a bonus never outlives the award that reset it.
 --   llk: the round's lock (decision 2): at (when it locked, the earliest time an officer's client knows) and r (the
 --        round's opening, which the id comes from). Written by the first officer's client that locks the round; any
@@ -38,14 +39,19 @@ S.Define("lsr", { class = "board", life = SP.LIFE, writerOwns = true,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
 -- A history entry's id: from the name, the item and the period, the same on every client (h + 16 hex).
-function SP.HistoryId(name, item, pd) return "h" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(pd)) end
+-- rd, the round, only for a week (a round's period is its round already).
+function SP.HistoryId(name, item, pd, rd)
+	local key = tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(pd)
+	if rd and tostring(pd):sub(1, 1) == "w" then key = key .. ":" .. string.format("%d", tonumber(rd) or 0) end
+	return "h" .. S.OwnerRecordId(key)
+end
 S.Define("lrh", { class = "board", life = SP.HISTORY_LIFE, relayMax = 5000,   -- half a year of raids: whoever joins late still works out the same bonus
-	fields = { n = C.V.text(48), i = C.V.int(0, 999999), pd = C.V.word(16) }, required = { "n", "i", "pd" },
-	accept = function(f, owner) return officer(owner) and f.id == SP.HistoryId(f.n, f.i, f.pd) end,
+	fields = { n = C.V.text(48), i = C.V.int(0, 999999), pd = C.V.word(16), rd = C.V.int(0, 4000000000) }, required = { "n", "i", "pd" },
+	accept = function(f, owner) return officer(owner) and f.id == SP.HistoryId(f.n, f.i, f.pd, f.rd) end,
 	-- any officer's newer copy replaces another's: only a copy of the same entry (f, the new data: the same name,
 	-- item and period), so two officers writing it end with one copy on every client
 	may = function(rec, who, f)
-		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.n == rec.d.n and tonumber(f.i) == rec.d.i and f.pd == rec.d.pd)
+		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.n == rec.d.n and tonumber(f.i) == rec.d.i and f.pd == rec.d.pd and tonumber(f.rd) == rec.d.rd)
 	end,
 	onChange = changed })
 
@@ -194,8 +200,8 @@ function SP.Lock()
 	local pd = SP.Period()
 	local n, has, here = 0, {}, {}
 	local function put(name, item)
-		local id = SP.HistoryId(name, item, pd)
-		if not S.Get("lrh", id) and S.Put("lrh", id, { n = name, i = item, pd = pd }) then n = n + 1 end
+		local id = SP.HistoryId(name, item, pd, round)
+		if not S.Get("lrh", id) and S.Put("lrh", id, { n = name, i = item, pd = pd, rd = round }) then n = n + 1 end
 	end
 	for _, name in ipairs(ns.LootRaid.GroupNames()) do here[name] = true end
 	for _, r in ipairs(LT.Reserves()) do
@@ -294,8 +300,10 @@ end
 -- last got item and, when rolling spends it, after name last rolled with it. Of those with any entry (a raid), newest
 -- first: keep counts every one with item; switch counts them until one where name reserved another item instead;
 -- lose until one where name was there (any entry, item 0 too) without item; with switch and lose, more than grace
--- periods in a row with no entry of name's (away) also end it. Bonus per time × times, up to the cap (0: none). The
--- same on every client with the same records. r: the rules (default: the saved ones).
+-- periods in a row with no entry of name's (away) also end it. In a week with several rounds, only name's entries of
+-- the first round they were locked in count (one set of items per person per week; an entry without a round counts
+-- as the first). Bonus per time × times, up to the cap (0: none). The same on every client with the same records. r:
+-- the rules (default: the saved ones).
 function SP.Bonus(name, item, r)
 	r = r or SP.Rules()
 	item = tonumber(item)
@@ -304,13 +312,20 @@ function SP.Bonus(name, item, r)
 	local now, open = GetServerTime(), kind == "r" and SP.Period() or nil
 	local since = math.max(lastAward(name, item) or -1, now - SP.HISTORY_LIFE)
 	if r.spend then since = math.max(since, lastUse(name, item) or -1) end
-	local periods, raid, mine, other, there = {}, {}, {}, {}, {}
-	for _, rec in ipairs(S.List("lrh")) do
+	local periods, raid, mine, other, there, first = {}, {}, {}, {}, {}, {}
+	local list = S.List("lrh")
+	if kind == "w" then   -- name's first round of each week
+		for _, rec in ipairs(list) do
+			local d = rec.d
+			if d.n == name and (first[d.pd] == nil or (d.rd or 0) < first[d.pd]) then first[d.pd] = d.rd or 0 end
+		end
+	end
+	for _, rec in ipairs(list) do
 		local d = rec.d
 		local t = d.pd:sub(1, 1) == kind and tonumber(d.pd:sub(2))
 		if t and t > since and d.pd ~= open and (kind == "r" or t + 604800 <= now) then
 			if not raid[t] then raid[t] = true; periods[#periods + 1] = t end
-			if d.n == name then
+			if d.n == name and (kind == "r" or (d.rd or 0) == first[d.pd]) then
 				there[t] = true
 				if d.i == item then mine[t] = true elseif d.i ~= 0 then other[t] = true end
 			end

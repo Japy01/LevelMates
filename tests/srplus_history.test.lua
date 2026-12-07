@@ -16,11 +16,11 @@ for i, n in ipairs({ "Mario", "Ana", "Luis", "Sara" }) do STUB.units["party" .. 
 local function sentKind(kind) local n = 0; for _, m in ipairs(STUB.sent) do if C.Decode(m.msg) == kind then n = n + 1 end end; return n end
 -- a reserve made now (STUB.Rec's revisions run a little ahead; a reserve after the lock would not count)
 local function lr(name, item) STUB.Receive("LVLM2", C.Encode("lr", STUB.Rec{ id = "v" .. ns.NameKey(name) .. item, i = item, v = GetServerTime() }), "GUILD", name .. "-Testrealm") end
-local pd
-local function has(name, item, p) return S.Get("lrh", SP.HistoryId(name, item, p or pd)) ~= nil end
+local pd, rd
+local function has(name, item, p) return S.Get("lrh", SP.HistoryId(name, item, p or pd, rd)) ~= nil end
 assert(LR.SetRules({ mode = "roll" }) and SP.SetRules({ on = true }) and LT.OpenReserves())
 local round = S.Get("lro", "round")
-pd = "w" .. EP.WeekStart(round.v)
+pd, rd = "w" .. EP.WeekStart(round.v), round.v   -- a week's entries carry their round too
 assert(SP.Period() == pd, "this round's period: the week it opened in")
 assert(LT.OpenReserves() and S.Get("lro", "round").v == round.v, "open already: the same round")
 -- before the lock: reserves come and go, nothing is written
@@ -33,8 +33,8 @@ assert(LS.Open({ { id = 9001 } }))
 assert(has("Mario", 9001) and has("Mario", 9002) and not has("Mario", 9003), "Mario's two; the third is over the limit")
 assert(has("Luis", 9002) and has("Luis", 9003), "the officer's list")
 assert(not has("Tester", 9004) and has("Tester", 0) and has("Ana", 0) and has("Sara", 0) and not has("Mario", 0), "taken back before the lock; in the group with none: item 0")
-local rec = S.Get("lrh", SP.HistoryId("Mario", 9001, pd))
-assert(rec.d.n == "Mario" and rec.d.i == 9001 and rec.d.pd == pd and rec.o == "Tester", "its fields")
+local rec = S.Get("lrh", SP.HistoryId("Mario", 9001, pd, rd))
+assert(rec.d.n == "Mario" and rec.d.i == 9001 and rec.d.pd == pd and rec.d.rd == rd and rec.o == "Tester", "its fields")
 local n = sentKind("lrh")
 assert(n == 7, "seven entries sent: " .. n)
 -- after the lock: nothing more this round; taking back keeps it
