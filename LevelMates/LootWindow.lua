@@ -204,7 +204,8 @@ function LW.Refresh()
 	elseif it and fixed then   -- a fixed DKP price: main, off-spec (who can pay first in each), the silent, passes
 		ns.DkpRules.Order(list, answerOf, it.id, LS.session.winner, LS.session.osPct)
 	elseif it and (LS.session or council) and ns.SrPlus.Applies(LS.session and LS.session.mode or "council", it.id) then   -- SR+ (spec 2026-12-07, block 3): reservers first, by roll + bonus
-		srTied = select(2, ns.SrPlus.Order(list, answerOf, it.id))
+		local ties = council and council.ties and council.ties[it.id] or (LS.session and LS.session.ties and LS.session.ties[it.id])
+		srTied = select(2, ns.SrPlus.Order(list, answerOf, it.id, ties))
 	elseif it and (LS.session or council) then   -- answered first, by what they said; the silent next; passes last
 		table.sort(list, function(a, b)
 			local ra, va = LS.RankOf(answerOf(a.name))

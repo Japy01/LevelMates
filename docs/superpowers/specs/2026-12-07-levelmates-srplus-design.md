@@ -61,7 +61,7 @@ Revisión del 2026-12-07, tras compararlo con Gargul (softres.it) y CLM: tiradas
 4. **Al caer un objeto reservado:**
    - **Tarjeta del jugador:** quien lo reservó ve «Tirar (+20)». La tirada es la del juego (`/roll 100`), una por objeto; la respuesta lleva el número (`lb` con `r = "roll"`, `v` y `m`, que ya existen).
    - **Ventana del maestro:** los que lo reservaron van primero, ordenados por tirada más bonus, con los números visibles («63 + 20 = 83»); las tiradas que el maestro vio van antes que las que no (decisión 7). El maestro asigna con un clic.
-   - **Empate en el total:** con `reroll`, se marca a los empatados en cabeza («empate: que vuelvan a tirar»), sin ganador automático (el maestro puede asignar igualmente); con `bonus`, gana el bonus más alto y luego la tirada más alta.
+   - **Empate en el total:** con `reroll`, se marca a los empatados en cabeza («empate: que vuelvan a tirar»); la sesión del maestro guarda el empate, y la **siguiente línea de tirada** (`/roll 100`) de cada empatado vista **después de marcarse el empate** es su tirada de desempate, que se ve («desempate: 55») y ordena a los empatados. Mientras alguno no ha tirado, o si vuelven a empatar (otra vuelta entre ellos), siguen marcados: **no hay ganador automático sin el desempate** (el maestro puede asignar igualmente). Una línea anterior al empate, de alguien que no está empatado o con `bonus` no es desempate (cuenta como una tirada más). Con `bonus`, gana el bonus más alto y luego la tirada más alta.
    - **Al entregarse el objeto** (desde «Dar» o desde la entrega del botín maestro, cuando el juego confirma a quién fue), el cliente del maestro apunta quién tiró con su bonus (`lsu`: cada uno de los que lo reservaron, con una reserva que cuenta, y respondieron con una tirada de 100 en esa sesión, verificada o no: una tirada sin verificar también jugó su oportunidad), lo gane o no. Se apunta siempre; solo cuenta con «se gasta al tirar». Hace falta un cliente de oficial: el del maestro lo es siempre, porque la ventana del maestro solo se abre a oficiales (un maestro que no es oficial no abre sesión, así que no hay tiradas que apuntar).
    - **Si nadie lo reservó**, se reparte con el modo de siempre.
    - **El bonus que cuenta** es el que calcula el maestro. El de la tarjeta es informativo.
@@ -121,7 +121,7 @@ Con el simulador:
   - «se gasta al tirar» con `lsu`;
   - el periodo actual no cuenta, ni los más viejos que la vida del historial.
 - **Tiradas verificadas:** una tirada falsificada sin línea no se verifica; la primera línea tras la oferta la verifica (antes o después de la respuesta); una línea de otro rango no, ni una anterior a la oferta; cada línea, un objeto; la mejor de tres no se verifica; responder primero y tirar hasta acertar tampoco (la ventana es la de la primera respuesta); las tiradas de más se marcan «×N».
-- **Tarjeta y ventana:** «Tirar (+N)», el orden por total con los números, las sin verificar detrás, los dos desempates, `lsu` al asignar.
+- **Tarjeta y ventana:** «Tirar (+N)», el orden por total con los números, las sin verificar detrás, los dos desempates (con `reroll`, la tirada de desempate de cada empatado, varias vueltas si vuelven a empatar, sin ganador hasta que todos tiran), `lsu` al entregar (desde «Dar» y desde el botín maestro).
 - **Vistas:** la columna en Reservas y la tooltip.
 - **Textos:** en los dos idiomas.
 - **Red:** dos oficiales cierran la ronda a la vez, una tirada gastada, y un miembro que entra tarde calculan el mismo bonus.

@@ -685,5 +685,6 @@ L.LS_ROLL_UNSEEN = "tira %d? (1-%d)"; L.LW_ROLL_UNSEEN_TIP = "Tirada no vista po
 L.LW_ROLLS_N = "×%d"; L.LW_ROLL_MULTI_TIP = "Tiró varias veces por este objeto: solo cuenta la primera tirada desde que se ofreció."
 L.SRP_BTN_ROLL = "Tirar (+%d)"; L.SRP_TOTAL = "%s + %d = %d"; L.SRP_PLUS = "+%d SR+"; L.SRP_TIED = "empate"
 L.SRP_TIE_NOTE = "Empate SR+ en el total: que vuelvan a tirar %s (Asignar sigue funcionando)."
+L.SRP_TIEBREAK = "desempate: %s"
 L.TIP_SRP_ROLL = "Reservaste este objeto: tu /roll 100, y el maestro le suma tu bonus SR+. Una sola tirada: otro clic no vuelve a tirar."
 L.SRP_COL = "SR+"; L.SRP_TOOLTIP = "Tu bonus SR+: +%d"

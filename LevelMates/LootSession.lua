@@ -294,6 +294,51 @@ function LS.Close()
 	ns.Fire("LM_LOOT_SESSION")
 end
 
+------------------------------------------------------------------ an SR+ tie, rolled again
+-- With SR+'s tie "reroll" (spec 2026-12-07, block 3), the reservers tied at the top of an item roll again in chat: the
+-- master's session marks the tie (s.ties[item] = { names, round, q = the line count then, tb = { [name] = rolls } })
+-- and each tied player's next /roll 100 line seen after it is their tie-break roll for that round (sawRoll); SR+'s
+-- order goes by them. Tied again on those rolls: another round among them. Someone new tied at the top: they roll
+-- too. The record stays when the tie is settled (the order needs its rolls).
+local function set(names) local t = {}; for _, n in ipairs(names) do t[n] = true end; return t end
+function LS.NoteTie(item)
+	local s = LS.session
+	if not (s and ns.SrPlus.Rules().tie == "reroll" and ns.SrPlus.Applies(s.mode, item)) then return end
+	local byName = s.responses[item] or {}
+	local list = {}
+	for name in pairs(byName) do list[#list + 1] = { name = name } end
+	s.ties = s.ties or {}
+	local t = s.ties[item]
+	local _, tied = ns.SrPlus.Order(list, function(n) return byName[n] end, item, t)
+	if not tied then return end
+	if not t then s.ties[item] = { names = set(tied), round = 1, q = s.seq or 0, tb = {} }; return end
+	local inside, rolled = true, true
+	for _, n in ipairs(tied) do
+		if not t.names[n] then inside = false end
+		if #(t.tb[n] or {}) < t.round then rolled = false end
+	end
+	if inside and rolled then t.names, t.round, t.q = set(tied), t.round + 1, s.seq or 0   -- equal again: another round
+	elseif not inside then for _, n in ipairs(tied) do t.names[n] = true end end
+end
+-- A line of name (number v, range hi, its number q) after an item's tie was marked: their tie-break roll for the
+-- round, once a round (a /roll 100). Returns the item, or nil.
+local function tieBreak(s, name, v, hi, q)
+	if hi ~= 100 or not s.ties or ns.SrPlus.Rules().tie ~= "reroll" then return nil end
+	local items = {}
+	for item in pairs(s.ties) do items[#items + 1] = item end
+	table.sort(items)
+	for _, item in ipairs(items) do
+		local t = s.ties[item]
+		local rolls = t.tb[name] or {}
+		if t.names[name] and q > t.q and #rolls < t.round then
+			rolls[#rolls + 1] = v
+			t.tb[name] = rolls
+			LS.NoteTie(item)
+			return item
+		end
+	end
+end
+
 ------------------------------------------------------------------ verified rolls
 -- The master's client keeps the game's roll lines of others it sees while its session runs (spec 2026-12-07, block
 -- 3): name, number, range and when, numbered in the order seen (s.seq), the last LS.LINES_MAX per name. For each
@@ -418,6 +463,7 @@ function LS.Answer(item, r, v, note, max)
 		s.responses[item] = s.responses[item] or {}
 		s.responses[item][me()] = { r = r, v = sv or 0, n = note, m = sm, t = GetTime(), ok = sok }
 		if r == "bid" then tellOutbid(item, me()) end
+		LS.NoteTie(item)
 		saveSession(); scheduleRelay(item)
 	else
 		send("lb", { s = o.id, i = item, r = r, v = v or 0, n = note and note ~= "" and note:sub(1, 60) or nil, m = max }, o.from)
@@ -500,8 +546,12 @@ local function sawRoll(name, v, lo, hi)
 		if r and r.m == hi then r.ok = r.v == v end
 		local kept = s.rolls and s.rolls[bestItem] and s.rolls[bestItem][name]
 		if kept and kept.m == hi then kept.ok = kept.v == v end
+		LS.NoteTie(bestItem); scheduleRelay(bestItem)
+	else
+		x.tb = tieBreak(s, name, v, hi, x.q)
+		if x.tb then scheduleRelay(x.tb) end
 	end
-	saveSession(); ns.Fire("LM_LOOT_SESSION")   -- a verified answer, or one more roll to count
+	saveSession(); ns.Fire("LM_LOOT_SESSION")   -- a verified answer, a tie-break, or one more roll to count
 end
 sys:SetScript("OnEvent", function(_, _, text)
 	freshRolls()
@@ -554,6 +604,7 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 		s.responses[f.i] = s.responses[f.i] or {}
 		s.responses[f.i][name] = { r = f.r, v = v, n = f.n, m = m, t = GetTime(), ok = ok }
 		if f.r == "bid" then send("ld", { s = s.id, i = f.i, ok = 1 }, name); tellOutbid(f.i, name) end
+		LS.NoteTie(f.i)
 		saveSession(); scheduleRelay(f.i)
 		ns.Fire("LM_LOOT_SESSION")
 	elseif kind == "lv" then   -- a council member's vote on my session

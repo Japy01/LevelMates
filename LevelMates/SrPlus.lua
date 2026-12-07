@@ -341,12 +341,32 @@ end
 ------------------------------------------------------------------ the master's order
 -- The master's list for an item SR+ decides (decision 4): those who reserved it and rolled /roll 100 first: the rolls
 -- the master saw before those it did not, then by roll + bonus, most first; a tie on the total goes, with tie
--- "bonus", to the higher bonus, then the higher roll; with "reroll" it is marked (the tied roll again: no winner is
--- picked, the master still gives with a click) and listed by roll; then the name. Then those who reserved it without
--- such a roll, by name; then everyone else as the session's mode ranks them (LootSession.RankOf); passes last. Sorts
--- list ({ name }) in place and gives a reserver's entry srplus = { roll, bonus, total, ok, tied }: the bonus worked
--- out here, by the master, whatever a card showed. Returns the info and the names tied at the top (or nil).
-function SP.Order(list, answerOf, item)
+-- "bonus", to the higher bonus, then the higher roll; with "reroll" the tied roll again in chat: ties (the session's
+-- tie record, LootSession.NoteTie: { round, tb = { [name] = { roll of round 1, of round 2… } } }) orders them by those
+-- rolls, round by round; while one of them lacks a round's roll, or their rolls are equal too, they stay marked (no
+-- winner is picked; the master still gives with a click), listed by roll; then the name. Then those who reserved it
+-- without such a roll, by name; then everyone else as the session's mode ranks them (LootSession.RankOf); passes last.
+-- Sorts list ({ name }) in place and gives a reserver's entry srplus = { roll, bonus, total, ok, tied, tb }: the bonus
+-- worked out here, by the master, whatever a card showed. Returns the info and the names tied at the top (or nil).
+-- The tie-break rolls, round by round: -1, 0 or 1 when a is ahead, undecided (a round's roll missing on either side,
+-- or all equal) or behind.
+local function decided(a, b)
+	for k = 1, math.max(#a, #b) do
+		local p, q = a[k], b[k]
+		if not (p and q) then return 0 end
+		if p ~= q then return p > q and -1 or 1 end
+	end
+	return 0
+end
+-- For sorting only: a missing roll counts as below any (a total order, which the undecided above is not).
+local function before(a, b)
+	for k = 1, math.max(#a, #b) do
+		local p, q = a[k] or -1, b[k] or -1
+		if p ~= q then return p > q end
+	end
+	return false
+end
+function SP.Order(list, answerOf, item, ties)
 	local LS = ns.LootSession
 	local reserved = {}
 	for _, n in ipairs(SP.Reservers(item)) do reserved[n] = true end
@@ -361,10 +381,12 @@ function SP.Order(list, answerOf, item)
 			x.roll = a and a.r == "roll" and (a.m or 100) == 100 and (a.v or 0) or nil
 			x.group, x.bonus = x.roll and 1 or 2, SP.Bonus(c.name, item)
 			x.total, x.ok = x.roll and x.roll + x.bonus, a and a.ok ~= false
+			x.tb = not byBonus and x.roll and ties and ties.tb and ties.tb[c.name] or nil
 		end
 		info[c.name] = x
 		c.srplus = x.bonus and x or nil
 	end
+	local none = {}
 	table.sort(list, function(a, b)
 		local x, y = info[a.name], info[b.name]
 		if x.group ~= y.group then return x.group < y.group end
@@ -372,6 +394,10 @@ function SP.Order(list, answerOf, item)
 			if x.ok ~= y.ok then return x.ok end
 			if x.total ~= y.total then return x.total > y.total end
 			if byBonus and x.bonus ~= y.bonus then return x.bonus > y.bonus end
+			if not byBonus and (x.tb or y.tb) then
+				local p, q = x.tb or none, y.tb or none
+				if before(p, q) then return true elseif before(q, p) then return false end
+			end
 			if x.roll ~= y.roll then return x.roll > y.roll end
 		elseif x.group == 3 then
 			if x.rank ~= y.rank then return x.rank < y.rank end
@@ -381,10 +407,11 @@ function SP.Order(list, answerOf, item)
 	end)
 	local top, tied = list[1] and info[list[1].name], nil
 	if not byBonus and top and top.group == 1 then
+		-- the top's equals on the total that its tie-break rolls have not beaten
 		local names = {}
 		for _, c in ipairs(list) do
 			local x = info[c.name]
-			if x.group == 1 and x.ok == top.ok and x.total == top.total then names[#names + 1] = c.name end
+			if x.group == 1 and x.ok == top.ok and x.total == top.total and (x == top or decided(top.tb or none, x.tb or none) ~= -1) then names[#names + 1] = c.name end
 		end
 		if #names > 1 then
 			tied = names
@@ -393,11 +420,13 @@ function SP.Order(list, answerOf, item)
 	end
 	return info, tied
 end
--- What the master's window says of a reserver: "63 + 20 = 83" with a roll ("63?" when the master did not see it, and
--- "tie" when tied at the top), else the answer's words and "+20 SR+".
+-- What the master's window says of a reserver: "63 + 20 = 83" with a roll ("63?" when the master did not see it,
+-- "tie-break: 55" with the tied's rolls in chat, and "tie" while tied at the top), else the answer's words and
+-- "+20 SR+".
 function SP.Words(x, words)
 	if x.roll then
 		local text = string.format(L.SRP_TOTAL, tostring(x.roll) .. (x.ok and "" or "?"), x.bonus, x.total)
+		if x.tb and #x.tb > 0 then text = text .. " · " .. string.format(L.SRP_TIEBREAK, table.concat(x.tb, ", ")) end
 		return x.tied and (text .. " · " .. L.SRP_TIED) or text
 	end
 	local plus = string.format(L.SRP_PLUS, x.bonus)
