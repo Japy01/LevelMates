@@ -184,6 +184,7 @@ function LW.Refresh()
 	local epgp = LS.session and LS.session.mode == "epgp"
 	local fixed = LS.session and LS.session.mode == "dkpfix"
 	LW.head:SetText(epgp and L.LW_HEAD_EPGP or L.LW_HEAD)
+	local srTied   -- SR+: the names tied at the top, to roll again
 	if it and epgp then   -- EPGP: main, off-spec, the silent, passes; PR within each (under the minimum EP last)
 		local EP = ns.Epgp
 		local min, book = EP.Rules().minEP, {}
@@ -195,6 +196,8 @@ function LW.Refresh()
 		end)
 	elseif it and fixed then   -- a fixed DKP price: main, off-spec (who can pay first in each), the silent, passes
 		ns.DkpRules.Order(list, answerOf, it.id, LS.session.winner, LS.session.osPct)
+	elseif it and (LS.session or council) and ns.SrPlus.Applies(LS.session and LS.session.mode or "council", it.id) then   -- SR+ (spec 2026-12-07, block 3): reservers first, by roll + bonus
+		srTied = select(2, ns.SrPlus.Order(list, answerOf, it.id))
 	elseif it and (LS.session or council) then   -- answered first, by what they said; the silent next; passes last
 		table.sort(list, function(a, b)
 			local ra, va = LS.RankOf(answerOf(a.name))
@@ -210,7 +213,8 @@ function LW.Refresh()
 	elseif it and council then count = council.votes[it.id] or {} end
 	local iVote = LS.session and LS.MayVote(ns.ShortName(ns.Me()), ns.ShortName(ns.Me())) or council ~= nil
 	local myVote = it and (LS.session and LS.session.votes and LS.session.votes[it.id] and LS.session.votes[it.id][ns.ShortName(ns.Me())] or council and council.mine[it.id]) or nil
-	if LW.voteNote then LW.voteNote:SetText(tied and L.LW_TIE or ""); LW.voteNote:SetShown(tied) end
+	local note = tied and L.LW_TIE or srTied and string.format(L.SRP_TIE_NOTE, table.concat(srTied, ", ")) or ""
+	if LW.voteNote then LW.voteNote:SetText(note); LW.voteNote:SetShown(note ~= "") end
 	if LW.closeSession then LW.closeSession:SetShown(LS.session ~= nil) end
 	LW.UpdateClock()
 	if LS and LS.session and it then
@@ -239,7 +243,8 @@ function LW.Refresh()
 			local il = wornLevel(c.name, it.id)
 			r.worn:SetText(il and tostring(il) or "")
 			local answer = answerOf(c.name)
-			r.resp:SetText(LS.WordsOf(answer, LS.session and LS.session.mode))
+			local words = LS.WordsOf(answer, LS.session and LS.session.mode)
+			r.resp:SetText(c.srplus and ns.SrPlus.Words(c.srplus, words) or words)   -- a reserver: "63 + 20 = 83"
 			r.unseen = answer ~= nil and answer.m ~= nil and answer.ok == false
 			if epgp or fixed then   -- the cost of this answer, unless the master typed another for this candidate
 				local response = answer and answer.r == "os" and "os" or "main"
@@ -281,6 +286,7 @@ function LW.Give(r)
 		LR.NextCost(it.slot, cost, response, ledger, share)
 		local ok = pcall(GiveMasterLoot, it.slot, c.index)
 		if not ok then LR.NextCost(it.slot, nil, nil, nil, nil); ns.Say(L.LW_GIVE_FAILED); return false end
+		ns.SrPlus.SpendRolls(it.id, LS.session)   -- SR+: who rolled with their bonus for it
 		return true
 	end
 	local boss = LR.BossNow()
@@ -288,6 +294,7 @@ function LW.Give(r)
 	local id = LT.Award(it.id, c.name, { cost = cost, boss = boss and boss.name, enc = boss and boss.id, proof = "manual", raid = raid and raid.id, response = response, ledger = ledger,
 		zeroSum = share and share.zeroSum, askers = share and share.askers })
 	if id then
+		ns.SrPlus.SpendRolls(it.id, LS.session)   -- SR+: who rolled with their bonus for it
 		if ns.LootSession then ns.LootSession.Awarded(it.id, c.name, cost) end
 		for k, x in ipairs(LW.items) do if x == it then table.remove(LW.items, k); break end end
 		LW.current = 1

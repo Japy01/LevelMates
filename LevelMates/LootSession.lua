@@ -307,12 +307,13 @@ local function takeSeen(name, v, m)
 	return false
 end
 
--- At a fixed DKP price decided by a roll, someone's first roll on an item is theirs for the session: a later answer
--- (main and off-spec, or a pass and back) keeps it, so nobody rolls again for a better number. holder is the
--- master's session or my offer; verify (the master's) says whether a roll answer's line was seen. Returns the number,
--- range and verified flag the answer carries (the kept roll's, once there is one).
+-- At a fixed DKP price decided by a roll, and for a roll on an item SR+ decides (spec 2026-12-07, block 3), someone's
+-- first roll on an item is theirs for the session: a later answer (main and off-spec, a roll again, or a pass and
+-- back) keeps it, so nobody rolls again for a better number. holder is the master's session or my offer; verify (the
+-- master's) says whether a roll answer's line was seen. Returns the number, range and verified flag the answer
+-- carries (the kept roll's, once there is one).
 local function firstRoll(holder, item, who, r, v, m, verify)
-	local keep = holder.mode == "dkpfix" and (r == "main" or r == "os")
+	local keep = (holder.mode == "dkpfix" and (r == "main" or r == "os")) or (r == "roll" and ns.SrPlus.Applies(holder.mode, item))
 	local first = keep and holder.rolls and holder.rolls[item] and holder.rolls[item][who]
 	if first then return first.v, first.m, first.ok end
 	local ok

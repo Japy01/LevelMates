@@ -681,3 +681,6 @@ L.SRP_RULES_HEAD = "SR+"; L.SRP_L_ON = "Bonus for reserving again"; L.SRP_L_BONU
 L.SRP_PER_week = "A week"; L.SRP_PER_round = "A round"; L.SRP_MISS_switch = "Lost on a switch"; L.SRP_MISS_lose = "Loses it"; L.SRP_MISS_keep = "Keeps it"
 L.SRP_L_GRACE = "Absences in a row"; L.SRP_L_SPEND = "Spent by rolling"; L.SRP_L_TIE = "A tie on the total"; L.SRP_TIE_reroll = "Roll again"; L.SRP_TIE_bonus = "Higher bonus"
 L.LS_ROLL_UNSEEN = "rolls %d? (1-%d)"; L.LW_ROLL_UNSEEN_TIP = "Roll not seen by the master: no roll line with this number came from this player."
+L.SRP_BTN_ROLL = "Roll (+%d)"; L.SRP_TOTAL = "%s + %d = %d"; L.SRP_PLUS = "+%d SR+"; L.SRP_TIED = "tie"
+L.SRP_TIE_NOTE = "SR+ tie on the total: %s roll again (Give still works)."
+L.TIP_SRP_ROLL = "You reserved this item: your /roll 100, and the master adds your SR+ bonus. One roll: another click does not roll again."

@@ -225,3 +225,80 @@ function SP.Bonus(name, item, r)
 	if r.cap > 0 then bonus = math.min(r.cap, bonus) end
 	return bonus
 end
+
+------------------------------------------------------------------ the master's order
+-- The master's list for an item SR+ decides (decision 4): those who reserved it and rolled /roll 100 first: the rolls
+-- the master saw before those it did not, then by roll + bonus, most first; a tie on the total goes, with tie
+-- "bonus", to the higher bonus, then the higher roll; with "reroll" it is marked (the tied roll again: no winner is
+-- picked, the master still gives with a click) and listed by roll; then the name. Then those who reserved it without
+-- such a roll, by name; then everyone else as the session's mode ranks them (LootSession.RankOf); passes last. Sorts
+-- list ({ name }) in place and gives a reserver's entry srplus = { roll, bonus, total, ok, tied }: the bonus worked
+-- out here, by the master, whatever a card showed. Returns the info and the names tied at the top (or nil).
+function SP.Order(list, answerOf, item)
+	local LS = ns.LootSession
+	local reserved = {}
+	for _, n in ipairs(LT.ReservedBy(item)) do reserved[n] = true end
+	local byBonus = SP.Rules().tie == "bonus"
+	local info = {}
+	for _, c in ipairs(list) do
+		local a = answerOf(c.name)
+		local rank, v = LS.RankOf(a)
+		local x = { rank = rank, v = v, group = 3 }
+		if a and a.r == "pass" then x.group = 4
+		elseif reserved[c.name] then
+			x.roll = a and a.r == "roll" and (a.m or 100) == 100 and (a.v or 0) or nil
+			x.group, x.bonus = x.roll and 1 or 2, SP.Bonus(c.name, item)
+			x.total, x.ok = x.roll and x.roll + x.bonus, a and a.ok ~= false
+		end
+		info[c.name] = x
+		c.srplus = x.bonus and x or nil
+	end
+	table.sort(list, function(a, b)
+		local x, y = info[a.name], info[b.name]
+		if x.group ~= y.group then return x.group < y.group end
+		if x.group == 1 then
+			if x.ok ~= y.ok then return x.ok end
+			if x.total ~= y.total then return x.total > y.total end
+			if byBonus and x.bonus ~= y.bonus then return x.bonus > y.bonus end
+			if x.roll ~= y.roll then return x.roll > y.roll end
+		elseif x.group == 3 then
+			if x.rank ~= y.rank then return x.rank < y.rank end
+			if x.v ~= y.v then return x.v > y.v end
+		end
+		return a.name < b.name
+	end)
+	local top, tied = list[1] and info[list[1].name], nil
+	if not byBonus and top and top.group == 1 then
+		local names = {}
+		for _, c in ipairs(list) do
+			local x = info[c.name]
+			if x.group == 1 and x.ok == top.ok and x.total == top.total then names[#names + 1] = c.name end
+		end
+		if #names > 1 then
+			tied = names
+			for _, n in ipairs(names) do info[n].tied = true end
+		end
+	end
+	return info, tied
+end
+-- What the master's window says of a reserver: "63 + 20 = 83" with a roll ("63?" when the master did not see it, and
+-- "tie" when tied at the top), else the answer's words and "+20 SR+".
+function SP.Words(x, words)
+	if x.roll then
+		local text = string.format(L.SRP_TOTAL, tostring(x.roll) .. (x.ok and "" or "?"), x.bonus, x.total)
+		return x.tied and (text .. " · " .. L.SRP_TIED) or text
+	end
+	local plus = string.format(L.SRP_PLUS, x.bonus)
+	return (words and words ~= "") and (words .. " · " .. plus) or plus
+end
+-- At Give (decision 3, spend): each reserver of item whose /roll 100 in session s the master saw has rolled with their
+-- bonus (lsu). Returns how many were written.
+function SP.SpendRolls(item, s)
+	if not (s and SP.Applies(s.mode, item)) then return 0 end
+	local n = 0
+	for _, name in ipairs(LT.ReservedBy(item)) do
+		local a = s.responses[item] and s.responses[item][name]
+		if a and a.r == "roll" and (a.m or 100) == 100 and a.ok and SP.Spend(name, item, s.id) then n = n + 1 end
+	end
+	return n
+end

@@ -682,3 +682,6 @@ L.SRP_RULES_HEAD = "SR+"; L.SRP_L_ON = "Bonus por repetir reserva"; L.SRP_L_BONU
 L.SRP_PER_week = "Una semana"; L.SRP_PER_round = "Una ronda"; L.SRP_MISS_switch = "Lo pierde si cambia"; L.SRP_MISS_lose = "Lo pierde"; L.SRP_MISS_keep = "Lo conserva"
 L.SRP_L_GRACE = "Ausencias seguidas"; L.SRP_L_SPEND = "Se gasta al tirar"; L.SRP_L_TIE = "Empate en el total"; L.SRP_TIE_reroll = "Volver a tirar"; L.SRP_TIE_bonus = "Más bonus"
 L.LS_ROLL_UNSEEN = "tira %d? (1-%d)"; L.LW_ROLL_UNSEEN_TIP = "Tirada no vista por el maestro: no le llegó ninguna línea de tirada con ese número de este jugador."
+L.SRP_BTN_ROLL = "Tirar (+%d)"; L.SRP_TOTAL = "%s + %d = %d"; L.SRP_PLUS = "+%d SR+"; L.SRP_TIED = "empate"
+L.SRP_TIE_NOTE = "Empate SR+ en el total: que vuelvan a tirar %s (Asignar sigue funcionando)."
+L.TIP_SRP_ROLL = "Reservaste este objeto: tu /roll 100, y el maestro le suma tu bonus SR+. Una sola tirada: otro clic no vuelve a tirar."

@@ -67,9 +67,11 @@ local function build()
 		r.pass:SetScript("OnClick", function() LC.Answer(r, "pass") end)
 		r.bid:SetScript("OnClick", function() LC.Answer(r, "bid", tonumber(r.bidBox:GetText())) end)
 		r.roll100:SetScript("OnClick", function() if r.item then LS.StartRoll(r.item, 100) end end)
+		r.srRoll = btn(string.format(L.SRP_BTN_ROLL, 0), 90); r.srRoll:SetPoint("RIGHT", r.pass, "LEFT", -4, 0)
+		r.srRoll:SetScript("OnClick", function() LC.SrRoll(r) end)
 		r.roll50:SetScript("OnClick", function() if r.item then LS.StartRoll(r.item, 50) end end)
 		r.roll25:SetScript("OnClick", function() if r.item then LS.StartRoll(r.item, 25) end end)
-		for key, tip in pairs({ bis = "TIP_LC_BIS", main = "TIP_LC_MAIN", minor = "TIP_LC_MINOR", os = "TIP_LC_OS", tm = "TIP_LC_TM", pass = "TIP_LC_PASS", bid = "TIP_LC_BID", roll100 = "TIP_LC_ROLL", roll50 = "TIP_LC_ROLL", roll25 = "TIP_LC_ROLL", withdraw = "TIP_LC_WITHDRAW" }) do SK.Tip(r[key], L[tip]) end
+		for key, tip in pairs({ bis = "TIP_LC_BIS", main = "TIP_LC_MAIN", minor = "TIP_LC_MINOR", os = "TIP_LC_OS", tm = "TIP_LC_TM", pass = "TIP_LC_PASS", bid = "TIP_LC_BID", roll100 = "TIP_LC_ROLL", roll50 = "TIP_LC_ROLL", roll25 = "TIP_LC_ROLL", withdraw = "TIP_LC_WITHDRAW", srRoll = "TIP_SRP_ROLL" }) do SK.Tip(r[key], L[tip]) end
 		r:Hide()
 		LC.rows[i] = r
 	end
@@ -92,6 +94,17 @@ function LC.Answer(r, kind, v)
 	end
 	if ok then LC.Refresh()
 	elseif why == "min" then r.status:SetText(string.format(L.LS_MIN_BID, LS.offer and LS.offer.minBid or 0)) end   -- said on the line too
+end
+
+-- SR+ (spec 2026-12-07, block 3): my roll for an item I reserved, the game's /roll 100; once an item: rolled before
+-- (and passed since), the same roll goes again, never a new one.
+function LC.SrRoll(r)
+	local item, o = r.item, LS.offer
+	if not (item and o) then return end
+	local kept = o.rolls and o.rolls[item] and o.rolls[item][ns.Me()]
+	if kept then LS.Answer(item, "roll", kept.v, nil, kept.m)
+	elseif not LS.RollPending(item) then LS.StartRoll(item, 100) end
+	LC.Refresh()
 end
 
 local function wornText(item)
@@ -147,7 +160,11 @@ function LC.Refresh()
 			r.link.text:SetText(link or name or ("#" .. item))
 			local reservers = LT.ReservedBy(item)
 			r.worn:SetText(wornText(item) .. (#reservers > 0 and (" · " .. string.format(L.LC_RESERVED_BY, table.concat(reservers, ", "))) or ""))
-			for _, b in ipairs({ r.bis, r.main, r.minor, r.os, r.tm, r.pass, r.bid, r.roll100, r.roll50, r.roll25, r.withdraw }) do b:Hide() end
+			-- SR+: an item I reserved, in a roll or council session, is my roll with the bonus I see (the master's counts)
+			local srMine = false
+			for _, n in ipairs(reservers) do if n == ns.Me() then srMine = ns.SrPlus.Applies(o.mode, item) end end
+			local bonus = srMine and ns.SrPlus.Bonus(ns.Me(), item) or 0
+			for _, b in ipairs({ r.bis, r.main, r.minor, r.os, r.tm, r.pass, r.bid, r.roll100, r.roll50, r.roll25, r.withdraw, r.srRoll }) do b:Hide() end
 			r.main:SetText(L.LC_MAIN); r.main:SetWidth(64); r.os:SetText(L.LC_OS); r.os:SetWidth(60)   -- EPGP puts prices on them
 			r.bidBox:Hide()
 			local given, mine = o.given[item], o.mine[item]
@@ -161,6 +178,8 @@ function LC.Refresh()
 				if mine.ack and mine.ack.y == "outbid" then words = words .. " · " .. L.LS_ACK_outbid
 				elseif mine.ack and mine.ack.ok == 1 then words = words .. " · " .. L.LS_ACK_OK end
 				r.status:SetText(string.format(L.LC_SENT, words))
+			elseif mine and srMine and mine.r == "roll" then
+				r.status:SetText(string.format(L.LC_SENT, string.format(L.SRP_TOTAL, tostring(mine.v or 0), bonus, (mine.v or 0) + bonus)))
 			elseif mine then
 				r.status:SetText(string.format(L.LC_SENT, mine.r == "roll" and string.format(L.LS_ROLL_OF, mine.v or 0, mine.m or 100) or (o.mode == "dkpfix" and LS.WordsOf(mine, o.mode)) or LS.Word(mine.r, o.mode)))
 			elseif LS.RollPending(item) then
@@ -172,7 +191,9 @@ function LC.Refresh()
 				r.withdraw:Show()   -- a standing bid: take it back (a pass goes in its place)
 			elseif not given then
 				r.pass:Show()
-				if o.mode == "dkp" then r.bidBox:Show(); r.bid:Show()
+				if srMine then   -- a reserver rolls, once: Roll (+20) until the roll is on its way
+					if not (mine and mine.r == "roll") and not LS.RollPending(item) then r.srRoll:SetText(string.format(L.SRP_BTN_ROLL, bonus)); r.srRoll:Show() end
+				elseif o.mode == "dkp" then r.bidBox:Show(); r.bid:Show()
 				elseif o.mode == "roll" then r.roll100:Show(); r.roll50:Show(); r.roll25:Show()
 				elseif o.mode == "epgp" then   -- main and off-spec with what each costs (no price: the plain word)
 					local main, os = ns.Epgp.CostFor(item, "main"), ns.Epgp.CostFor(item, "os")
