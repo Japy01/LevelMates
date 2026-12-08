@@ -430,12 +430,13 @@ L.LW_ELAPSED = "open %s"; L.LW_ANSWERED = "%d/%d answered"; L.LC_SHRUNK = " · %
 L.WN_TITLE = "%s %s: what's new"; L.WN_OPEN = "Open the book"; L.WN_OPTIONS = "Options"; L.WN_AGAIN = "To see this again: /lm novedades. The book: /lm, the minimap button or a key under Key Bindings."
 L.WN_WELCOME = "Welcome to Forever Guild, your guild's book. See who is online and where, dungeon groups, goals, wishes and gifts, professions, raid loot and the guild chat, all in one window. Those with the addon show in more detail; everyone else shows too. Options chooses what you share."
 L.WN_NEWS = {
+	"0.12.1: inside a raid, points and loot reach everyone in the raid at once; the rest of the guild gets them when the raid leaves the instance.",
+	"The Rules page shows only what the chosen mode uses.",
 	"Raid loot: new EPGP mode (EP for bosses and attendance, GP for items, EP/GP priority and a weekly decay). Everything is set in Guild > Loot > Rules.",
 	"DKP: sealed bids or a fixed price (most points, a roll or the master decides), zero-sum and a weekly decay.",
 	"SR+ reserves: each time you reserve the same item and don't get it, your roll gets a bonus. Reserve before the night's first loot.",
 	"New Suicide Kings mode: one or two lists; the winner drops to the bottom. \"SK list\" view in Loot.",
 	"Bench: players waiting outside the raid get a percent of the points. Rolls the master didn't see show a \"?\".",
-	"In the new modes, officers and raiders need this version to see the loot card.",
 }
 L.GC_DISCORD_LINE = "%s |cff888888wrote from Discord (the text shows only in the game's chat)|r"
 L.RECRUIT_EVERY = "every %d min"; L.NOTICE_SWITCH = "A notice in guild chat, by itself"; L.NOTICE_EVERY_TITLE = "How often, the notice"; L.NOTICE_LAST = "Last said %s ago (%s)"; L.NOTICE_NONE = "Not said yet"; L.NOTICE_EMPTY = "Nothing to say: the chosen text is empty"
