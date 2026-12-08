@@ -34,9 +34,16 @@ local cache, cacheGuild   -- the lists, replayed; dropped whenever a move or a s
 local function changed() cache = nil; ns.Fire("LM_LOOT_CHANGED") end
 -- A move arrived or was written: the lists are replayed on the next read. Another officer's automatic snapshot heard
 -- live (its group starts with y) is told to the officers once.
+K.BURST = 0.5   -- seconds a catch-up's changes are gathered into one
+local burst = false
 local function onMove(rec, _, how)
 	if how == "live" and rec and rec.d and rec.d.k == "reset" and rec.d.q == 1 and tostring(rec.d.g):sub(1, 1) == "y" and officer(me()) then
 		ns.Notice(L.SK_SNAPSHOT_HEARD, rec.o or "?")
+	end
+	if how == "catchup" then   -- a catch-up's burst: the lists drop now (read lazily), the views hear it once
+		cache = nil
+		if not burst then burst = true; C_Timer.After(K.BURST, function() burst = false; changed() end) end
+		return
 	end
 	changed()
 end
