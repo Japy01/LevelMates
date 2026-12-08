@@ -186,10 +186,19 @@ C.SCHEMA.dke = C.SCHEMA.dka
 C.REQUIRED.dke = C.REQUIRED.dka
 C.SCHEMA.dkk = { g = C.V.word(24), b = C.V.int(0, 10000) }
 C.REQUIRED.dkk = { "g", "b" }
+-- The bench's entries of a kill (spec 2026-12-08, block 5): dka's shape plus the book (l, "ep" or "dkp"), since dka and
+-- dke are released; the names are the bench, never the group. Older clients ignore dkb and never ack, so the rotation
+-- reaches an officer who can post them; the ack is dkbk (dkk would clear the present ones' request).
+C.SCHEMA.dkb = { g = C.V.word(24), b = C.V.int(0, 10000), p = C.V.int(1, 100000), r = C.V.text(80), n = validRecipients, l = C.V.oneOf("ep", "dkp") }
+C.REQUIRED.dkb = { "g", "b", "p", "r", "n", "l" }
+C.SCHEMA.dkbk = C.SCHEMA.dkk
+C.REQUIRED.dkbk = C.REQUIRED.dkk
 
-local function operationId(raidId, boss)
-	return raidId .. (boss == 0 and ":att" or (":boss:" .. boss))
+-- An operation's id: the raid and the boss (0: the attendance); the bench's, the same plus ":bench".
+local function operationId(raidId, boss, bench)
+	return raidId .. (boss == 0 and ":att" or (":boss:" .. boss)) .. (bench and ":bench" or "")
 end
+LR.OperationId = operationId
 local function delegate(award)
 	if inside() then return end
 	if award.nextAttempt and GetServerTime() < award.nextAttempt then return end
@@ -211,8 +220,10 @@ local function delegate(award)
 	local peer = candidates[index]
 	award.attempt, award.nextAttempt = (award.attempt or 0) + 1, GetServerTime() + 30
 	award.sentTo = award.sentTo or {}
-	if C.SendBig(award.ledger == "ep" and "dke" or "dka", { g = award.raid, b = award.boss, p = award.points,
-		r = award.reason, n = table.concat(award.names, ",") }, "normal", peer, { hold = true }) then
+	local fields = { g = award.raid, b = award.boss, p = award.points, r = award.reason, n = table.concat(award.names, ",") }
+	local kind = award.ledger == "ep" and "dke" or "dka"
+	if award.bench then kind, fields.l = "dkb", award.ledger == "ep" and "ep" or "dkp" end
+	if C.SendBig(kind, fields, "normal", peer, { hold = true }) then
 		award.sentTo[peer] = true
 	end
 end
@@ -229,50 +240,65 @@ local function reviews()
 	return inbox
 end
 
-local function applyDelegation(f, sender, names, ledger)
+-- The points a delegated request must carry, by my own rules: the boss's or the attendance's; the bench's percent of
+-- them (nil when my rules give the bench nothing in that book).
+local function expected(kind, ledger, bench)
+	local points = LR.Rules()[kind]
+	if not bench then return points end
+	local SB = ns.Standby
+	if not SB.Allows(ledger) then return nil end
+	return SB.Points(kind, points)
+end
+local function applyDelegation(f, sender, names, ledger, bench)
 	local kind = f.b == 0 and "att" or "boss"
-	if f.p ~= LR.Rules()[kind] then return false end
-	local operation = operationId(f.g, f.b)
+	if f.p ~= expected(kind, ledger, bench) then return false end
+	local operation = operationId(f.g, f.b, bench)
 	local posted
 	if ledger == "ep" then posted = ns.Epgp.PostAll(names, f.p, 0, "ep", f.r, { raid = f.g, operation = operation })
 	else posted = LT.PostAll(names, f.p, kind, f.r, { raid = f.g, operation = operation }) end
 	if posted ~= #names then return false end
-	C.Whisper("dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true })
+	C.Whisper(bench and "dkbk" or "dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true })
 	return true
 end
 
-local function onDelegated(f, sender, channel, ledger)
+-- bench: the names are the bench (guildmates outside the group, never the sender), not the group.
+local function onDelegated(f, sender, channel, ledger, bench)
 	if channel ~= "WHISPER" or not officer() or not R.IsGuildmate(sender) then return end
 	local unit = raidUnit(sender)
 	if unit and not isRaidLeader(unit) then return end
 	local kind = f.b == 0 and "att" or "boss"
-	if f.p ~= LR.Rules()[kind] then return end
+	if f.p ~= expected(kind, ledger, bench) then return end
 	local names, seen = {}, {}
 	for name in f.n:gmatch("[^,]+") do
-		if #name > 48 or seen[name] or name:find("[%s%c|]") then return end
-		if unit and kind == "boss" and not raidUnit(name) then return end
+		if #name > 48 or seen[name] or name:find("[%c|]") or (not bench and name:find("%s")) then return end   -- a bench name keeps its surname
+		if bench then
+			if raidUnit(name) or not R.IsGuildmate(name) then return end
+		elseif unit and kind == "boss" and not raidUnit(name) then return end
 		seen[name] = true
 		names[#names + 1] = name
 	end
-	if #names == 0 or #names > 40 or not seen[sender] then return end
-	if unit then applyDelegation(f, sender, names, ledger); return end
+	if #names == 0 or #names > 40 then return end
+	if (bench and seen[sender]) or (not bench and not seen[sender]) then return end   -- the leader is present: among the present ones, never on the bench
+	local ack = bench and "dkbk" or "dkk"
+	if unit then applyDelegation(f, sender, names, ledger, bench); return end
 
 	-- Outside the raid, the guild roster cannot prove that the sender is its leader.
 	local inbox = reviews()
-	local key = S.OwnerRecordId(sender .. ":" .. ledger .. ":" .. operationId(f.g, f.b))
+	local key = S.OwnerRecordId(sender .. ":" .. ledger .. ":" .. operationId(f.g, f.b, bench))
 	local existing = inbox[key]
 	if existing then
-		if existing.approved then C.Whisper("dkk", { g = f.g, b = f.b }, sender, "normal", { hold = true }) end
+		if existing.approved then C.Whisper(ack, { g = f.g, b = f.b }, sender, "normal", { hold = true }) end
 		return
 	end
 	local count = 0
 	for _ in pairs(inbox) do count = count + 1 end
 	if count >= 40 then return end
-	inbox[key] = { sender = sender, fields = f, names = names, ledger = ledger, at = GetServerTime() }
+	inbox[key] = { sender = sender, fields = f, names = names, ledger = ledger, bench = bench or nil, at = GetServerTime() }
 	ns.Say(L.DKP_REVIEW_NEW, sender)
 end
 C.OnMessage("dka", function(f, sender, _, channel) onDelegated(f, sender, channel, "dkp") end)
 C.OnMessage("dke", function(f, sender, _, channel) onDelegated(f, sender, channel, "ep") end)
+C.OnMessage("dkb", function(f, sender, _, channel) onDelegated(f, sender, channel, f.l, true) end)
 
 ns.Slash("dkpreview", function(args)
 	if not officer() then return end
@@ -282,7 +308,7 @@ ns.Slash("dkpreview", function(args)
 	if action == "approve" or action == "reject" then
 		if not award then ns.Say(L.DKP_REVIEW_MISSING); return end
 		if action == "reject" then award.rejected = true; return end
-		if award.rejected or not R.IsGuildmate(award.sender) or not applyDelegation(award.fields, award.sender, award.names, award.ledger or "dkp") then
+		if award.rejected or not R.IsGuildmate(award.sender) or not applyDelegation(award.fields, award.sender, award.names, award.ledger or "dkp", award.bench) then
 			ns.Say(L.DKP_REVIEW_MISSING)
 			return
 		end
@@ -297,15 +323,17 @@ ns.Slash("dkpreview", function(args)
 	ns.Say(L.DKP_REVIEW_HELP)
 end)
 
-C.OnMessage("dkk", function(f, sender, _, channel)
+local function onAck(f, sender, channel, bench)
 	if channel ~= "WHISPER" or not R.IsOfficer(sender) then return end
 	local pending = ns.char.lootAutomaticAwards
-	local key = operationId(f.g, f.b)
+	local key = operationId(f.g, f.b, bench)
 	local award = pending and pending[key]
 	if award and award.guild == ns.GuildKey() and award.sentTo and award.sentTo[sender] then
 		pending[key] = nil
 	end
-end)
+end
+C.OnMessage("dkk", function(f, sender, _, channel) onAck(f, sender, channel, false) end)
+C.OnMessage("dkbk", function(f, sender, _, channel) onAck(f, sender, channel, true) end)
 
 local function retryAwards()
 	local pending = ns.char.lootAutomaticAwards
@@ -327,15 +355,29 @@ local function retryAwards()
 	end
 end
 
-local function awardOnce(raidId, boss, names, points, kind, reason)
-	local operation = operationId(raidId, boss)
+-- ledger: "ep" or nil (DKP); bench: the bench's entries of the operation (their own id, sent as dkb).
+local function awardOnce(raidId, boss, names, points, kind, reason, ledger, bench)
+	local operation = operationId(raidId, boss, bench)
 	ns.char.lootAutomaticAwards = ns.char.lootAutomaticAwards or {}
 	local pending = ns.char.lootAutomaticAwards
 	pending[operation] = pending[operation] or {
 		guild = ns.GuildKey(), raid = raidId, boss = boss, names = names, points = points, kind = kind, reason = reason,
-		ledger = LR.Rules().mode == "epgp" and "ep" or nil,
+		ledger = ledger, bench = bench or nil,
 	}
 	retryAwards()
+end
+-- The bench's share of an operation (spec 2026-12-08, block 5): in the book the kill's mode pays the bench in, the
+-- rule's percent (0: nothing), to the bench names not paid as present (present: a set), online when the rule asks.
+-- bench: the list (a raid just closed has none in the character's state any more).
+local function awardBench(raidId, boss, present, kind, reason, bench)
+	local SB = ns.Standby
+	local ledger = SB.LedgerFor(LR.Rules().mode)
+	if not ledger then return end
+	local points = SB.Points(kind, LR.Rules()[kind])
+	if points <= 0 then return end
+	local names = SB.PayNames(present, bench)
+	if #names == 0 then return end
+	awardOnce(raidId, boss, names, points, kind, ns.CutUtf8(reason, 80), ledger == "ep" and "ep" or nil, true)
 end
 ns.On("LM_HB_SENT", retryAwards)
 ns.On("LM_ANNOUNCED", retryAwards)
@@ -350,7 +392,8 @@ function LR.Stop()
 		local names = {}
 		for n in pairs(r.present) do names[#names + 1] = n end
 		table.sort(names)
-		awardOnce(r.id, 0, names, rules.att, "att", string.format(L.LOOT_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())))
+		awardOnce(r.id, 0, names, rules.att, "att", string.format(L.LOOT_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())), rules.mode == "epgp" and "ep" or nil)
+		awardBench(r.id, 0, r.present, "att", string.format(L.BENCH_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())), r.bench or {})
 	end
 	ns.Fire("LM_LOOT_RAID")
 	return true
@@ -362,12 +405,22 @@ local function onEncounterEnd(id, name, _, _, success)
 	id, name, success = ns.Plain(id), ns.Plain(name), ns.Plain(success)
 	if success ~= 1 or (not officer() and not isRaidLeader("player")) or not inside() then return end
 	local r = LR.Start()
+	if #r.bosses == 0 then   -- a raid opened outside (by hand, or a bench name added early) takes the instance's name
+		local okI, instance = pcall(GetInstanceInfo)
+		instance = okI and ns.Plain(instance) or nil
+		if type(instance) == "string" and instance ~= "" then r.name = instance end
+	end
 	local names = groupNames()
-	for _, n in ipairs(names) do r.present[n] = true end
+	local present = {}
+	for _, n in ipairs(names) do r.present[n] = true; present[n] = true end
 	r.bosses[#r.bosses + 1] = { id = id, name = name, t = time(), n = #names }
 	lastBoss = { id = id, name = name, t = GetTime() }
 	local rules = LR.Rules()
-	if rules.boss > 0 and isRaidLeader("player") then awardOnce(r.id, #r.bosses, names, rules.boss, "boss", tostring(name or id or "?")) end
+	if rules.boss > 0 and isRaidLeader("player") then
+		local reason = tostring(name or id or "?")
+		awardOnce(r.id, #r.bosses, names, rules.boss, "boss", reason, rules.mode == "epgp" and "ep" or nil)
+		awardBench(r.id, #r.bosses, present, "boss", string.format(L.BENCH_REASON, reason))
+	end
 	ns.Fire("LM_LOOT_RAID")
 end
 local function bossNow()
