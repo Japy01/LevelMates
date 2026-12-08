@@ -454,6 +454,7 @@ local function Build()
 	local lootCopy = ns.Skin.Button(f)
 	lootCopy:SetSize(130, 20); lootCopy:SetPoint("LEFT", lootRules, "RIGHT", 6, 0); lootCopy:SetText(L.BTN_LOOT_COPY)
 	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or B.lootView == "sk" and ns.SuicideKings.ListText(B.SkList())
+		or B.lootView == "bench" and ns.Standby.Text()
 		or B.LootEpgp() and ns.Epgp.StandingsText() or ns.Loot.StandingsText()) end)
 	B.lootCopyButton = lootCopy
 	local lootReserve = ns.Skin.Button(f)
@@ -477,6 +478,12 @@ local function Build()
 	lootSkList:SetScript("OnClick", function() B.lootSkList = B.SkList() == "os" and "main" or "os"; B.lootPage = 1; B.Refresh() end)
 	B.lootSkListButton = lootSkList
 	lootSk:Hide(); lootSkList:Hide()
+	-- Guild > Loot > Bench (spec 2026-12-08, block 5): the officers' (and the raid leader's) actions: add, empty
+	local lootBench = ns.Skin.Button(f)
+	lootBench:SetSize(110, 20); lootBench:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootBench:SetText(L.BTN_BENCH_ACTIONS)
+	lootBench:SetScript("OnClick", function(self) B.OpenBenchActions(self) end)
+	B.lootBenchButton = lootBench
+	lootBench:Hide()
 	-- the history's filter: everything, open awards, tonight
 	B.lootHistFilter = "all"
 	B.LOOT_HIST_FILTERS = { { value = "all", label = L.LOOT_HIST_ALL }, { value = "open", label = L.LOOT_HIST_OPEN }, { value = "night", label = L.LOOT_HIST_NIGHT } }
@@ -544,7 +551,7 @@ local function Build()
 	local lootView = ns.Skin.Button(f)
 	lootView:SetSize(120, 20); lootView:SetPoint("RIGHT", filter, "LEFT", -8, 0)
 	B.LOOT_VIEWS = { { value = "standings", label = L.BTN_LOOT_STANDINGS }, { value = "history", label = L.BTN_LOOT_HISTORY }, { value = "reserves", label = L.BTN_LOOT_RESERVES }, { value = "sk", label = L.BTN_LOOT_SK },
-		{ value = "rules", label = L.BTN_LOOT_RULES_VIEW } }
+		{ value = "bench", label = L.BTN_LOOT_BENCH }, { value = "rules", label = L.BTN_LOOT_RULES_VIEW } }
 	lootView:SetScript("OnClick", function(self)
 		if B.lootView == "ledger" then B.lootView, B.lootPerson = "standings", nil; B.lootPage = 1; B.Refresh(); return end   -- Back
 		W.PickMenu(self, L.BTN_VIEW_TITLE, B.LOOT_VIEWS, B.lootView or "standings", function(v) B.lootView = v; B.lootPage = 1; B.Refresh() end)
@@ -773,6 +780,9 @@ local function Build()
 			elseif P.draft.mode == "sk" then   -- SK's settings (spec 2026-12-08); its switch is written below, with the mode
 				ns.SuicideKings.SetRules({ lists = P.draft.skLists, drop = P.draft.skDrop, newcomers = P.draft.skNew, auto = P.draft.skAuto })
 			end
+			if P.draft.mode == "epgp" or P.draft.mode == "dkp" then   -- the bench (spec 2026-12-08, block 5) goes with these two
+				ns.Standby.SetRules({ on = P.draft.sbOn, boss = tonumber(P.sb.boss:GetText()), att = tonumber(P.sb.att:GetText()), ledger = P.draft.sbLedger, online = P.draft.sbOnline })
+			end
 			local dayChanged = before ~= reset()
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
@@ -795,6 +805,20 @@ local function Build()
 		P.infoWords:SetScript("OnEnterPressed", function(self) saveWords(self); self:ClearFocus() end); P.infoWords:SetScript("OnEditFocusLost", saveWords)
 		table.insert(P.controls, P.infoWords)
 		ns.Skin.Tip(P.info, L.TIP_INFO); ns.Skin.Tip(P.infoWords, L.TIP_INFO_WORDS)
+		-- !suplente (spec 2026-12-08, block 5): the same kind of switch, under !info's, its words beside it
+		P.benchLabel = label(L.BENCH_L_WHISPER, 134, -246)
+		P.bench = W.Chip(rp, ""); P.bench:SetPoint("TOPLEFT", 270, -242); P.bench:SetWidth(56)
+		P.bench:SetScript("OnClick", function() ns.Standby.SetOn(not ns.Standby.On()); B.RefreshLootRules() end)
+		table.insert(P.controls, P.bench)
+		P.benchWords = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); P.benchWords:SetSize(130, 20); P.benchWords:SetPoint("TOPLEFT", 334, -242)
+		P.benchWords:SetAutoFocus(false); P.benchWords:SetMaxLetters(120)
+		local function saveBenchWords(self)
+			if strtrim(self:GetText()) ~= ns.Standby.WordsText() then ns.Standby.SetWords(self:GetText()) end
+			self:SetText(ns.Standby.WordsText())
+		end
+		P.benchWords:SetScript("OnEnterPressed", function(self) saveBenchWords(self); self:ClearFocus() end); P.benchWords:SetScript("OnEditFocusLost", saveBenchWords)
+		table.insert(P.controls, P.benchWords)
+		ns.Skin.Tip(P.bench, L.TIP_BENCH_WHISPER); ns.Skin.Tip(P.benchWords, L.TIP_BENCH_WORDS)
 		P.summaryHead = rp:CreateFontString(nil, "OVERLAY", "GameFontNormal"); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summaryHead:SetText(L.LOOT_RULE_SUMMARY)
 		P.summary = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		P.summary:SetPoint("TOPLEFT", 4, -270); P.summary:SetWidth(B.WIDTH - 2 * B.MARGIN - 8); P.summary:SetJustifyH("LEFT"); P.summary:SetWordWrap(true)
@@ -985,6 +1009,40 @@ local function Build()
 		table.insert(P.sk.controls, P.sk.auto)
 		P.sk.note = skLabel(L.SK_RULES_NOTE, -136)
 		P.sk.note:SetWidth(B.WIDTH - 2 * B.MARGIN - EPX - 8); P.sk.note:SetWordWrap(true)
+		-- The bench (spec 2026-12-08, block 5): its section in the right column, below everything EPGP's and DKP's
+		-- columns hold (EPGP's price rows end near y -322), two settings a row; shown to officers in EPGP and DKP
+		P.sb = { all = {}, detail = {} }
+		local SBX, SBC, SBX2, SBC2 = EPX, EPX + 110, EPB, EPB + 120
+		local function sbPut(x, detail) table.insert(P.sb.all, x); if detail then table.insert(P.sb.detail, x) end; return x end
+		local function sbLabel(text, x, y, font, detail)
+			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", x, y); fs:SetText(text); fs:SetJustifyH("LEFT")
+			return sbPut(fs, detail)
+		end
+		local function sbChip(x, y, field, detail)
+			local c = W.Chip(rp, ""); c:SetPoint("TOPLEFT", x, y); c:SetWidth(56)
+			c:SetScript("OnClick", function() P.draft[field] = not P.draft[field]; B.RefreshLootRules() end)
+			return sbPut(c, detail)
+		end
+		local function sbBox(x, y)
+			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(40, 20); e:SetPoint("TOPLEFT", x, y); e:SetAutoFocus(false); e:SetMaxLetters(3)
+			if e.SetNumeric then e:SetNumeric(true) end
+			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+			return sbPut(e, true)
+		end
+		sbLabel(L.BENCH_RULES_HEAD, SBX, -326, "GameFontNormal")
+		sbLabel(L.BENCH_L_ON, SBX, -352); P.sb.on = sbChip(SBC, -348, "sbOn")
+		sbLabel(L.BENCH_L_ONLINE, SBX2, -352, nil, true); P.sb.online = sbChip(SBC2, -348, "sbOnline", true)
+		sbLabel(L.BENCH_L_BOSS, SBX, -378, nil, true); P.sb.boss = sbBox(SBC, -374)
+		sbLabel(L.BENCH_L_ATT, SBX2, -378, nil, true); P.sb.att = sbBox(SBC2, -374)
+		sbLabel(L.BENCH_L_LEDGER, SBX, -404, nil, true)
+		P.sb.ledger = ns.Skin.Button(rp); P.sb.ledger:SetSize(130, 20); P.sb.ledger:SetPoint("TOPLEFT", SBC, -400)
+		P.sb.ledger:SetScript("OnClick", function(self)
+			local options = {}
+			for _, v in ipairs(ns.Standby.LEDGERS) do options[#options + 1] = { value = v, label = L["BENCH_LEDGER_" .. v] } end
+			W.PickMenu(self, L.BENCH_L_LEDGER, options, P.draft.sbLedger, function(v) P.draft.sbLedger = v; B.RefreshLootRules() end)
+		end)
+		sbPut(P.sb.ledger, true)
+		ns.Skin.Tip(P.sb.on, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.ledger, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.online, L.TIP_BENCH_ONLINE)
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
@@ -1108,7 +1166,7 @@ local function Build()
 	ns.Skin.InkPass()
 	-- what each button does, on hover
 	local TIPS = { discordButton = "TIP_DISCORD", helpButton = "TIP_HELP", lootRaidButton = "TIP_LOOT_RAID", lootRulesButton = "TIP_LOOT_RULES", lootCopyButton = "TIP_LOOT_COPY",
-		lootReserveButton = "TIP_LOOT_RESERVE", lootSkButton = "TIP_SK_ACTIONS", lootSkListButton = "TIP_SK_LIST", lootLiveButton = "TIP_LOOT_LIVE", lootHistButton = "TIP_LOOT_HIST", lootViewButton = "TIP_VIEW", journalClear = "TIP_J_CLEAR",
+		lootReserveButton = "TIP_LOOT_RESERVE", lootSkButton = "TIP_SK_ACTIONS", lootBenchButton = "TIP_BENCH_ACTIONS", lootSkListButton = "TIP_SK_LIST", lootLiveButton = "TIP_LOOT_LIVE", lootHistButton = "TIP_LOOT_HIST", lootViewButton = "TIP_VIEW", journalClear = "TIP_J_CLEAR",
 		journalFilterButton = "TIP_J_FILTER", journalAchButton = "TIP_ACH", togetherButton = "TIP_TOGETHER", questsButton = "TIP_QUESTS", questFilterButton = "TIP_SHOW",
 		questPostButton = "TIP_Q_POST", memberViewButton = "TIP_VIEW", memberFilterButton = "TIP_SHOW", classShare = "TIP_CLASS_SHARE", classAsk = "TIP_CLASS_ASK",
 		feedCemetery = "TIP_CEMETERY", recruitViewButton = "TIP_INACTIVE", recruitDaysButton = "TIP_DAYS", recruitEvery = "TIP_EVERY", recruitPost = "TIP_RECRUIT_POST",
@@ -1315,6 +1373,8 @@ local function SetHeaders()
 			B.headText[1]:SetText(L.COL_ITEM); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_FOR); B.headText[4]:SetText(L.COL_STATE); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "sk" then
 			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_SK_POS); B.headText[3]:SetText(L.COL_SK_LAST); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
+		elseif B.lootView == "bench" then
+			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_BENCH_EARNED); B.headText[3]:SetText(L.COL_BENCH_SINCE); B.headText[4]:SetText(L.COL_BENCH_HOW); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "reserves" then
 			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(ns.SrPlus.Active() and L.SRP_COL or ""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
 		elseif B.lootView == "ledger" then
@@ -2317,6 +2377,9 @@ local function LootVisible()
 	elseif B.lootView == "sk" then   -- the SK list shown (spec 2026-12-08): place, name, last item won
 		local K, q, which = ns.SuicideKings, (B.search or ""):lower(), B.SkList()
 		for i, n in ipairs(K.List(which)) do if q == "" or n:lower():find(q, 1, true) then out[#out + 1] = { sk = { pos = i, name = n, which = which, last = K.LastWin(n) } } end end
+	elseif B.lootView == "bench" then   -- the bench (spec 2026-12-08, block 5): the open raid's list, else the last raid's from the book
+		local q = (B.search or ""):lower()
+		for _, b in ipairs((ns.Standby.Rows())) do if q == "" or b.name:lower():find(q, 1, true) then out[#out + 1] = { bench = b } end end
 	elseif B.lootView == "history" then
 		local filter, night = B.lootHistFilter or "all", LT.LastRaidId()
 		for _, a in ipairs(LT.History(B.search)) do
@@ -2388,6 +2451,15 @@ local function FillLoot(list)
 			r.zone:SetText(k.last and (link or name or ("#" .. k.last.i)) or ""); r.zone:SetTextColor(1, 1, 1)   -- not known yet: "#id"
 			r.group:SetText(k.name == ns.Me() and L.LOOT_MINE or ""); r.group:SetTextColor(0.8, 0.8, 0.8)
 			r.xph:SetText(k.last and ago(k.last.at) or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
+			r.button:Show(); RowBg(r, i, false)
+		elseif c and c.bench then
+			local b = c.bench
+			r.name:SetText(b.name); r.name:SetTextColor(ClassColor(R.mates[b.name] and R.mates[b.name].class))
+			SetClassIcon(r.icon, R.mates[b.name] and R.mates[b.name].class)
+			r.level:SetText(ns.Standby.EarnedText(b)); r.level:SetTextColor(0.4, 1, 0.4)
+			r.zone:SetText(b.since and string.format(L.BENCH_SINCE, date("%H:%M", b.since)) or ""); r.zone:SetTextColor(0.9, 0.9, 0.9)
+			r.group:SetText(b.by and L["BENCH_BY_" .. b.by] or ""); r.group:SetTextColor(0.8, 0.8, 0.8)
+			r.xph:SetText(ago(b.since)); r.xph:SetTextColor(0.7, 0.7, 0.7)
 			r.button:Show(); RowBg(r, i, false)
 		elseif c and c.reserve then
 			local v = c.reserve
@@ -2634,6 +2706,15 @@ function B.AskLootRules()
 	local r = ns.LootRaid.Rules()
 	StaticPopup_Show("LEVELMATES_LOOT_RULES", r.boss, r.att)
 end
+-- The Bench view's subtitle: the open raid's list (and, in a raid I do not lead, that only the leader's pays), else
+-- the last raid's from the book.
+function B.BenchSubtitle()
+	local r = ns.LootRaid.raid
+	if not r then return L.SUB_LOOT_BENCH_LAST end
+	local okR, inRaid = pcall(IsInRaid)
+	if okR and ns.Plain(inRaid) == true and not ns.LootRaid.IsRaidLeader() then return string.format(L.SUB_LOOT_BENCH_NOT_LEADER, r.name or "?") end
+	return string.format(L.SUB_LOOT_BENCH, r.name or "?")
+end
 -- The SK list Guild > Loot shows: the off-spec one when chosen and there are two, else the main one.
 function B.SkList() return (B.lootSkList == "os" and ns.SuicideKings.Rules().lists == "two") and "os" or "main" end
 -- An officer's SK actions (the button): add someone by name, reset the list alphabetically, at random or as it stands
@@ -2677,6 +2758,32 @@ function B.AskSkMove(name, which)
 	}
 	StaticPopup_Show("LEVELMATES_SK_MOVE", name, nil, { name = name, which = which })
 end
+-- The bench's actions (the button): add someone by name, empty the list after a confirmation.
+function B.OpenBenchActions(owner)
+	local SB = ns.Standby
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(L.BTN_BENCH_ACTIONS)
+		root:CreateButton(L.BENCH_MENU_ADD, function() B.AskBenchAdd() end)
+		local n = SB.Count()
+		if n > 0 then root:CreateButton(L.BENCH_MENU_CLEAR, function() ns.Confirm(string.format(L.BENCH_CLEAR_CONFIRM, n), function() SB.Clear(); ns.Say(L.BENCH_CLEARED); B.Refresh() end) end) end
+	end)
+end
+local function benchAdd(text)
+	local typed = strtrim(tostring(text or ""))
+	if typed == "" then return end
+	local name, why = ns.Standby.Add(typed)
+	if name then ns.Say(L.BENCH_ADDED, name) else ns.Say(L["BENCH_ADD_BAD_" .. tostring(why)] or L.BENCH_ADD_BAD_name, typed) end
+	B.Refresh()
+end
+-- A name box: the guild's spelling, or the start of one guildmate's name.
+function B.AskBenchAdd()
+	StaticPopupDialogs["LEVELMATES_BENCH_ADD"] = StaticPopupDialogs["LEVELMATES_BENCH_ADD"] or {
+		text = L.BENCH_ADD_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
+		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; benchAdd(eb and eb:GetText()) end,
+		EditBoxOnEnterPressed = function(self) benchAdd(self:GetText()); self:GetParent():Hide() end,
+	}
+	StaticPopup_Show("LEVELMATES_BENCH_ADD")
+end
 -- A row's click: someone's entries (and, for officers, an entry); an award's hand-over or cancel (officers).
 function B.OpenLootMenu(c)
 	local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
@@ -2705,6 +2812,13 @@ function B.OpenLootMenu(c)
 		elseif c.entry then
 			root:CreateTitle(c.entry.r)
 			if officer and c.entry.k ~= "refund" then root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.LOOT_REFUND_CONFIRM, c.entry.p, B.lootPerson or "?"), function() ns.Loot.Refund(c.entry.id, L.LOOT_REFUND) end) end) end
+		elseif c.bench then   -- the bench (spec 2026-12-08, block 5): off the live list, after a confirmation
+			local b = c.bench
+			root:CreateTitle(b.name)
+			if b.live and ns.Standby.CanEdit() then
+				root:CreateButton(L.BENCH_MENU_REMOVE, function() ns.Confirm(string.format(L.BENCH_REMOVE_CONFIRM, b.name), function() ns.Standby.Remove(b.name); B.Refresh() end) end)
+			end
+			if R.mates[b.name] or b.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(b.name) end) end
 		elseif c.sk then   -- SK (spec 2026-12-08): officers move people, always after a confirmation
 			local k, K = c.sk, ns.SuicideKings
 			root:CreateTitle(string.format(L.SK_MENU_TITLE, k.pos, k.name))
@@ -3016,6 +3130,9 @@ function B.RefreshLootRules()
 		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap)); P.sr.grace:SetText(tostring(sr.grace))
 		local sk = ns.SuicideKings.Rules()
 		P.draft.skLists, P.draft.skDrop, P.draft.skNew, P.draft.skAuto = sk.lists, sk.drop, sk.newcomers, sk.auto
+		local sb = ns.Standby.Rules()
+		P.draft.sbOn, P.draft.sbLedger, P.draft.sbOnline = sb.on, sb.ledger, sb.online
+		P.sb.boss:SetText(tostring(sb.boss)); P.sb.att:SetText(tostring(sb.att))
 	end
 	local d = P.draft
 	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
@@ -3030,8 +3147,10 @@ function B.RefreshLootRules()
 	P.save:SetShown(officer)
 	P.info:SetChecked(ns.Info.On()); P.info:SetText(ns.Info.On() and L.DKP_ON or L.DKP_OFF)
 	if not P.infoWords:HasFocus() then P.infoWords:SetText(ns.Info.WordsText()) end
+	P.bench:SetChecked(ns.Standby.On()); P.bench:SetText(ns.Standby.On() and L.DKP_ON or L.DKP_OFF)
+	if not P.benchWords:HasFocus() then P.benchWords:SetText(ns.Standby.WordsText()) end
 	P.summary:SetText(LR.RulesSummary())
-	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -270)
+	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -276); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -296)
 	else P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -4); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -24) end
 	-- EPGP's column and DKP's, in the same place: officers, the mode chosen, never both; the summary keeps to the
 	-- left column beside them
@@ -3049,6 +3168,15 @@ function B.RefreshLootRules()
 	if showSk then
 		P.sk.lists:SetText(L["SK_LISTS_" .. d.skLists]); P.sk.drop:SetText(L["SK_DROP_" .. d.skDrop]); P.sk.newcomers:SetText(L["SK_NEW_" .. d.skNew])
 		P.sk.auto:SetChecked(d.skAuto); P.sk.auto:SetText(d.skAuto and L.DKP_ON or L.DKP_OFF)
+	end
+	-- the bench's section (spec 2026-12-08, block 5): with EPGP's or DKP's column; the details only while it is on
+	local showSb = showEp or showDk
+	for _, x in ipairs(P.sb.all) do x:SetShown(showSb) end
+	if showSb then
+		P.sb.on:SetChecked(d.sbOn); P.sb.on:SetText(d.sbOn and L.DKP_ON or L.DKP_OFF)
+		P.sb.online:SetChecked(d.sbOnline); P.sb.online:SetText(d.sbOnline and L.DKP_ON or L.DKP_OFF)
+		P.sb.ledger:SetText(L["BENCH_LEDGER_" .. d.sbLedger])
+		for _, x in ipairs(P.sb.detail) do x:SetShown(d.sbOn) end
 	end
 	P.summary:SetWidth((showEp or showDk or showSr or showSk) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
 	if showDk then B.RefreshDkpRules(P, d, r, er) end
@@ -3152,6 +3280,7 @@ local function RefreshTabs()
 	B.lootReserveButton:SetShown(B.tab == "loot" and B.lootView == "reserves" and ns.Loot.ReservesOpen())
 	B.lootRulesButton:SetShown(lootOfficer); B.lootCopyButton:SetShown(B.tab == "loot")
 	B.lootHistButton:SetShown(B.tab == "loot" and B.lootView == "history")
+	B.lootBenchButton:SetShown(B.tab == "loot" and B.lootView == "bench" and ns.Standby.CanEdit() and true or false)
 	local skView = B.tab == "loot" and B.lootView == "sk"
 	B.lootSkButton:SetShown(skView and lootOfficer and true or false)
 	B.lootSkListButton:SetShown(skView and ns.SuicideKings.Rules().lists == "two")
@@ -3169,7 +3298,7 @@ local function RefreshTabs()
 	B.lootLiveButton:SetShown(live and true or false)
 	if live then B.lootLiveButton:SetText(ns.LootSession.session and L.BTN_LOOT_SESSION or L.BTN_LOOT_CARD) end
 	if B.tab == "loot" then B.lootCopyButton:ClearAllPoints(); if lootOfficer then B.lootCopyButton:SetPoint("LEFT", B.lootRulesButton, "RIGHT", 6, 0) else B.lootCopyButton:SetPoint("BOTTOMLEFT", 12, 3) end end
-	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "sk" and L.BTN_LOOT_SK or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
+	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "sk" and L.BTN_LOOT_SK or B.lootView == "bench" and L.BTN_LOOT_BENCH or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
 	B.journalPrev:SetShown(journal); B.journalNext:SetShown(journal); B.journalPageText:SetShown(journal)
 	B.goalNew:SetShown(goals and R.IAmOfficer())
 	B.myGoal:SetShown(goals)
@@ -3260,7 +3389,7 @@ function B.Refresh()
 	end
 	if recruit and B.recruitView == "inactive" then B.heading:SetText(L.HEAD_INACTIVE); B.subtitle:SetText(L.SUB_INACTIVE) end
 	if B.tab == "loot" then   -- whose entries, with their balance
-		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or L.SUB_LOOT)
+		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or B.lootView == "bench" and B.BenchSubtitle() or L.SUB_LOOT)
 	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
@@ -3334,7 +3463,7 @@ function B.Refresh()
 		elseif feed then emptyText = L.FEED_EMPTY
 		elseif crafts then emptyText = #ns.Professions.List() > 0 and L.EMPTY_FILTERED or L.CRAFTS_EMPTY
 		elseif B.tab == "loot" and B.lootView == "rules" then emptyText = ""
-		elseif B.tab == "loot" then emptyText = B.lootView == "history" and L.LOOT_HISTORY_EMPTY or B.lootView == "ledger" and L.LOOT_LEDGER_EMPTY or B.lootView == "reserves" and (ns.Loot.ReservesOpen() and L.LOOT_RESERVES_EMPTY or L.LOOT_NO_ROUND_YET) or B.lootView == "sk" and L.SK_EMPTY or L.LOOT_EMPTY
+		elseif B.tab == "loot" then emptyText = B.lootView == "history" and L.LOOT_HISTORY_EMPTY or B.lootView == "ledger" and L.LOOT_LEDGER_EMPTY or B.lootView == "reserves" and (ns.Loot.ReservesOpen() and L.LOOT_RESERVES_EMPTY or L.LOOT_NO_ROUND_YET) or B.lootView == "sk" and L.SK_EMPTY or B.lootView == "bench" and (ns.LootRaid.raid and L.BENCH_EMPTY or L.BENCH_NO_RAID) or L.LOOT_EMPTY
 		elseif wishes then emptyText = L.WISH_EMPTY
 		elseif not IsInGuild() then emptyText = L.NOT_IN_GUILD
 		elseif lfg then emptyText = B.lfgCalendar and L.CAL_EMPTY or B.lfgTogether and L.TOGETHER_EMPTY or B.lfgQuests and L.QH_EMPTY or L.EMPTY_FILTERED   -- every dungeon has a card: empty only when the search hides them all
@@ -3558,3 +3687,4 @@ end)
 ns.Slash("clase", function() B.ShowTab("class") end)
 ns.Slash("class", function() B.ShowTab("class") end)
 ns.On("LM_LOOT_CHANGED", function() ns.Dirty("board") end)
+ns.On("LM_BENCH", function() ns.Dirty("board") end)

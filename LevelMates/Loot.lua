@@ -271,6 +271,8 @@ function LT.NightText(raidId)
 		lines[#lines + 1] = string.format("%s: %s%s%s", ns.ItemInfo(a.i) or ("#" .. a.i), a.to, (a.c or 0) > 0 and (" (" .. a.c .. " " .. unit .. ")") or "", a.b and (" · " .. a.b) or "")
 	end
 	if #lines == 1 then lines[2] = L.LOOT_HISTORY_EMPTY end
+	local bench = ns.Standby and ns.Standby.NightLine(raidId)   -- who was paid as bench (spec 2026-12-08, block 5)
+	if bench then lines[#lines + 1] = bench end
 	return table.concat(lines, "\n")
 end
 -- The raid tonight's text is about: the open one, else the most recent award's.
