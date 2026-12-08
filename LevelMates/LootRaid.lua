@@ -98,7 +98,7 @@ function LR.RulesSummary()
 	out[#out + 1] = string.format(L.LOOT_RULE_QUALITY, L["LOOT_QUALITY_" .. r.quality] or tostring(r.quality))
 	out[#out + 1] = r.timer > 0 and string.format(L.LOOT_RULE_TIMER, r.timer) or L.LOOT_RULE_NO_TIMER
 	out[#out + 1] = r.scope == "raid" and L.LOOT_RULE_SCOPE_RAID or L.LOOT_RULE_SCOPE_GUILD
-	out[#out + 1] = string.format(L.LOOT_RULE_RESERVES, r.reserves)
+	if r.mode == "council" or r.mode == "roll" then out[#out + 1] = string.format(L.LOOT_RULE_RESERVES, r.reserves) end   -- reserves count there (SR+)
 	if (r.mode == "epgp" or r.mode == "dkp") and ns.Standby then out[#out + 1] = ns.Standby.RulesText(r.mode) end   -- the bench (spec 2026-12-08, block 5)
 	if r.mode == "council" or r.mode == "roll" then   -- SR+ (spec 2026-12-07, block 3) goes with these two modes
 		local sr = ns.SrPlus.RulesText()

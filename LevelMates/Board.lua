@@ -721,7 +721,7 @@ local function Build()
 			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll }, { value = "epgp", label = L.LC_MODE_epgp }, { value = "sk", label = L.LC_MODE_sk } }, P.draft.mode,
 				function(v) P.draft.mode = v; B.RefreshLootRules() end)
 		end)
-		label(L.LOOT_RULE_L_RESPONSES, 4, -30)
+		P.rsLabel = label(L.LOOT_RULE_L_RESPONSES, 4, -30)
 		P.rs = {}
 		for i, w in ipairs(ns.LootRaid.RESPONSES) do
 			local chip = W.Chip(rp, L["LS_R_" .. w]); chip:SetPoint("TOPLEFT", 150 + (i - 1) * 76, -26); chip:SetWidth(72)
@@ -736,8 +736,8 @@ local function Build()
 			for _, q in ipairs(ns.LootRaid.QUALITIES) do options[#options + 1] = { value = q, label = L["LOOT_QUALITY_" .. q] } end
 			W.PickMenu(self, L.LOOT_RULE_L_QUALITY, options, P.draft.quality, function(v) P.draft.quality = v; B.RefreshLootRules() end)
 		end)
-		label(L.LOOT_RULE_L_MINBID, 4, -108); P.minBid = box(150, -104, 60, 5)
-		label(L.LOOT_RULE_L_RESERVES, 220, -108); P.reserves = box(320, -104, 60, 2)
+		P.minBidLabel = label(L.LOOT_RULE_L_MINBID, 4, -108); P.minBid = box(150, -104, 60, 5)
+		P.reservesLabel = label(L.LOOT_RULE_L_RESERVES, 220, -108); P.reserves = box(320, -104, 60, 2)
 		label(L.LOOT_RULE_L_TIMER, 4, -134)
 		P.timer = pick(150, -130, 130, function(self)
 			local options = {}
@@ -748,7 +748,7 @@ local function Build()
 		P.scope = pick(150, -156, 160, function(self)
 			W.PickMenu(self, L.LOOT_RULE_L_SCOPE, { { value = "guild", label = L.LOOT_SCOPE_GUILD }, { value = "raid", label = L.LOOT_SCOPE_RAID } }, P.draft.scope, function(v) P.draft.scope = v; B.RefreshLootRules() end)
 		end)
-		label(L.LOOT_RULE_L_VOTERS, 4, -186)
+		P.votersLabel = label(L.LOOT_RULE_L_VOTERS, 4, -186)
 		P.voters = pick(150, -182, 160, function(self)
 			local options = {}
 			for _, v in ipairs(ns.LootRaid.VOTERS) do options[#options + 1] = { value = v, label = L["LOOT_VOTERS_" .. v] } end
@@ -3140,10 +3140,16 @@ function B.RefreshLootRules()
 	P.timer:SetText(d.timer == 0 and L.LOOT_TIMER_NONE or string.format(L.LOOT_TIMER_N, d.timer))
 	P.scope:SetText(d.scope == "raid" and L.LOOT_SCOPE_RAID or L.LOOT_SCOPE_GUILD)
 	P.voters:SetText(L["LOOT_VOTERS_" .. (d.voters or "officers")] or "")
-	P.voters:SetShown(officer and d.mode == "council")
-	for w, chip in pairs(P.rs) do chip:SetChecked(d.responses[w] == true); chip:SetShown(officer and d.mode == "council") end
 	for _, c in ipairs(P.controls) do c:SetShown(officer) end
 	for _, fs in ipairs(P.labels) do fs:SetShown(officer) end
+	-- rows only one mode uses, after the loops above (which show every control and label): the council's answers and
+	-- who votes in council, the minimum bid in DKP with a sealed bid, reserves per person with a roll or the council
+	local council, sealed = officer and d.mode == "council", officer and d.mode == "dkp" and d.pricing ~= "fixed"
+	local reserves = officer and (d.mode == "council" or d.mode == "roll")
+	for w, chip in pairs(P.rs) do chip:SetChecked(d.responses[w] == true); chip:SetShown(council) end
+	P.rsLabel:SetShown(council); P.votersLabel:SetShown(council); P.voters:SetShown(council)
+	P.minBidLabel:SetShown(sealed); P.minBid:SetShown(sealed)
+	P.reservesLabel:SetShown(reserves); P.reserves:SetShown(reserves)
 	P.save:SetShown(officer)
 	P.info:SetChecked(ns.Info.On()); P.info:SetText(ns.Info.On() and L.DKP_ON or L.DKP_OFF)
 	if not P.infoWords:HasFocus() then P.infoWords:SetText(ns.Info.WordsText()) end
