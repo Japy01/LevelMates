@@ -107,6 +107,15 @@ function LR.RulesSummary()
 end
 
 ------------------------------------------------------------------ the raid
+-- A group unit's name as the guild writes it: on Forever UnitName gives the surname where the realm would go, joined
+-- back ("Name Surname", as ns.Me and the war list do). nil when hidden.
+local function unitName(unit)
+	local ok, name, second = pcall(UnitName, unit)
+	if not ok then return nil end
+	name, second = ns.Plain(name), ns.Plain(second)
+	if type(name) ~= "string" or name == "" then return nil end
+	return ns.JoinName(name, type(second) == "string" and second or nil)
+end
 -- Everyone in my group, me first, by their short names.
 local function groupNames()
 	local out, seen = {}, {}
@@ -120,8 +129,20 @@ local function groupNames()
 	add(me())
 	local n = ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0
 	local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
-	for i = 1, n do add(UnitName(prefix .. i)) end
+	for i = 1, n do add(unitName(prefix .. i)) end
 	return out
+end
+-- A name the game gave without its surname (the master loot candidates): the group member it is, with the surname;
+-- else as it came.
+local function fullName(name)
+	name = ns.ShortName(name)
+	local n = ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0
+	local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
+	for i = 1, n do
+		local ok, first = pcall(UnitName, prefix .. i)
+		if ok and ns.Plain(first) == name then return ns.ShortName(unitName(prefix .. i) or name) end
+	end
+	return name
 end
 -- Observe encounters on every officer's client for loot history, but only the
 -- native raid leader may write automated points. An unreadable API grants no authority.
@@ -354,6 +375,7 @@ local function bossNow()
 end
 function LR.BossNow() return bossNow() end
 function LR.GroupNames() return groupNames() end
+function LR.FullName(name) return fullName(name) end
 -- The cost the master looter's window set for a slot before giving it (LootWindow): the award carries it.
 -- share: { zeroSum, askers } from the session, for zero-sum (spec 2026-12-07); sk: the SK list the win goes in
 -- (spec 2026-12-08).
@@ -367,7 +389,8 @@ local function hookGive()   -- GiveMasterLoot runs from the game's own click; it
 	hooked = true
 	hooksecurefunc("GiveMasterLoot", function(slot, index)
 		local ok, name = pcall(GetMasterLootCandidate, slot, index)
-		given[ns.Plain(slot) or 0] = ok and ns.Plain(name) or nil
+		name = ok and ns.Plain(name) or nil
+		given[ns.Plain(slot) or 0] = type(name) == "string" and fullName(name) or nil   -- with the surname, as the roster has it
 	end)
 end
 local function readSlots()

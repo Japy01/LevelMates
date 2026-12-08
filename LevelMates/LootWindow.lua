@@ -44,7 +44,7 @@ local function candidates(slot)
 		for i = 1, 40 do
 			local ok, name = pcall(GetMasterLootCandidate, slot, i)
 			name = ok and ns.Plain(name) or nil
-			if name and name ~= "" then out[#out + 1] = { name = ns.ShortName(name), index = i } end
+			if type(name) == "string" and name ~= "" then out[#out + 1] = { name = LR.FullName(name), index = i } end   -- with the surname
 		end
 	end
 	if #out == 0 then for _, name in ipairs(LR.GroupNames()) do out[#out + 1] = { name = name } end end
