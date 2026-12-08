@@ -82,10 +82,23 @@ function LR.SetRules(r)
 	end
 	return ok
 end
+-- The guild's rules records here (any of them), and the newest one: whose and when. Without any, the defaults show
+-- and the page says the rules have not arrived (a silent default DKP page hid that).
+local RULES_RECORDS = { "lru", "lrx", "lre", "lrd", "lsko", "lsr", "lsb", "lan", "lgs" }
+function LR.RulesBy()
+	local best
+	for _, t in ipairs(RULES_RECORDS) do
+		for _, rec in ipairs(S.List(t)) do if not best or rec.v > best.v then best = rec end end
+	end
+	return best
+end
+function LR.HasRules() return LR.RulesBy() ~= nil end
 -- The rules in sentences, for the page and for whoever asks.
 function LR.RulesSummary()
 	local r = LR.Rules()
-	local out = { string.format(L.LOOT_RULE_MODE, L["LC_MODE_" .. r.mode] or r.mode) }
+	local by = LR.RulesBy()
+	local out = { by and string.format(L.LOOT_RULES_BY, by.o, date("%d/%m/%Y", by.v)) or L.LOOT_RULES_MISSING }
+	out[#out + 1] = string.format(L.LOOT_RULE_MODE, L["LC_MODE_" .. r.mode] or r.mode)
 	if r.mode == "council" then
 		local names = {}
 		for _, w in ipairs(LR.RESPONSES) do if r.responses[w] then names[#names + 1] = L["LS_R_" .. w] end end

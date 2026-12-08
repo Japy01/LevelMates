@@ -752,6 +752,14 @@ local function Build()
 			W.PickMenu(self, L.LOOT_RULE_L_ANNOUNCE, options, P.draft.announce, function(v) P.draft.announce = v; B.RefreshLootRules() end)
 		end)
 		ns.Skin.Tip(P.announce, L.TIP_LOOT_ANNOUNCE)
+		-- officers: ask the guild to compare rules and points (once every 5 minutes), and the ranks that count as officers
+		P.resend = pick(320, -156, 140, function()
+			local ok, wait = ns.Sync.AskHellos()
+			ns.Say(ok and L.RESEND_DONE or string.format(L.RESEND_WAIT, math.ceil(wait or 0)))
+		end)
+		P.resend:SetText(L.BTN_RESEND_RULES); ns.Skin.Tip(P.resend, L.TIP_RESEND_RULES)
+		P.officerRanks = pick(320, -182, 140, function(self) B.OfficerRanksMenu(self) end)
+		P.officerRanks:SetText(L.BTN_OFFICER_RANKS); ns.Skin.Tip(P.officerRanks, L.TIP_OFFICER_RANKS)
 		label(L.LOOT_RULE_L_SCOPE, 4, -160)
 		P.scope = pick(150, -156, 160, function(self)
 			W.PickMenu(self, L.LOOT_RULE_L_SCOPE, { { value = "guild", label = L.LOOT_SCOPE_GUILD }, { value = "raid", label = L.LOOT_SCOPE_RAID } }, P.draft.scope, function(v) P.draft.scope = v; B.RefreshLootRules() end)
@@ -3120,6 +3128,33 @@ function B.RefreshSrRules(P, d, er)
 	local grace = d.srOn and d.srMiss ~= "keep"
 	P.sr.graceLabel:SetShown(grace); P.sr.grace:SetShown(grace)
 end
+-- The ranks that count as officers in the addon (Officers.lua), from the Rules page: the guild's ranks below the guild
+-- master, ticked when listed; those the game already gives officer permissions are marked and cannot be untied here.
+function B.OfficerRanksMenu(owner)
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(L.OFFICER_RANKS_TITLE)
+		local changed = R.OfficersChangedText()
+		if changed ~= "" then root:CreateTitle(changed) end
+		local names = R.RankNames()
+		local top = 0
+		for i in pairs(names) do if i > top then top = i end end
+		for i = 2, top do
+			if names[i] then
+				local game = R.RankHasOfficerFlags(i)
+				local on = game or R.RankListed(i)
+				root:CreateButton((on and "[x] " or "[  ] ") .. names[i] .. (game and L.OFFICER_RANK_GAME or ""), function()
+					if game then return end
+					local list = {}
+					for _, o in ipairs(R.OfficerRanks()) do if o ~= i then list[#list + 1] = o end end
+					if not R.RankListed(i) then list[#list + 1] = i end
+					R.SetOfficerRanks(list)
+					B.RefreshLootRules()
+				end)
+			end
+		end
+	end)
+end
 -- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
 function B.RefreshLootRules()
 	local P, LR = B.lootRules, ns.LootRaid
@@ -3410,6 +3445,8 @@ function B.Refresh()
 	if B.tab == "loot" then   -- whose entries, with their balance
 		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or B.lootView == "bench" and B.BenchSubtitle() or L.SUB_LOOT)
 	end
+	-- the guild's rules not here yet: said where the points would show, not a silent empty page
+	if B.tab == "loot" and (B.lootView or "standings") == "standings" and not ns.LootRaid.HasRules() then B.subtitle:SetText(L.LOOT_RULES_MISSING) end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
 	if guildSub then   -- the sub-section buttons take the subtitle's line: the subtitle goes right of the heading, one line, cut if long

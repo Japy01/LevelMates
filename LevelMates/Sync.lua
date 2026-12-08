@@ -611,6 +611,28 @@ C.OnMessage("hi", function(f, name)
 		for _, t in ipairs(later) do answer(t, name) end
 	end)
 end)
+-- An officer asks every guildmate online to say hello (hq, a kind of its own; older clients ignore it): each compares
+-- summaries as at login, and whoever lacks the rules or points gets them by the usual catch-up (Rules page, "Resend
+-- rules and points"). Once every S.ASK_GAP from each officer, and a guildmate answers at most once in that time, a few
+-- seconds later (not all at once), never inside an instance.
+S.ASK_GAP = 300
+C.SCHEMA.hq = {}; C.REQUIRED.hq = {}
+local askedHellos, heardAsk = -math.huge, -math.huge
+function S.AskHellos()
+	if not R.IAmOfficer() then return false, 0 end
+	local wait = S.ASK_GAP - (GetTime() - askedHellos)
+	if wait > 0 then return false, wait end
+	if not C.Send("hq", {}, "normal") then return false, 0 end
+	askedHellos = GetTime()
+	return true
+end
+C.OnMessage("hq", function(_, name, _, channel)
+	if channel == "WHISPER" or not R.IsOfficer(name) or (IsInInstance and IsInInstance()) then return end
+	if GetTime() - heardAsk < S.ASK_GAP then return end
+	heardAsk = GetTime()
+	local guild = ns.GuildKey()
+	C_Timer.After(1 + math.random() * 9, function() if guild == ns.GuildKey() then S.Hello() end end)
+end)
 local asked = {}
 local claimedForMe = {}   -- [type] = { at, name }: the last claim to hand me a catch-up of it (the lowest name of a burst)
 C.OnMessage("hc", function(f, name)
