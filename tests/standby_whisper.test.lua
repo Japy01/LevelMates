@@ -131,6 +131,17 @@ n = replies()
 whisper("!suplente", "Paco")
 assert(replies() == n, "not an officer: nothing")
 STUB.iAmOfficer = true; STUB.guildRoles = { Tester = 2 }; R.InvalidateGuildRoster()
+-- in a raid group I do not lead: my list would never pay, so nobody is added and the reply names the leader
+IsInRaid = function() return true end; STUB.groupSize = 3
+UnitIsGroupLeader = function(unit) return unit == "raid2" end
+STUB.Advance(61); n = replies()
+whisper("!suplente", "Paco")
+assert(not SB.Has("Paco") and replies() == n + 1 and last().msg == string.format(L.BENCH_REPLY_NOTLEADER, ns.TITLE, "Mario"), "not the leader: " .. tostring(last().msg))
+UnitIsGroupLeader = function() return false end   -- the leader cannot be read: the reply without a name
+STUB.Advance(61); n = replies()
+whisper("!suplente", "Paco")
+assert(not SB.Has("Paco") and replies() == n + 1 and last().msg == string.format(L.BENCH_REPLY_NOTLEADER_ANY, ns.TITLE), "no leader known: " .. tostring(last().msg))
+LR.Stop(); IsInRaid = function() return false end; STUB.groupSize = 0
 -- /lm suplente
 SlashCmdList.LEVELMATES("suplente off")
 assert(not SB.On(), "/lm suplente off")

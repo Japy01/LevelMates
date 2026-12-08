@@ -11,7 +11,7 @@ local KEYS = { "BENCH_REASON", "BENCH_ATT_REASON", "BENCH_RULE_OFF", "BENCH_RULE
 	"BENCH_ADD_PROMPT", "BENCH_ADDED", "BENCH_CLEARED", "BENCH_ADD_BAD_name", "BENCH_ADD_BAD_group", "BENCH_ADD_BAD_full", "BENCH_ADD_BAD_officer", "BENCH_ADD_BAD_raid",
 	"BENCH_RULES_HEAD", "BENCH_L_ON", "BENCH_L_ONLINE", "BENCH_L_BOSS", "BENCH_L_ATT", "BENCH_L_LEDGER", "BENCH_LEDGER_ep", "BENCH_LEDGER_both", "TIP_BENCH_RULES", "TIP_BENCH_ONLINE",
 	"BENCH_L_WHISPER", "TIP_BENCH_WHISPER", "TIP_BENCH_WORDS", "BENCH_STATE_ON", "BENCH_STATE_OFF",
-	"BENCH_REPLY_ON", "BENCH_REPLY_OFF", "BENCH_REPLY_GROUP", "BENCH_REPLY_NORAID", "BENCH_REPLY_FULL" }
+	"BENCH_REPLY_ON", "BENCH_REPLY_OFF", "BENCH_REPLY_GROUP", "BENCH_REPLY_NORAID", "BENCH_REPLY_FULL", "BENCH_REPLY_NOTLEADER", "BENCH_REPLY_NOTLEADER_ANY" }
 local function marks(s) local out = {}; for m in tostring(s):gmatch("%%[sd]") do out[#out + 1] = m end; return table.concat(out) end
 for _, k in ipairs(KEYS) do
 	local en, es = rawget(ns.L, k), ns.LocaleES[k]
@@ -39,8 +39,9 @@ assert(ns.LocaleES.BENCH_REASON:find("^Suplente · ") and ns.LocaleES.BENCH_ATT_
 assert(string.format(ns.LocaleES.BENCH_RULE_SAME, 100, ns.LocaleES.BENCH_RULE_LEDGER_both, ns.LocaleES.BENCH_RULE_ONLINE)
 	== "Los suplentes cobran el 100 % de los puntos por jefe y de asistencia, en EPGP y DKP, si están conectados.", "the summary's sentence")
 assert(string.format(ns.LocaleES.BENCH_REPLY_ON, "Forever Guild", "Núcleo de Magma") == "[Forever Guild] Apuntado como suplente de Núcleo de Magma.", "the reply")
+assert(string.format(ns.LocaleES.BENCH_REPLY_NOTLEADER, "Forever Guild", "Mario") == "[Forever Guild] Solo cuenta la lista del líder de la banda: pídeselo a Mario.", "the reply to an officer who does not lead")
 -- a reply fits in one whisper with a long raid name
-for _, k in ipairs({ "BENCH_REPLY_ON", "BENCH_REPLY_OFF", "BENCH_REPLY_GROUP", "BENCH_REPLY_NORAID", "BENCH_REPLY_FULL" }) do
+for _, k in ipairs({ "BENCH_REPLY_ON", "BENCH_REPLY_OFF", "BENCH_REPLY_GROUP", "BENCH_REPLY_NORAID", "BENCH_REPLY_FULL", "BENCH_REPLY_NOTLEADER", "BENCH_REPLY_NOTLEADER_ANY" }) do
 	for _, t in ipairs({ rawget(ns.L, k), ns.LocaleES[k] }) do assert(#string.format(t, "Forever Guild", string.rep("x", 60)) < 200, "short: " .. k) end
 end
 print("ok")

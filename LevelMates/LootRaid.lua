@@ -451,6 +451,13 @@ end
 function LR.BossNow() return bossNow() end
 function LR.GroupNames() return groupNames() end
 function LR.IsRaidLeader() return isRaidLeader("player") end
+-- The raid's leader by name ("Name Surname"), or nil when no raid unit says it leads.
+function LR.LeaderName()
+	local n = ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0
+	for i = 1, n do
+		if isRaidLeader("raid" .. i) then return unitName("raid" .. i) end
+	end
+end
 function LR.FullName(name) return fullName(name) end
 -- The cost the master looter's window set for a slot before giving it (LootWindow): the award carries it.
 -- share: { zeroSum, askers } from the session, for zero-sum (spec 2026-12-07); sk: the SK list the win goes in

@@ -313,16 +313,21 @@ function SB.Asks(text)
 	for _, w in ipairs(SB.Words()) do if w == first then return "add" end end
 	return nil
 end
+-- In a raid group someone else leads: my list would never pay (the leader's client writes the points).
+local function inRaid() local ok, v = pcall(IsInRaid); return ok and ns.Plain(v) == true end
+function SB.NotLeading() return inRaid() and not ns.LootRaid.IsRaidLeader() end
 -- A guildmate asked (Info.lua checked the setting, that I am an officer, and that they are a guildmate): done at once,
--- whatever the reply waits for. A raid opens for it only while I am in a raid group.
+-- whatever the reply waits for. A raid opens for it only while I am in a raid group; in a raid I do not lead nobody is
+-- added (the reply says whose list counts). Leaving always works.
 function SB.Heard(what, name)
 	if what == "remove" then SB.Remove(name); return end
-	local okR, inRaid = pcall(IsInRaid)
-	SB.Add(name, { how = "whisper", open = okR and ns.Plain(inRaid) == true })
+	if SB.NotLeading() then return end
+	SB.Add(name, { how = "whisper", open = inRaid() })
 end
 -- What the reply says now: "on", "group", "full", "off" or "noraid" (the reply counts once a person every 30 s for
 -- the same answer, so a change of mind is always told).
 function SB.ReplyState(name, what)
+	if what == "add" and not SB.Has(name) and SB.NotLeading() then return "notleader" end
 	local r = raid()
 	if not r then return "noraid" end
 	if SB.Has(name) then return "on" end
@@ -332,7 +337,11 @@ function SB.ReplyState(name, what)
 end
 function SB.ReplyText(name, what)
 	local state, r = SB.ReplyState(name, what), raid()
-	local text = string.format(L["BENCH_REPLY_" .. state:upper()], ns.TITLE, r and r.name or "?")
+	local text
+	if state == "notleader" then
+		local leader = ns.LootRaid.LeaderName()
+		text = leader and string.format(L.BENCH_REPLY_NOTLEADER, ns.TITLE, leader) or string.format(L.BENCH_REPLY_NOTLEADER_ANY, ns.TITLE)
+	else text = string.format(L["BENCH_REPLY_" .. state:upper()], ns.TITLE, r and r.name or "?") end
 	return ns.CutUtf8(text, 255)
 end
 
