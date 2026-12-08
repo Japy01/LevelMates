@@ -6,6 +6,9 @@
 -- the guildmate who asked, by whisper, at most once a person every 30 s and 20 times a minute in all, never in a boss
 -- fight (the reply waits for the fight's end). A whisper reaches one officer only, so two officers never both answer the
 -- same question: no shared "who answers" is needed. Nothing goes on the addon channel.
+-- The bench's "!suplente" (spec 2026-12-08, block 5; Standby.lua) is heard here too and its reply goes out from this
+-- same queue, with the same pace and limits: an officer's own setting as well, off by default, its one marked whisper
+-- (the policy test allows only these two).
 local _, ns = ...
 local I = {}
 ns.Info = I
@@ -36,6 +39,7 @@ local function parse(text)
 	end
 	return out, bad
 end
+I.ParseWords = parse   -- the bench's words follow the same rule (Standby.lua)
 function I.Words()
 	local mine = parse(ns.char and ns.char.infoWords)
 	return #mine > 0 and mine or I.WORDS
@@ -88,8 +92,8 @@ function I.Text(name)
 end
 
 ------------------------------------------------------------------ the limits and the fight
-local last, recent = {}, {}   -- when each person last got a reply; the moments of the replies in the window
-local waiting = {}            -- replies waiting for a fight's end (or a lockdown): { name, at }, in the order asked
+local last, recent = {}, {}   -- when each person last got a reply (by key: the name, or the bench's name and answer); the moments of the replies in the window
+local waiting = {}            -- replies waiting for a fight's end (or a lockdown): { name, kind, what, at }, in the order asked
 local inFight = false
 -- In a boss fight: between the game's encounter start and end (or while the game says one runs).
 function I.InFight()
@@ -102,22 +106,44 @@ local function prune()
 	for _, t in ipairs(recent) do if GetTime() - t < I.WINDOW then keep[#keep + 1] = t end end
 	recent = keep
 end
--- The reply, when the limits allow: false and why ("person": answered under 30 s ago, "busy": 20 this minute,
--- "chat": the game refused it, a chat lockdown).
-local function reply(name)
-	if last[name] and GetTime() - last[name] < I.PER then return false, "person" end
+-- What a waiting reply counts under for the once-every-30-s rule: !info's, the person; the bench's, the person and the
+-- answer (a change of mind is told). nil: its setting is off now, nothing goes.
+local function keyOf(w)
+	if w.kind == "bench" then
+		local SB = ns.Standby
+		if not SB.On() then return nil end
+		return "bench:" .. w.name .. ":" .. SB.ReplyState(w.name, w.what)
+	end
+	if not I.On() then return nil end
+	return w.name
+end
+-- The reply, when the limits allow: false and why ("off": its setting went off, "person": the same answer under 30 s
+-- ago, "busy": 20 this minute, "chat": the game refused it, a chat lockdown).
+local function reply(w)
+	local key = keyOf(w)
+	if not key then return false, "off" end
+	if last[key] and GetTime() - last[key] < I.PER then return false, "person" end
 	prune()
 	if #recent >= I.MAX then return false, "busy" end
-	local text = I.Text(name)
-	-- policy: !info opt-in reply (an officer's own setting, off by default; a whisper to the guildmate who asked)
-	if not ns.SendChat(text, "WHISPER", nil, name) then return false, "chat" end
-	last[name] = GetTime()
+	local sent
+	if w.kind == "bench" then
+		local text = ns.Standby.ReplyText(w.name, w.what)
+		-- policy: !suplente opt-in reply (an officer's own setting, off by default; a whisper to the guildmate who asked)
+		sent = ns.SendChat(text, "WHISPER", nil, w.name)
+	else
+		local text = I.Text(w.name)
+		-- policy: !info opt-in reply (an officer's own setting, off by default; a whisper to the guildmate who asked)
+		sent = ns.SendChat(text, "WHISPER", nil, w.name)
+	end
+	if not sent then return false, "chat" end
+	last[key] = GetTime()
 	recent[#recent + 1] = GetTime()
 	return true
 end
-local function wait(name)
-	for _, w in ipairs(waiting) do if w.name == name then return end end
-	waiting[#waiting + 1] = { name = name, at = GetTime() }
+-- One waiting reply a person and kind: asked again, the bench's keeps the latest request.
+local function wait(name, kind, what)
+	for _, w in ipairs(waiting) do if w.name == name and w.kind == kind then w.what = what; return end end
+	waiting[#waiting + 1] = { name = name, kind = kind, what = what, at = GetTime() }
 end
 -- The questions go out one at a time, I.PACE apart, in the order asked: one at once when nothing went for a while, the
 -- rest from a timer. Over the minute's 20 they wait for room; a lockdown, a moment; a person answered meanwhile is not
@@ -129,24 +155,28 @@ local function later(seconds)
 	C_Timer.After(math.max(0.05, seconds), function() pending = false; I.Flush() end)
 end
 function I.Flush()
-	if I.InFight() or not (I.On() and officer()) then return end
+	if I.InFight() or not officer() then return end
 	while #waiting > 0 and GetTime() - waiting[1].at >= I.HOLD do table.remove(waiting, 1) end
 	if #waiting == 0 then return end
 	if GetTime() < nextAt then later(nextAt - GetTime()); return end
-	local ok, why = reply(waiting[1].name)
-	if ok or why == "person" then table.remove(waiting, 1); if ok then nextAt = GetTime() + I.PACE end
+	local ok, why = reply(waiting[1])
+	if ok or why == "person" or why == "off" then table.remove(waiting, 1); if ok then nextAt = GetTime() + I.PACE end
 	elseif why == "busy" then later(I.WINDOW - (GetTime() - recent[1])); return
 	else later(10); return end   -- the chat refused it: a moment later
 	if #waiting > 0 then later(math.max(0, nextAt - GetTime())) end
 end
--- A whisper heard: off, not an officer, not one of the words, myself, a stranger: nothing.
+-- A whisper heard: off, not an officer, not one of the words, myself, a stranger: nothing. The bench's words first
+-- (when that setting is on): the list changes at once, the reply waits its turn.
 function I.Heard(text, sender)
 	text, sender = ns.Plain(text), ns.Plain(sender)   -- a secret (an encounter's lockdown) cannot be read: nothing
 	if type(text) ~= "string" or type(sender) ~= "string" then return end
-	if not (I.On() and officer() and I.Asks(text)) then return end
+	if not officer() then return end
+	local SB = ns.Standby
+	local bench = SB and SB.On() and SB.Asks(text)
+	if not bench and not (I.On() and I.Asks(text)) then return end
 	local name = ns.ShortName(sender)
 	if name == ns.Me() or not R.IsGuildmate(name) then return end
-	wait(name)
+	if bench then SB.Heard(bench, name); wait(name, "bench", bench) else wait(name, "info") end
 	I.Flush()
 end
 

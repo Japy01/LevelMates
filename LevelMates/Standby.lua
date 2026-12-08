@@ -267,6 +267,87 @@ function SB.Text()
 	return table.concat(lines, "\n")
 end
 
+------------------------------------------------------------------ "!suplente" by whisper
+-- The officer's own setting (per character and guild, never a board record), off by default; Info.lua hears the
+-- whisper (SB.Asks, SB.Heard) and sends the reply from its paced queue (SB.ReplyState, SB.ReplyText).
+SB.WORDS = { "!suplente", "!bench" }
+function SB.On()
+	local k = ns.GuildKey()
+	return ns.char ~= nil and k ~= "?" and ns.char.benchReply == k
+end
+function SB.SetOn(on) if ns.char then ns.char.benchReply = on and ns.GuildKey() or nil end end
+local function parse(text) return ns.Info.ParseWords(text) end
+-- The words that put someone on the list: the officer's (ns.char.benchWords), else the defaults.
+function SB.Words()
+	local mine = parse(ns.char and ns.char.benchWords)
+	return #mine > 0 and mine or SB.WORDS
+end
+-- The words that take someone off: the officer's (ns.char.benchOffWords), else each word with "no" after its sign
+-- ("!suplente" -> "!nosuplente").
+function SB.OffWords()
+	local mine = parse(ns.char and ns.char.benchOffWords)
+	if #mine > 0 then return mine end
+	local out = {}
+	for _, w in ipairs(SB.Words()) do out[#out + 1] = w:sub(1, 1) .. "no" .. w:sub(2) end
+	return out
+end
+function SB.WordsText() return table.concat(SB.Words(), " ") end
+function SB.OffWordsText() return table.concat(SB.OffWords(), " ") end
+-- Empty: the defaults. A word without a sign is refused and said; nothing usable left: as they were.
+local function setWords(field, text)
+	if not ns.char then return false end
+	local words, bad = parse(text)
+	if #bad > 0 then ns.Say(L.INFO_WORDS_BAD, table.concat(bad, " ")) end
+	if #words == 0 and #bad > 0 then return false end
+	ns.char[field] = #words > 0 and table.concat(words, " ") or nil
+	return true
+end
+function SB.SetWords(text) return setWords("benchWords", text) end
+function SB.SetOffWords(text) return setWords("benchOffWords", text) end
+-- What a whisper asks: "add", "remove" or nil (its first word, any case).
+function SB.Asks(text)
+	local first = tostring(text or ""):match("^%s*(%S+)")
+	if not first then return nil end
+	first = first:lower()
+	for _, w in ipairs(SB.OffWords()) do if w == first then return "remove" end end
+	for _, w in ipairs(SB.Words()) do if w == first then return "add" end end
+	return nil
+end
+-- A guildmate asked (Info.lua checked the setting, that I am an officer, and that they are a guildmate): done at once,
+-- whatever the reply waits for. A raid opens for it only while I am in a raid group.
+function SB.Heard(what, name)
+	if what == "remove" then SB.Remove(name); return end
+	local okR, inRaid = pcall(IsInRaid)
+	SB.Add(name, { how = "whisper", open = okR and ns.Plain(inRaid) == true })
+end
+-- What the reply says now: "on", "group", "full", "off" or "noraid" (the reply counts once a person every 30 s for
+-- the same answer, so a change of mind is always told).
+function SB.ReplyState(name, what)
+	local r = raid()
+	if not r then return "noraid" end
+	if SB.Has(name) then return "on" end
+	if SB.InGroup(name) then return "group" end
+	if what == "add" and SB.Count() >= SB.MAX then return "full" end
+	return "off"
+end
+function SB.ReplyText(name, what)
+	local state, r = SB.ReplyState(name, what), raid()
+	local text = string.format(L["BENCH_REPLY_" .. state:upper()], ns.TITLE, r and r.name or "?")
+	return ns.CutUtf8(text, 255)
+end
+
+-- /lm suplente [on|off|palabras <words>|salir <words>]: the whisper setting from chat (officers).
+ns.Slash("suplente", function(rest)
+	if not officer() then ns.Chat(L.LOOT_NOT_OFFICER); return end
+	local cmd, args = strtrim(tostring(rest or "")):match("^(%S*)%s*(.-)$")
+	cmd = (cmd or ""):lower()
+	if cmd == "on" or cmd == "si" or cmd == "sí" then SB.SetOn(true)
+	elseif cmd == "off" or cmd == "no" then SB.SetOn(false)
+	elseif cmd == "palabras" or cmd == "words" then SB.SetWords(args)
+	elseif cmd == "salir" or cmd == "leave" then SB.SetOffWords(args) end
+	ns.Chat(SB.On() and L.BENCH_STATE_ON or L.BENCH_STATE_OFF, SB.WordsText(), SB.OffWordsText())
+end)
+
 ------------------------------------------------------------------ events
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("GROUP_ROSTER_UPDATE")
