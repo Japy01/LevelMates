@@ -20,6 +20,13 @@ const WAR_CHAT = /\bns\.SendChat\s*\(/;
 const INFO_FILE = 'Info.lua';
 const INFO_MARKS = /policy: !info opt-in reply|policy: !suplente opt-in reply/;
 const NO_CHAT_FILES = new Set(['Standby.lua']);
+// The raid's loot announcements (0.12.1; README, "Inside raids"): an officer setting on the Rules page ("Announce":
+// raid by default, a raid warning, the guild, or "No", which turns it off) has the raid leader's client say each boss's
+// points and the master looter's each item given, from a timer after the fight, without a click. So: every chat send
+// in LootAnnounce.lua sits right under the line "policy: loot announce (officer setting)" and is never a whisper, the
+// file hears no whispers, and that marker is in no other file (tests/policy_announce.test.mjs breaks each of these).
+const ANNOUNCE_FILE = 'LootAnnounce.lua';
+const ANNOUNCE_MARK = /policy: loot announce \(officer setting\)/;
 const ANY_CHAT = /\bns\.SendChat\s*\(|\bSendChatMessage\b/;
 let bad = 0;
 // every .lua of the addon, subfolders too (Locales/), as paths relative to it ("WarDeath.lua", "Locales/enUS.lua")
@@ -29,8 +36,11 @@ for (const f of luaFiles()) {
   const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/);
   const hearsWhispers = lines.some(l => /CHAT_MSG_WHISPER/.test(l));
   lines.forEach((line, i) => {
+    if (ANNOUNCE_MARK.test(line) && f !== ANNOUNCE_FILE) { bad++; console.error(`${f}:${i + 1}: the loot announce marker outside ${ANNOUNCE_FILE}: ${line.trim()}`); }
     if (ANY_CHAT.test(line) && !/^\s*--/.test(line)) {
-      if (f === INFO_FILE) {
+      if (f === ANNOUNCE_FILE) {
+        if (hearsWhispers || /"WHISPER"/.test(line) || !ANNOUNCE_MARK.test(lines[i - 1] || '')) { bad++; console.error(`${f}:${i + 1}: the loot announcements send only their marked lines, never a whisper: ${line.trim()}`); }
+      } else if (f === INFO_FILE) {
         if (!/"WHISPER"/.test(line) || !INFO_MARKS.test(lines[i - 1] || '')) { bad++; console.error(`${f}:${i + 1}: !info and !suplente send only their marked whispers: ${line.trim()}`); }
       } else if (NO_CHAT_FILES.has(f)) { bad++; console.error(`${f}:${i + 1}: the bench sends no chat (its reply is Info.lua's): ${line.trim()}`); }
       else if (hearsWhispers) { bad++; console.error(`${f}:${i + 1}: chat from a file that hears whispers (only Info.lua's opt-in reply may): ${line.trim()}`); }

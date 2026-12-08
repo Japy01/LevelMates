@@ -744,6 +744,14 @@ local function Build()
 			for _, t in ipairs(ns.LootRaid.TIMERS) do options[#options + 1] = { value = t, label = t == 0 and L.LOOT_TIMER_NONE or string.format(L.LOOT_TIMER_N, t) } end
 			W.PickMenu(self, L.LOOT_RULE_L_TIMER, options, P.draft.timer, function(v) P.draft.timer = v; B.RefreshLootRules() end)
 		end)
+		-- the leader's chat lines (0.12.1), beside the timer: where they go, or no
+		P.announceLabel = label(L.LOOT_RULE_L_ANNOUNCE, 290, -138)
+		P.announce = pick(360, -134, 100, function(self)
+			local options = {}
+			for _, c in ipairs(ns.LootAnnounce.CHANNELS) do options[#options + 1] = { value = c, label = L["LOOT_ANNOUNCE_" .. c] } end
+			W.PickMenu(self, L.LOOT_RULE_L_ANNOUNCE, options, P.draft.announce, function(v) P.draft.announce = v; B.RefreshLootRules() end)
+		end)
+		ns.Skin.Tip(P.announce, L.TIP_LOOT_ANNOUNCE)
 		label(L.LOOT_RULE_L_SCOPE, 4, -160)
 		P.scope = pick(150, -156, 160, function(self)
 			W.PickMenu(self, L.LOOT_RULE_L_SCOPE, { { value = "guild", label = L.LOOT_SCOPE_GUILD }, { value = "raid", label = L.LOOT_SCOPE_RAID } }, P.draft.scope, function(v) P.draft.scope = v; B.RefreshLootRules() end)
@@ -783,6 +791,7 @@ local function Build()
 			if P.draft.mode == "epgp" or P.draft.mode == "dkp" then   -- the bench (spec 2026-12-08, block 5) goes with these two
 				ns.Standby.SetRules({ on = P.draft.sbOn, boss = tonumber(P.sb.boss:GetText()), att = tonumber(P.sb.att:GetText()), ledger = P.draft.sbLedger, online = P.draft.sbOnline })
 			end
+			if P.draft.announce and P.draft.announce ~= ns.LootAnnounce.Channel() then ns.LootAnnounce.SetChannel(P.draft.announce) end
 			local dayChanged = before ~= reset()
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
@@ -3119,7 +3128,7 @@ function B.RefreshLootRules()
 	local EP = ns.Epgp
 	local er = EP.Rules()
 	if not P.draft.loaded then
-		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
+		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, announce = ns.LootAnnounce.Channel(), weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
 		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
 		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
 		local dr = ns.DkpRules.Rules()
@@ -3139,6 +3148,7 @@ function B.RefreshLootRules()
 	P.quality:SetText(L["LOOT_QUALITY_" .. d.quality] or tostring(d.quality))
 	P.timer:SetText(d.timer == 0 and L.LOOT_TIMER_NONE or string.format(L.LOOT_TIMER_N, d.timer))
 	P.scope:SetText(d.scope == "raid" and L.LOOT_SCOPE_RAID or L.LOOT_SCOPE_GUILD)
+	P.announce:SetText(L["LOOT_ANNOUNCE_" .. (d.announce or "raid")] or "")
 	P.voters:SetText(L["LOOT_VOTERS_" .. (d.voters or "officers")] or "")
 	for _, c in ipairs(P.controls) do c:SetShown(officer) end
 	for _, fs in ipairs(P.labels) do fs:SetShown(officer) end

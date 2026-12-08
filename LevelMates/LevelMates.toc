@@ -93,6 +93,7 @@ LootSession.lua
 LootWindow.lua
 LootCard.lua
 LootNotice.lua
+LootAnnounce.lua
 Info.lua
 TalentView.lua
 MateCard.lua

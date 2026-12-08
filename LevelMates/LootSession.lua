@@ -383,6 +383,9 @@ function LS.Awarded(item, to, cost)
 	if not LS.session then return end
 	ns.SrPlus.SpendRolls(item, LS.session)
 	send("lw", { s = LS.session.id, i = item, to = to, c = cost or 0 })
+	local s = LS.session
+	local answer = s.responses[item] and s.responses[item][to]
+	if ns.LootAnnounce then ns.LootAnnounce.Award(s.id .. ":" .. tostring(item) .. ":" .. tostring(to), to, item, cost, s.mode, answer and answer.r) end   -- the chat line (0.12.1)
 end
 function LS.Close()
 	if not LS.session then return end

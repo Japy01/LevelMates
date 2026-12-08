@@ -99,7 +99,8 @@ function LR.RulesSummary()
 	out[#out + 1] = r.timer > 0 and string.format(L.LOOT_RULE_TIMER, r.timer) or L.LOOT_RULE_NO_TIMER
 	out[#out + 1] = r.scope == "raid" and L.LOOT_RULE_SCOPE_RAID or L.LOOT_RULE_SCOPE_GUILD
 	if r.mode == "council" or r.mode == "roll" then out[#out + 1] = string.format(L.LOOT_RULE_RESERVES, r.reserves) end   -- reserves count there (SR+)
-	if (r.mode == "epgp" or r.mode == "dkp") and ns.Standby then out[#out + 1] = ns.Standby.RulesText(r.mode) end   -- the bench (spec 2026-12-08, block 5)
+	if (r.mode == "epgp" or r.mode == "dkp") and ns.Standby then out[#out + 1] = ns.Standby.RulesText(r.mode) end
+	if ns.LootAnnounce then out[#out + 1] = ns.LootAnnounce.RulesText() end   -- the leader's chat lines (0.12.1)   -- the bench (spec 2026-12-08, block 5)
 	if r.mode == "council" or r.mode == "roll" then   -- SR+ (spec 2026-12-07, block 3) goes with these two modes
 		local sr = ns.SrPlus.RulesText()
 		if sr ~= "" then out[#out + 1] = sr end
@@ -408,6 +409,7 @@ local function awardBench(raidId, boss, present, kind, reason, bench)
 	local names = SB.PayNames(present, bench)
 	if #names == 0 then return end
 	awardOnce(raidId, boss, names, points, kind, ns.CutUtf8(reason, 80), ledger == "ep" and "ep" or nil, true)
+	return points, #names   -- for the announcement
 end
 ns.On("LM_HB_SENT", retryAwards)
 ns.On("LM_ANNOUNCED", retryAwards)
@@ -423,7 +425,8 @@ function LR.Stop()
 		for n in pairs(r.present) do names[#names + 1] = n end
 		table.sort(names)
 		awardOnce(r.id, 0, names, rules.att, "att", string.format(L.LOOT_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())), rules.mode == "epgp" and "ep" or nil)
-		awardBench(r.id, 0, r.present, "att", string.format(L.BENCH_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())), r.bench or {})
+		local bp, bn = awardBench(r.id, 0, r.present, "att", string.format(L.BENCH_ATT_REASON, r.name or "?", date("%d/%m", r.started or time())), r.bench or {})
+		if ns.LootAnnounce then ns.LootAnnounce.Attendance(operationId(r.id, 0), r.name or "?", rules.att, #names, rules.mode, bp, bn) end
 	end
 	ns.Fire("LM_LOOT_RAID")
 	return true
@@ -449,7 +452,8 @@ local function onEncounterEnd(id, name, _, _, success)
 	if rules.boss > 0 and isRaidLeader("player") then
 		local reason = tostring(name or id or "?")
 		awardOnce(r.id, #r.bosses, names, rules.boss, "boss", reason, rules.mode == "epgp" and "ep" or nil)
-		awardBench(r.id, #r.bosses, present, "boss", string.format(L.BENCH_REASON, reason))
+		local bp, bn = awardBench(r.id, #r.bosses, present, "boss", string.format(L.BENCH_REASON, reason))
+		if ns.LootAnnounce then ns.LootAnnounce.Boss(operationId(r.id, #r.bosses), reason, rules.boss, #names, rules.mode, bp, bn) end   -- after the fight
 	end
 	ns.Fire("LM_LOOT_RAID")
 end

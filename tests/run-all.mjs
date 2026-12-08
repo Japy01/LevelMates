@@ -13,4 +13,5 @@ const r1 = spawnSync('node', ['tests/policy.test.mjs'], { stdio: 'inherit' }); i
 const r2 = spawnSync('node', ['tests/policy_deathrecap.test.mjs'], { stdio: 'inherit' }); if (r2.status) fail++;
 const r3 = spawnSync('node', ['tests/policy_warchat.test.mjs'], { stdio: 'inherit' }); if (r3.status) fail++;
 const r4 = spawnSync('node', ['tests/policy_bench.test.mjs'], { stdio: 'inherit' }); if (r4.status) fail++;
+const r5 = spawnSync('node', ['tests/policy_announce.test.mjs'], { stdio: 'inherit' }); if (r5.status) fail++;
 process.exit(fail ? 1 : 0);
