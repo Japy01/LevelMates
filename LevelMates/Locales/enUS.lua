@@ -431,12 +431,11 @@ L.WN_TITLE = "%s %s: what's new"; L.WN_OPEN = "Open the book"; L.WN_OPTIONS = "O
 L.WN_WELCOME = "Welcome to Forever Guild, your guild's book. See who is online and where, dungeon groups, goals, wishes and gifts, professions, raid loot and the guild chat, all in one window. Those with the addon show in more detail; everyone else shows too. Options chooses what you share."
 L.WN_NEWS = {
 	"0.12.1: inside a raid, points and loot reach everyone in the raid at once; the rest of the guild gets them when the raid leaves the instance.",
-	"The Rules page shows only what the chosen mode uses.",
-	"Raid loot: new EPGP mode (EP for bosses and attendance, GP for items, EP/GP priority and a weekly decay). Everything is set in Guild > Loot > Rules.",
-	"DKP: sealed bids or a fixed price (most points, a roll or the master decides), zero-sum and a weekly decay.",
-	"SR+ reserves: each time you reserve the same item and don't get it, your roll gets a bonus. Reserve before the night's first loot.",
-	"New Suicide Kings mode: one or two lists; the winner drops to the bottom. \"SK list\" view in Loot.",
-	"Bench: players waiting outside the raid get a percent of the points. Rolls the master didn't see show a \"?\".",
+	"The loot card shows the item's description, its level, whether you can use it, your points and the master's prices.",
+	"A notice when you receive points or items; the raid leader announces bosses and items in raid chat (Rules > Announce). A cleaner Rules page per mode.",
+	"Raid loot: EPGP mode (EP for bosses and attendance, GP for items, EP/GP priority and a weekly decay), in Guild > Loot > Rules.",
+	"DKP with sealed bids or a fixed price, zero-sum and a weekly decay; SR+ reserves (a bonus for constancy).",
+	"Suicide Kings mode (one or two lists) and bench points.",
 }
 L.GC_DISCORD_LINE = "%s |cff888888wrote from Discord (the text shows only in the game's chat)|r"
 L.RECRUIT_EVERY = "every %d min"; L.NOTICE_SWITCH = "A notice in guild chat, by itself"; L.NOTICE_EVERY_TITLE = "How often, the notice"; L.NOTICE_LAST = "Last said %s ago (%s)"; L.NOTICE_NONE = "Not said yet"; L.NOTICE_EMPTY = "Nothing to say: the chosen text is empty"

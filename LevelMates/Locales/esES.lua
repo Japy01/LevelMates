@@ -432,12 +432,11 @@ L.WN_TITLE = "%s %s: novedades"; L.WN_OPEN = "Abrir el libro"; L.WN_OPTIONS = "O
 L.WN_WELCOME = "Bienvenido a Forever Guild, el libro de tu hermandad. Verás quién está conectado y dónde, grupos para mazmorras, metas, deseos y regalos, oficios, el botín de banda y el chat de hermandad, todo en una ventana. Quien tenga el addon sale con más detalle; los demás salen igualmente. En Opciones eliges qué compartes."
 L.WN_NEWS = {
 	"0.12.1: dentro de la banda, los puntos y el botín llegan al momento a todos los de la banda; al resto de la hermandad, cuando la banda sale de la instancia.",
-	"La página de Reglas enseña solo lo que usa el modo elegido.",
-	"Botín de banda: nuevo modo EPGP (EP por jefe y asistencia, GP por objeto, prioridad EP/GP y bajada semanal). Todo se configura en Hermandad > Botín > Reglas.",
-	"DKP: puja secreta o precio fijo (gana más saldo, tirada o el maestro), suma cero y bajada semanal.",
-	"Reservas con SR+: cada vez que reservas lo mismo sin que te toque, tu tirada suma bonus. Reserva antes del primer botín de la noche.",
-	"Nuevo modo Suicide Kings: una o dos listas; el ganador baja al fondo. Vista «Lista SK» en Botín.",
-	"Suplentes: los que esperan fuera de la banda cobran un % de los puntos. Las tiradas que el maestro no ve salen con «?».",
+	"La tarjeta de botín enseña la descripción del objeto, su nivel, si puedes usarlo, tus puntos y los precios del maestro.",
+	"Un aviso cuando recibes puntos u objetos; el líder anuncia jefes y objetos en el chat de banda (Reglas > Anunciar). Reglas más limpias por modo.",
+	"Botín de banda: modo EPGP (EP por jefe y asistencia, GP por objeto, prioridad EP/GP y bajada semanal), en Hermandad > Botín > Reglas.",
+	"DKP con puja secreta o precio fijo, suma cero y bajada semanal; reservas con SR+ (bonus por constancia).",
+	"Modo Suicide Kings (una o dos listas) y puntos para suplentes.",
 }
 L.GC_DISCORD_LINE = "%s |cff888888escribió desde Discord (el texto solo sale en el chat del juego)|r"
 L.RECRUIT_EVERY = "cada %d min"; L.NOTICE_SWITCH = "Aviso solo en el chat de la hermandad"; L.NOTICE_EVERY_TITLE = "Cada cuánto, el aviso"; L.NOTICE_LAST = "Último aviso: hace %s (%s)"; L.NOTICE_NONE = "Aún no ha salido ningún aviso"; L.NOTICE_EMPTY = "No hay nada que decir: el texto elegido está vacío"
