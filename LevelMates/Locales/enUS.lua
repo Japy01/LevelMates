@@ -720,3 +720,6 @@ L.INFO_STATE_ON = "Answering !info by whisper: on. Words: %s."; L.INFO_STATE_OFF
 L.INFO_L_ON = "Answer !info (yours)"
 L.TIP_INFO = "Your own setting, off by default: guildmates who whisper you one of these words get their points back in one whisper (at most once every 30 s each, 20 a minute, never in a boss fight)."
 L.TIP_INFO_WORDS = "The words that ask, separated by spaces (Enter saves; empty: !info !dkp !ep !sk)."
+L.SK_RESET_WAIT = "The SK list is still arriving from a guildmate: reset it in a moment."
+L.SK_SNAPSHOT_DONE = "The SK list was saved as it stands (once a year, before its oldest moves expire): nobody moved."
+L.SK_SNAPSHOT_HEARD = "%s's addon saved the SK list as it stands (once a year, before its oldest moves expire): nobody moved."

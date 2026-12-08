@@ -721,3 +721,6 @@ L.INFO_STATE_ON = "Responder a !info por susurro: activado. Palabras: %s."; L.IN
 L.INFO_L_ON = "Responder a !info (tuyo)"
 L.TIP_INFO = "Ajuste tuyo, desactivado por defecto: a quien de la hermandad te susurre una de estas palabras le contestas sus puntos en un susurro (como mucho una vez cada 30 s por persona, 20 por minuto, nunca en combate de jefe)."
 L.TIP_INFO_WORDS = "Las palabras que preguntan, separadas por espacios (Intro guarda; vacío: !info !dkp !ep !sk)."
+L.SK_RESET_WAIT = "La lista SK aún está llegando de un compañero: reiníciala dentro de un momento."
+L.SK_SNAPSHOT_DONE = "Se ha guardado la lista SK tal como está (una vez al año, antes de que caduquen sus movimientos más viejos): nadie se mueve."
+L.SK_SNAPSHOT_HEARD = "El addon de %s ha guardado la lista SK tal como está (una vez al año, antes de que caduquen sus movimientos más viejos): nadie se mueve."

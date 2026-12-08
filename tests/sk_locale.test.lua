@@ -11,7 +11,7 @@ local KEYS = { "LC_MODE_sk", "LW_HEAD_SK", "BTN_LOOT_SK", "COL_SK_POS", "COL_SK_
 	"SK_RESET_CONFIRM_alpha", "SK_RESET_CONFIRM_random", "SK_RESET_CONFIRM_current", "SK_RESET_DONE", "SK_MOVE_CONFIRM", "SK_REMOVE_CONFIRM",
 	"SK_ADD_PROMPT", "SK_ADDED", "SK_ADD_BAD", "SK_MOVE_PROMPT", "SK_MOVE_BAD",
 	"SK_RULES_HEAD", "SK_L_LISTS", "SK_L_DROP", "SK_L_NEW", "SK_L_AUTO", "SK_LISTS_one", "SK_LISTS_two", "SK_DROP_all", "SK_DROP_present", "SK_NEW_bottom", "SK_NEW_random",
-	"SK_RULES_NOTE",
+	"SK_RULES_NOTE", "SK_RESET_WAIT", "SK_SNAPSHOT_DONE", "SK_SNAPSHOT_HEARD",
 	"INFO_REPLY", "INFO_DKP", "INFO_EPGP", "INFO_SK", "INFO_SR", "INFO_NOTHING", "INFO_STATE_ON", "INFO_STATE_OFF", "INFO_L_ON", "TIP_INFO", "TIP_INFO_WORDS" }
 local function marks(s) local out = {}; for m in tostring(s):gmatch("%%[sd]") do out[#out + 1] = m end; return table.concat(out) end
 for _, k in ipairs(KEYS) do

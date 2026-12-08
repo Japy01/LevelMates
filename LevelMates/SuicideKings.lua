@@ -32,6 +32,14 @@ local function officer(name) return R.IsOfficer(name) or (name == me() and R.IAm
 local function oneOf(list, v) for _, x in ipairs(list) do if x == v then return v end end end
 local cache, cacheGuild   -- the lists, replayed; dropped whenever a move or a setting changes
 local function changed() cache = nil; ns.Fire("LM_LOOT_CHANGED") end
+-- A move arrived or was written: the lists are replayed on the next read. Another officer's automatic snapshot heard
+-- live (its group starts with y) is told to the officers once.
+local function onMove(rec, _, how)
+	if how == "live" and rec and rec.d and rec.d.k == "reset" and rec.d.q == 1 and tostring(rec.d.g):sub(1, 1) == "y" and officer(me()) then
+		ns.Notice(L.SK_SNAPSHOT_HEARD, rec.o or "?")
+	end
+	changed()
+end
 function K.Invalidate() cache = nil end
 
 S.Define("lsko", { class = "board", life = K.LIFE, writerOwns = true,
@@ -78,7 +86,7 @@ S.Define("lsk", { class = "board", life = K.LIFE, relayMax = 5000,   -- a year o
 		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.k == rec.d.k and f.n == rec.d.n and f.a == rec.d.a and f.g == rec.d.g
 			and tonumber(f.q) == rec.d.q)
 	end,
-	onChange = changed })
+	onChange = onMove })
 C.LONG_HOLD.lsk = true   -- like the loot book: a raid night is longer than an hour
 
 ------------------------------------------------------------------ the rules
@@ -151,9 +159,12 @@ local function replay()
 	end
 	table.sort(moves, before)
 	local lists, last, gen, done = { main = {}, os = {} }, {}, {}, {}
+	local base, firstAdd, newest = {}, nil, nil   -- each list's newest complete reset, the oldest add, the newest move
 	for _, rec in ipairs(moves) do
 		local d = rec.d
+		newest = math.max(newest or d.at, d.at)
 		if d.k == "add" then
+			firstAdd = math.min(firstAdd or d.at, d.at)
 			for _, which in ipairs({ "main", "os" }) do
 				local list = lists[which]
 				if not find(list, d.n) then table.insert(list, d.r == 1 and K.Slot(d.n, which, rec.id, #list) or #list + 1, d.n) end
@@ -185,10 +196,11 @@ local function replay()
 				for _, n in ipairs(names) do if not kept[n] then kept[n] = true; fresh[#fresh + 1] = n end end
 				for _, n in ipairs(lists[d.l]) do if not kept[n] then gen[n] = d.g end end
 				lists[d.l] = fresh
+				base[d.l] = d.at
 			end
 		end
 	end
-	return { main = lists.main, os = lists.os, last = last, gen = gen }
+	return { main = lists.main, os = lists.os, last = last, gen = gen, base = { main = base.main or firstAdd, os = base.os or firstAdd }, newest = newest }
 end
 local function all()
 	if not cache or cacheGuild ~= ns.GuildKey() then cache, cacheGuild = replay(), ns.GuildKey() end
@@ -261,12 +273,21 @@ function K.Parts(names)
 	if cur ~= "" or #parts == 0 then parts[#parts + 1] = cur end
 	return parts
 end
+-- A list's order as reset records of group g at moment at.
+local function writeOrder(which, names, g, at)
+	local parts = K.Parts(names)
+	for q, s in ipairs(parts) do
+		if not put(K.PartId(g, q), { k = "reset", l = which, g = g, q = q, m = #parts, s = s ~= "" and s or nil, at = at }) then return false end
+	end
+	return true
+end
 -- Each list in use back to an order of everyone on them: "alpha" (by name), "random" (seeded from the reset's group,
 -- the same everywhere) or "current" (as it stands: a book a year long starts afresh from here). Returns the group, or
 -- false.
 function K.Reset(how)
 	if not officer(me()) then ns.Say(L.LOOT_NOT_OFFICER); return false end
 	if not oneOf(K.RESETS, how) then return false end
+	if S.CatchingUp("lsk") then ns.Say(L.SK_RESET_WAIT); return false end   -- the list is still arriving: reset what is not here yet
 	local lists = K.Rules().lists == "two" and { "main", "os" } or { "main" }
 	local everyone, seen = {}, {}
 	for _, which in ipairs(lists) do for _, n in ipairs(all()[which]) do if not seen[n] then seen[n] = true; everyone[#everyone + 1] = n end end end
@@ -286,10 +307,7 @@ function K.Reset(how)
 				table.sort(names, function(a, b) if key[a] ~= key[b] then return key[a] < key[b] end; return a < b end)
 			end
 		end
-		local parts = K.Parts(names)
-		for q, s in ipairs(parts) do
-			if not put(K.PartId(g, q), { k = "reset", l = which, g = g, q = q, m = #parts, s = s ~= "" and s or nil, at = at }) then return false end
-		end
+		if not writeOrder(which, names, g, at) then return false end
 	end
 	return first
 end
@@ -336,6 +354,43 @@ function K.Unwon(name, item, award, at)
 	local d = rec and rec.d or {}
 	return put(id, { k = "win", n = name, l = d.l or "main", a = award, i = tonumber(item) or d.i, s = d.s, at = d.at or tonumber(at) or GetServerTime(), x = 1 }) and true or false
 end
+
+------------------------------------------------------------------ the yearly snapshot
+-- Moves live a year, adds and resets too: a list whose order rests on moves older than that would lose its long-standing
+-- members when they expire. So an officer's client writes a reset of both lists as they stand once the newest complete
+-- reset of either (or, without one, the oldest add) is K.SNAPSHOT_AGE old: well before anything expires. Its group comes
+-- from the due date and the list, so two officers with the same records write the same records (and the second finds
+-- them written); it sits right after the newest move (the order it carries already holds every move). Checked K.SETTLE
+-- after entering the world and once a day; never while a catch-up of the list is arriving. Officers get a notice.
+K.SNAPSHOT_AGE, K.SETTLE = 300 * 86400, 300
+function K.SnapshotGroup(day, which) return "y" .. S.OwnerRecordId("sksnap:" .. string.format("%d", day) .. ":" .. which) end
+-- Is it due: an officer, someone on a list, the older base over the age. Returns true and the due day.
+function K.SnapshotDue()
+	if not officer(me()) then return false end
+	local state = all()
+	if #state.main == 0 and #state.os == 0 then return false end
+	local b = math.min(state.base.main or math.huge, state.base.os or math.huge)
+	if b == math.huge or GetServerTime() - b < K.SNAPSHOT_AGE then return false end
+	return true, math.floor((b + K.SNAPSHOT_AGE) / 86400)
+end
+function K.CheckSnapshot()
+	if S.CatchingUp("lsk") then return false end
+	local due, day = K.SnapshotDue()
+	if not due or S.Get("lsk", K.PartId(K.SnapshotGroup(day, "main"), 1)) then return false end
+	local state = all()
+	local at = (state.newest or GetServerTime()) + 1
+	for _, which in ipairs({ "main", "os" }) do
+		local names = {}
+		for i, n in ipairs(state[which]) do names[i] = n end
+		if not writeOrder(which, names, K.SnapshotGroup(day, which), at) then return false end
+	end
+	ns.Notice(L.SK_SNAPSHOT_DONE)
+	return true
+end
+ns.On("LM_WORLD", function()
+	C_Timer.After(K.SETTLE, function() if ns.db then K.CheckSnapshot() end end)
+	ns.Every("skSnapshot", 86400, function() if ns.db then K.CheckSnapshot() end end)
+end)
 
 ------------------------------------------------------------------ automatic entry
 -- An officer's client, in SK with automatic entry on: each guildmate in my raid group who is on no list enters at the
