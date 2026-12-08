@@ -77,3 +77,52 @@ assert.equal(net.run('Cris', 'local _, ns = ...; return ns.Loot.Balance("Eva")')
 assert.equal(net.run('Cris', 'local _, ns = ...; return ns.Loot.Balance("Dani")'), 15, 'the present attendance');
 assert.equal(net.run('Ana', 'local _, ns = ...; return next(ns.char.lootAutomaticAwards) == nil and 1 or 0'), 1, 'nothing left to send');
 console.log('ok the bench attendance is delegated too');
+
+// A bench player swaps into the raid before the leader leaves the instance (the review's case): the leader decided at
+// the kill, so the officer posts Eva's boss-1 bench entry and Dani's present entry (Dani has left the group) once each
+// and acks both; the group as it is when the request arrives refuses neither.
+{
+  const net2 = new Net(names);
+  for (const player of names) {
+    net2.run(player, `local _, ns = ...
+      STUB.guildRoles = { Ana=4, Ben=2, Cris=4, Dani=4, Eva=4 }
+      ns.Roster.InvalidateGuildRoster()
+      if STUB.player.name ~= "Eva" then
+        IsInGroup = function() return true end
+        IsInRaid = function() return true end
+        GetNumGroupMembers = function() return 4 end
+        for i, name in ipairs({"Ana", "Ben", "Cris", "Dani"}) do STUB.units["raid" .. i] = { name = name } end
+        UnitIsGroupLeader = function(unit) return unit == "raid1" or (unit == "player" and STUB.player.name == "Ana") end
+      end`);
+  }
+  net2.advance(35);
+  net2.run('Ben', 'local _, ns = ...; assert(ns.LootRaid.SetRules({ mode = "dkp", boss = 10, att = 5 }))');
+  net2.advance(10);
+  const rid = net2.run('Ana', `local _, ns = ...
+    assert(ns.Standby.Add("Eva") == "Eva")
+    STUB.inInstance = true; STUB.instanceName = "Molten Core"
+    STUB.Fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
+    return ns.char.lootRaid.id`);
+  // Eva swaps in for Dani before leaving the instance
+  for (const player of ['Ana', 'Ben', 'Cris', 'Eva']) {
+    net2.run(player, `local _, ns = ...
+      IsInGroup = function() return true end
+      IsInRaid = function() return true end
+      GetNumGroupMembers = function() return 4 end
+      for i, name in ipairs({"Ana", "Ben", "Cris", "Eva"}) do STUB.units["raid" .. i] = { name = name } end
+      UnitIsGroupLeader = function(unit) return unit == "raid1" or (unit == "player" and STUB.player.name == "Ana") end`);
+  }
+  net2.run('Dani', 'local _, ns = ...; IsInRaid = function() return false end; GetNumGroupMembers = function() return 0 end; STUB.units = {}');
+  net2.run('Ana', 'local _, ns = ...; STUB.Fire("GROUP_ROSTER_UPDATE"); STUB.inInstance = false; ns.Fire("LM_ANNOUNCED")');
+  for (let i = 0; i < 4; i++) { net2.advance(31); net2.run('Ana', 'local _, ns = ...; ns.Fire("LM_ANNOUNCED")'); }
+  net2.advance(10);
+  assert.equal(net2.run('Ben', 'local _, ns = ...; return ns.Loot.Balance("Eva")'), 10, 'Eva: the boss-1 bench entry');
+  assert.equal(net2.run('Ben', 'local _, ns = ...; return ns.Loot.Balance("Dani")'), 10, 'Dani: the present entry, though she left');
+  assert.equal(net2.run('Ben', `local _, ns = ...
+    local n = 0
+    for _, rec in ipairs(ns.Sync.List("lk")) do if rec.d.w == "Eva" or rec.d.w == "Dani" then n = n + 1 end end
+    return n`), 2, 'once each');
+  assert.equal(net2.run('Ana', 'local _, ns = ...; return next(ns.char.lootAutomaticAwards or {}) == nil and 1 or 0'), 1, 'both acked');
+  assert.equal(net2.run('Ben', `local _, ns = ...; return ns.Sync.Get("lk", ns.Loot.OperationId("${rid}:boss:1:bench", "Eva")) and 1 or 0`), 1, 'its bench id');
+  console.log('ok a bench player who swaps in: both entries posted once and acked');
+}

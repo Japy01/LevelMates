@@ -278,7 +278,10 @@ local function applyDelegation(f, sender, names, ledger, bench)
 	return true
 end
 
--- bench: the names are the bench (guildmates outside the group, never the sender), not the group.
+-- bench: the names are the bench (guildmates, never the sender), not the group. The leader chose the names at the kill;
+-- the request often arrives later (out of the instance), when someone on the bench may have swapped in or a present one
+-- left: the group as it is now refuses no name. A present name is someone in my raid or a guildmate; a bench name, a
+-- guildmate (the bench's ids end in ":bench", so they never meet a present one's).
 local function onDelegated(f, sender, channel, ledger, bench)
 	if channel ~= "WHISPER" or not officer() or not R.IsGuildmate(sender) then return end
 	local unit = raidUnit(sender)
@@ -289,8 +292,8 @@ local function onDelegated(f, sender, channel, ledger, bench)
 	for name in f.n:gmatch("[^,]+") do
 		if seen[name] or not validName(name) then return end   -- a name may keep its surname (one space)
 		if bench then
-			if raidUnit(name) or not R.IsGuildmate(name) then return end
-		elseif unit and kind == "boss" and not raidUnit(name) then return end
+			if not R.IsGuildmate(name) then return end
+		elseif unit and kind == "boss" and not raidUnit(name) and not R.IsGuildmate(name) then return end
 		seen[name] = true
 		names[#names + 1] = name
 	end
