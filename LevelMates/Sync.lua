@@ -111,7 +111,7 @@ function S.Define(t, spec)
 	for _, k in ipairs(spec.required or {}) do req[#req + 1] = k end
 	C.REQUIRED[t] = req
 	if spec.group then C.GROUP_KINDS[t] = true end
-	C.OnMessage(t, function(f, name, _, channel) S.Receive(t, f, name, channel == "WHISPER") end)
+	C.OnMessage(t, function(f, name, _, channel) S.Receive(t, f, name, channel == "WHISPER", channel) end)
 end
 
 -- Mine: stored at once, sent (held inside an instance), pending until it really went. data._exp: an earlier end
@@ -168,9 +168,14 @@ local function catchingUp(t) local a = arrived[t]; return a ~= nil and a.changed
 -- Is my copy of a type still incomplete: a catch-up of it arriving, or one that brought me records I lacked less than
 -- S.SETTLE seconds ago (the DKP decay waits for it: it cuts the balances as they are here).
 function S.CatchingUp(t) return catchingUp(t) or arriving(t) end
-function S.Receive(t, f, sender, catchup)
+-- channel: what it came over; on the group's (RAID/PARTY) only the sender's own records count: a real group copy is
+-- always its writer's (toGroup leaves o out), and a relay there would let any guildmate in the raid pass someone
+-- else's word off.
+local function groupChannel(channel) return channel == "RAID" or channel == "PARTY" end
+function S.Receive(t, f, sender, catchup, channel)
 	local spec = types[t]
 	if not spec then return end
+	if groupChannel(channel) and f.o and f.o ~= sender then return end
 	if catchup then note(t) end
 	local owner = f.o or sender
 	if owner ~= sender and spec.class == "personal" then return end   -- personal state only from its owner
@@ -205,6 +210,7 @@ C.REQUIRED.x = { "t", "id", "v", "e" }
 C.OnMessage("x", function(f, sender, _, channel)
 	local spec = types[f.t]
 	if not spec then return end
+	if groupChannel(channel) and f.o and f.o ~= sender then return end   -- only the sender's own, as for records
 	if channel == "WHISPER" then note(f.t) end
 	local owner = f.o or sender
 	if owner ~= sender and spec.class == "personal" then return end
