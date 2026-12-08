@@ -17,6 +17,9 @@ local function build()
 	if f.TitleText then f.TitleText:SetText(L.LC_TITLE) end
 	LC.frame = f
 	LC.from = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); LC.from:SetPoint("TOPLEFT", 12, -26)
+	-- my points in the session's mode (EPGP's PR, the DKP balance, my SK place), one line under it
+	LC.mine = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); LC.mine:SetPoint("TOPLEFT", 12, -40); LC.mine:Hide()
+	f:HookScript("OnHide", function() if LC.tip then LC.tip:Hide() end end)   -- the description goes with the card
 	-- shrink to the title line (the items stay, out of the way of the fight) and back
 	LC.minButton = SK.Button(f)
 	LC.minButton:SetSize(22, 20); LC.minButton:SetText("-")
@@ -38,9 +41,12 @@ local function build()
 		r.link = CreateFrame("Button", nil, r)
 		r.link:SetSize(260, 16); r.link:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, 0)
 		r.link.text = r.link:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.link.text:SetAllPoints(); r.link.text:SetJustifyH("LEFT"); r.link.text:SetWordWrap(false)
-		r.link:SetScript("OnEnter", function(self) if GameTooltip and self.itemLink then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.itemLink); GameTooltip:Show() end end)
-		r.link:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-		r.worn = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.worn:SetPoint("TOPLEFT", r.link, "BOTTOMLEFT", 0, -2); r.worn:SetWidth(260); r.worn:SetJustifyH("LEFT")
+		-- hover: the game's tooltip, unless the card's own already shows the description; click: the card's shows this one
+		r.link:SetScript("OnEnter", function(self) if GameTooltip and r.itemLink and not LC.TipOn() then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(r.itemLink); GameTooltip:Show() end end)   -- the row's link (it was read off the button, which never had one)
+		r.link:SetScript("OnLeave", function() if GameTooltip and not LC.TipOn() then GameTooltip:Hide() end end)
+		r.link:SetScript("OnClick", function() if r.item then LC.tipItem = r.item; LC.ShowTip() end end)
+		-- under the item, below the buttons: unusable (red), its level and slot, what I wear there, who reserved it
+		r.worn = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r.worn:SetPoint("TOPLEFT", r.link, "BOTTOMLEFT", 0, -2); r.worn:SetWidth(390); r.worn:SetJustifyH("LEFT"); r.worn:SetWordWrap(false)
 		r.status = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); r.status:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, -14); r.status:SetWidth(300); r.status:SetJustifyH("LEFT")
 		-- the buttons, right: made for every mode, shown by the mode
 		local function btn(text, w) local b = SK.Button(r); b:SetSize(w, 18); b:SetText(text); b:Hide(); return b end
@@ -107,6 +113,83 @@ function LC.SrRoll(r)
 	LC.Refresh()
 end
 
+------------------------------------------------------------------ the item's description (0.12.1)
+-- A tooltip of the card's own (hovering elsewhere hides GameTooltip, not this one), beside the card on its left, at
+-- 95%, with the two compare tooltips where the client has them; for the item clicked last, else the first still to
+-- answer. A personal option (on by default); off, the description shows on hover only, as before.
+function LC.TipOn() return ns.db ~= nil and ns.db.settings.lootCardTip ~= false end
+local function tipFrame()
+	if LC.tip then return LC.tip end
+	local ok, t = pcall(CreateFrame, "GameTooltip", "LevelMatesLootCardTip", UIParent, "GameTooltipTemplate")
+	if not ok or not t then return nil end
+	t:SetScale(0.95)
+	if t.SetFrameStrata then t:SetFrameStrata("DIALOG") end
+	pcall(function()   -- the compare tooltips: the client's own templates, when it has them
+		t.shoppingTooltips = { CreateFrame("GameTooltip", "LevelMatesLootCardTipShop1", t, "ShoppingTooltipTemplate"), CreateFrame("GameTooltip", "LevelMatesLootCardTipShop2", t, "ShoppingTooltipTemplate") }
+	end)
+	LC.tip = t
+	return t
+end
+local function hideTip() if LC.tip then LC.tip:Hide(); for _, s in ipairs(LC.tip.shoppingTooltips or {}) do s:Hide() end end end
+function LC.ShowTip()
+	local o, f = LS.offer, LC.frame
+	if not (o and f and f:IsShown() and not LC.minimized and LC.TipOn()) then hideTip(); return end
+	local item
+	for _, r in ipairs(LC.Rows()) do if r.item == LC.tipItem then item = r.item end end   -- the one clicked, while on the card
+	if not item then
+		LC.tipItem = nil
+		for _, r in ipairs(LC.Rows()) do if not item and not o.given[r.item] and not o.mine[r.item] then item = r.item end end
+	end
+	if not item then hideTip(); return end
+	local t = tipFrame()
+	if not t then return end
+	local _, link = ns.ItemInfo(item)
+	t:SetOwner(f, "ANCHOR_NONE"); t:ClearAllPoints(); t:SetPoint("TOPRIGHT", f, "TOPLEFT", -4, 0)
+	t:SetHyperlink(link or ("item:" .. item))
+	t:Show()
+	if t.shoppingTooltips and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, t) end
+end
+-- Can I use the item: false when the client's tooltip has a red line (a class, a level, armour I cannot wear); nil
+-- when it cannot tell (nothing said).
+local function isRed(c) return type(c) == "table" and (tonumber(c.r) or 0) > 0.9 and (tonumber(c.g) or 1) < 0.25 and (tonumber(c.b) or 1) < 0.25 end
+function LC.Usable(item)
+	if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
+	local _, link = ns.ItemInfo(item)
+	local ok, data = pcall(C_TooltipInfo.GetHyperlink, link or ("item:" .. item))
+	data = ok and ns.Plain(data) or nil
+	if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+	for i, line in ipairs(data.lines) do
+		if i > 1 and type(line) == "table" and (isRed(line.leftColor) or isRed(line.rightColor)) then return false end   -- line 1 is the name
+	end
+	return true
+end
+-- "level 66 · Head": the item's level and slot (the game's own name for it), what the client knows of them.
+local function itemLine(item)
+	local _, _, _, level, _, _, _, _, equipLoc = ns.ItemInfo(item)
+	local parts = {}
+	level = tonumber(ns.Plain(level))
+	if level and level > 0 then parts[#parts + 1] = string.format(L.LC_ITEM_LEVEL, level) end
+	local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc]
+	if type(slot) == "string" and slot ~= "" then parts[#parts + 1] = slot end
+	return table.concat(parts, " · ")
+end
+-- My points in the session's mode, one line; nil in a mode without points (council, a roll).
+local function mineText(mode)
+	local me = ns.Me()
+	if mode == "epgp" then
+		local EP = ns.Epgp
+		local ep, gp, pr = EP.Of(me)
+		return string.format(L.LC_MY_EPGP, EP.FmtPR(pr), EP.Fmt(ep), EP.Fmt(gp))
+	elseif mode == "dkp" or mode == "dkpfix" then
+		return string.format(L.LC_MY_DKP, (LT.Balance(me)))
+	elseif mode == "sk" then
+		local K = ns.SuicideKings
+		local function place(n) return n and ("#" .. n) or L.LC_MY_NONE end
+		if K.Rules().lists == "two" then return string.format(L.LC_MY_SK_TWO, place(K.Position(me, "main")), place(K.Position(me, "os"))) end
+		return string.format(L.LC_MY_SK, place(K.Position(me, "main")))
+	end
+end
+
 local function wornText(item)
 	local slot = LT.SlotOf(item)
 	local g = slot and ns.Gear.Mine()
@@ -148,18 +231,29 @@ function LC.Refresh()
 	for _, item in ipairs(o.items) do if not answered(o, item) then open = open + 1 end end
 	LC.passRest:SetShown(open > 1 and not LC.minimized)
 	local n = LC.minimized and 0 or math.min(#list, LC.MAX)
-	f:SetSize(460, 50 + n * (ROW_H + 4))
+	local mine = not LC.minimized and mineText(o.mode)
+	LC.mine:SetText(mine or ""); LC.mine:SetShown(mine ~= nil and mine ~= false)
+	local top = mine and 56 or 42   -- the rows start under the points line when there is one
+	f:SetSize(460, top + 8 + n * (ROW_H + 4))
 	local rs = ns.LootRaid and ns.LootRaid.Rules().responses or { bis = true, main = true, minor = true }
 	for i, r in ipairs(LC.rows) do
 		local item = list[i]
 		if item and i <= LC.MAX and not LC.minimized then
 			r.item = item
+			r:ClearAllPoints(); r:SetPoint("TOPLEFT", 12, -top - (i - 1) * (ROW_H + 4))
 			local name, link = ns.ItemInfo(item)
 			r.itemLink = link
 			r.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item)) or 134400)
 			r.link.text:SetText(link or name or ("#" .. item))
 			local reservers = LT.ReservedBy(item)
-			r.worn:SetText(wornText(item) .. (#reservers > 0 and (" · " .. string.format(L.LC_RESERVED_BY, table.concat(reservers, ", "))) or ""))
+			local parts = {}
+			if LC.Usable(item) == false then parts[#parts + 1] = "|cffff3030" .. L.LC_UNUSABLE .. "|r" end
+			local about = itemLine(item)
+			if about ~= "" then parts[#parts + 1] = about end
+			local worn = wornText(item)
+			if worn ~= "" then parts[#parts + 1] = worn end
+			if #reservers > 0 then parts[#parts + 1] = string.format(L.LC_RESERVED_BY, table.concat(reservers, ", ")) end
+			r.worn:SetText(table.concat(parts, " · "))
 			-- SR+: an item I reserved by the lock and within my limit, in a roll or council session, is my roll with the
 			-- bonus I see (the master's counts); a later reserve rolls as everyone does
 			local srMine = false
@@ -222,6 +316,7 @@ function LC.Refresh()
 		end
 	end
 	f:Show()
+	LC.ShowTip()
 	if o.deadline then ns.Every("lootCardClock", 1, function() if LC.frame and LC.frame:IsShown() and LS.offer then LC.UpdateClock() else ns.Cancel("lootCardClock") end end) end
 end
 -- Back on screen (after Escape, or from the Loot tab), while the session lasts.

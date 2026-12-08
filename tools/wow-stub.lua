@@ -630,3 +630,8 @@ C_DeathRecap = {
 	GetRecapEvents = function(id) for _, r in ipairs(STUB.recaps) do if r.id == id then return r.events end end; return nil end,
 	HasRecapEvents = function(id) for _, r in ipairs(STUB.recaps) do if r.id == id then return #r.events > 0 end end; return false end,
 }
+
+-- A tooltip frame of the addon's own (CreateFrame("GameTooltip", …, "GameTooltipTemplate")): its owner, anchor and link
+function Region:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
+function Region:SetHyperlink(link) self.link = link end
+function Region:ClearLines() self.link = nil end

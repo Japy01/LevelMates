@@ -9,6 +9,7 @@ local DEFAULTS = {
 	transport = "auto", debug = false, language = "auto",
 	wishRollAlerts = true, wishLootAlerts = true,
 	warSkull = true, warScreen = true, warSound = true, warChat = true, warSightScreen = false, warAsk = true, warPoster = true,   -- the war list's notices and wanted posters (spec 2026-12-01)
+	lootCardTip = true, lootNotices = true,   -- the item's description on the loot card; a notice of my points and items (0.12.1)
 }
 
 ns.DEFAULTS = DEFAULTS
