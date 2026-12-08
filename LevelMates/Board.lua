@@ -3132,7 +3132,8 @@ function B.RefreshSrRules(P, d, er)
 	P.sr.graceLabel:SetShown(grace); P.sr.grace:SetShown(grace)
 end
 -- The ranks that count as officers in the addon (Officers.lua), from the Rules page: the guild's ranks below the guild
--- master, ticked when listed; those the game already gives officer permissions are marked and cannot be untied here.
+-- master (who always counts), ticked when listed. Those the game gives officer permissions are labelled so, and can be
+-- listed too: another client may not read the game's rank flags (the list counts on every client).
 function B.OfficerRanksMenu(owner)
 	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
 	MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -3145,9 +3146,8 @@ function B.OfficerRanksMenu(owner)
 		for i = 2, top do
 			if names[i] then
 				local game = R.RankHasOfficerFlags(i)
-				local on = game or R.RankListed(i)
+				local on = R.RankListed(i)
 				root:CreateButton((on and "[x] " or "[  ] ") .. names[i] .. (game and L.OFFICER_RANK_GAME or ""), function()
-					if game then return end
 					local list = {}
 					for _, o in ipairs(R.OfficerRanks()) do if o ~= i then list[#list + 1] = o end end
 					if not R.RankListed(i) then list[#list + 1] = i end
@@ -3449,7 +3449,7 @@ function B.Refresh()
 		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or B.lootView == "bench" and B.BenchSubtitle() or L.SUB_LOOT)
 	end
 	-- the guild's rules not here yet: said where the points would show, not a silent empty page
-	if B.tab == "loot" and (B.lootView or "standings") == "standings" and not ns.LootRaid.HasRules() then B.subtitle:SetText(L.LOOT_RULES_MISSING) end
+	if B.tab == "loot" and (B.lootView or "standings") == "standings" and not ns.LootRaid.HasRules() then B.subtitle:SetText(ns.LootRaid.NoRulesText()) end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
 	if guildSub then   -- the sub-section buttons take the subtitle's line: the subtitle goes right of the heading, one line, cut if long

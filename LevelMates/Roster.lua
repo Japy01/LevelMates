@@ -85,7 +85,8 @@ local function buildGuildSet()
 	flagsCache = {}
 	return set
 end
-function R.InvalidateGuildRoster() guildSet = nil; membersCache = nil; flagsCache = {} end
+local selfCache, selfAt = nil, nil   -- my own entry, read once per moment (relay checks ask it per record)
+function R.InvalidateGuildRoster() guildSet = nil; membersCache = nil; flagsCache = {}; selfCache = nil end
 -- The guild list has arrived from the server (I am on it): until then nobody can be told apart from a stranger.
 function R.RosterLoaded() return R.IsGuildmate(ns.Me()) end
 function R.IsGuildmate(name)
@@ -122,7 +123,19 @@ function R.OfficerBy(info, listed)
 end
 -- My own entry, read fresh (the community's own answer for me; else my rank from the classic functions and the guild
 -- master's flag), with my community role from the roster when the fresh read lacks it.
+-- Cached for the moment (GetTime) while the game's own two answers about me (guild master, officer: cheap) stay the
+-- same; the roster's events clear it.
+local readSelf
+local selfKey
 local function selfInfo()
+	local okL, l = pcall(function() return IsGuildLeader and IsGuildLeader() end)
+	local okO, o = pcall(function() return C_GuildInfo and C_GuildInfo.IsGuildOfficer and C_GuildInfo.IsGuildOfficer() end)
+	local key = tostring(okL and plain(l)) .. ":" .. tostring(okO and plain(o))
+	if selfCache and selfAt == GetTime() and selfKey == key then return selfCache end
+	selfCache, selfAt, selfKey = readSelf(), GetTime(), key
+	return selfCache
+end
+function readSelf()
 	local okL, leader = pcall(function() return IsGuildLeader and IsGuildLeader() end)
 	if okL and plain(leader) == true then return { role = 1, order = 1 } end   -- the guild master, whatever else says
 	local club = plain(C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId())
@@ -141,11 +154,6 @@ function R.IsOfficer(name)
 	if name == ns.Me() then return R.IAmOfficer() end   -- my own entry fresh: the same rule
 	if not R.IsGuildmate(name) then return false end
 	return R.OfficerBy(guildSet[name])
-end
--- The guild master (community role 1): never in question.
-function R.IsGuildMaster(name)
-	if name == ns.Me() then return selfInfo().role == 1 end
-	return R.IsGuildmate(name) and guildSet[name].role == 1
 end
 -- Every guildmate I know with their entry (for the list's lock-out check).
 function R.GuildEntries() R.IsGuildmate(ns.Me()); return guildSet or {} end
@@ -338,13 +346,14 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LEVEL_UP"); ev:RegisterEvent("ZONE_CHANGED_NEW_AREA"); ev:RegisterEvent("GROUP_ROSTER_UPDATE"); ev:RegisterEvent("QUEST_LOG_UPDATE")
 ev:RegisterEvent("GUILD_ROSTER_UPDATE"); ev:RegisterEvent("CLUB_MEMBER_ADDED"); ev:RegisterEvent("CLUB_MEMBER_REMOVED")
 ev:RegisterEvent("CLUB_MEMBER_PRESENCE_UPDATED"); ev:RegisterEvent("CLUB_MEMBER_UPDATED")   -- someone came, went or changed
+ev:RegisterEvent("GUILD_RANKS_UPDATE")   -- a rank's permissions changed: the officer rule reads them again
 local questDebounce = false
 ev:SetScript("OnEvent", function(_, event)
 	if event == "QUEST_LOG_UPDATE" then
 		if questDebounce then return end
 		questDebounce = true
 		C_Timer.After(2, function() questDebounce = false; R.SendQuests() end)
-	elseif event == "GUILD_ROSTER_UPDATE" or event == "CLUB_MEMBER_ADDED" or event == "CLUB_MEMBER_REMOVED" or event == "CLUB_MEMBER_PRESENCE_UPDATED" or event == "CLUB_MEMBER_UPDATED" then
+	elseif event == "GUILD_ROSTER_UPDATE" or event == "GUILD_RANKS_UPDATE" or event == "CLUB_MEMBER_ADDED" or event == "CLUB_MEMBER_REMOVED" or event == "CLUB_MEMBER_PRESENCE_UPDATED" or event == "CLUB_MEMBER_UPDATED" then
 		R.InvalidateGuildRoster()
 		ns.Fire("LM_GUILD_ROSTER")   -- what waited for the list (catch-up arriving at login) is looked at again
 	else

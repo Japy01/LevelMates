@@ -6,11 +6,31 @@
 local _, ns = ...
 local R, S, C, L = ns.Roster, ns.Sync, ns.Comm, ns.L
 
-S.Define("lof", { class = "board", life = 365 * 86400, writerOwns = true,
+-- Heard from someone else, the list may make officers of writers whose records I refused before it came (a catch-up
+-- goes type by type): one hello a little later asks for them again. The list goes ahead of the other types (urgent).
+local helloDue = false
+local function helloSoon()
+	if helloDue then return end
+	helloDue = true
+	C_Timer.After(25, function() helloDue = false; if not (IsInInstance and IsInInstance()) then S.Hello() end end)
+end
+S.Define("lof", { class = "board", life = 365 * 86400, writerOwns = true, lane = "urgent",
 	fields = { r = C.V.idlist(60) },   -- rank orders "3,5" (1 = the guild master); none: only the game's permissions
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return R.IsOfficer(who) end,
-	onChange = function() ns.Fire("LM_LOOT_CHANGED") end })
+	onChange = function(_, _, how)
+		R.InvalidateGuildRoster()
+		if how == "live" or how == "catchup" then helloSoon() end
+		ns.Fire("LM_LOOT_CHANGED")
+	end })
+-- Before it expires (a year), an officer's client saves the same list again: less than 30 days left, outside an
+-- instance, not while it is still arriving. Whoever does it shows as its last author.
+local RESAVE = 30 * 86400
+ns.On("LM_HB_SENT", function()
+	local rec = S.Get("lof", "ranks")
+	if not rec or rec.e - GetServerTime() >= RESAVE or (IsInInstance and IsInInstance()) or S.CatchingUp("lof") or not R.IAmOfficer() then return end
+	S.Put("lof", "ranks", { r = rec.d.r })
+end)
 
 local parsed = { v = nil, set = {} }
 local function listSet()

@@ -93,11 +93,13 @@ function LR.RulesBy()
 	return best
 end
 function LR.HasRules() return LR.RulesBy() ~= nil end
+-- Without any: officers are asked to save them, members told the defaults show (or the rules are on their way).
+function LR.NoRulesText() return officer() and L.LOOT_RULES_SAVE or L.LOOT_RULES_NONE end
 -- The rules in sentences, for the page and for whoever asks.
 function LR.RulesSummary()
 	local r = LR.Rules()
 	local by = LR.RulesBy()
-	local out = { by and string.format(L.LOOT_RULES_BY, by.o, date("%d/%m/%Y", by.v)) or L.LOOT_RULES_MISSING }
+	local out = { by and string.format(L.LOOT_RULES_BY, by.o, date("%d/%m/%Y", by.v)) or LR.NoRulesText() }
 	out[#out + 1] = string.format(L.LOOT_RULE_MODE, L["LC_MODE_" .. r.mode] or r.mode)
 	if r.mode == "council" then
 		local names = {}

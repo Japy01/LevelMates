@@ -773,10 +773,11 @@ L.AN_AWARD = "[%s] %s se lleva %s por %d %s (%s)."; L.AN_AWARD_FREE = "[%s] %s s
 -- 0.12.1: oficiales por rango, la llegada de las reglas, reenviarlas
 L.OFFICERS_CHANGED = "Cambiado por %s el día %s"; L.OFFICERS_LOCKOUT = "No se guardó: solo el maestro de la hermandad contaría como oficial, y solo los oficiales pueden cambiar esta lista."
 L.LOOT_RULE_OFFICERS = "Cuentan como oficiales en el addon: %s."; L.BTN_OFFICER_RANKS = "Rangos oficiales..."; L.TIP_OFFICER_RANKS = "Rangos que cuentan como oficiales en el addon, además de los que el juego tiene con permisos de oficial (chat de oficiales, notas de oficial). El maestro siempre cuenta."; L.OFFICER_RANKS_TITLE = "Rangos que cuentan como oficiales"
-L.LOOT_RULES_MISSING = "Aún no han llegado las reglas de la hermandad: pídeselas a un oficial o espera unos minutos."; L.LOOT_RULES_BY = "Reglas de %s, %s."
+L.LOOT_RULES_NONE = "Aún no hay reglas guardadas (o están llegando): se muestran las de por defecto."; L.LOOT_RULES_SAVE = "Guarda las reglas para que le lleguen a la hermandad."; L.LOOT_RULES_BY = "Reglas de %s, %s."
 L.BTN_RESEND_RULES = "Reenviar reglas y puntos"; L.TIP_RESEND_RULES = "Pide a todos los conectados que comparen lo que tienen con los demás, para que a quien le falten las reglas o los puntos los reciba (una vez cada 5 minutos)."; L.RESEND_DONE = "Pedido a la hermandad que compare reglas y puntos; a quien le falten le llegarán en los próximos minutos."; L.RESEND_WAIT = "Ya se pidió: espera %d s."
 L.OFFICER_RANK_GAME = " (permisos de oficial del juego)"
 L.BTN_RESET_POINTS = "Reiniciar puntos..."; L.TIP_RESET_POINTS = "Deja a 0 los puntos de todos en EPGP, DKP o los dos, con un apunte de ajuste para cada uno (el historial se queda). Pide escribir una palabra para confirmar."
 L.RESET_MENU_TITLE = "¿Qué puntos reiniciar?"; L.RESET_BOOK_epgp = "EPGP"; L.RESET_BOOK_dkp = "DKP"; L.RESET_BOOK_both = "EPGP y DKP"
 L.RESET_CONFIRM = "Esto deja a 0 los puntos de %s de todos (el historial se queda). Escribe %s para confirmar."; L.RESET_WORD = "BORRAR"; L.RESET_REASON = "Reinicio de puntos"
 L.RESET_DONE = "Puntos reiniciados: %d personas."; L.RESET_CANCELLED = "Reinicio cancelado: no escribiste %s."; L.PN_RESET = "Tus puntos se han reiniciado"
+L.RESET_INSIDE = "Dentro de una instancia no: los apuntes esperarían a la salida y los de otro oficial no te llegan. Reinicia fuera."; L.RESET_RECENT = "Ojo: estos puntos ya se reiniciaron en el último día."

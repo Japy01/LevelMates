@@ -20,7 +20,7 @@ local function about(d) if d.i and (d.k == "gp" or d.k == "spend" or d.k == "ref
 -- The line a record makes for me, and the item it is about; nil when it is not for me.
 local function lineOf(rec)
 	local d, me = rec.d or {}, ns.Me()
-	if (rec.t == "lk" or rec.t == "le") and d.w == me and ns.LootReset and ns.LootReset.IsReset(d) then return L.PN_RESET end   -- not "-140 EP"
+	if (rec.t == "lk" or rec.t == "le") and d.w == me and ns.LootReset and ns.LootReset.IsReset(rec) then return L.PN_RESET end   -- not "-140 EP"
 	if rec.t == "lk" then
 		if d.w == me and (d.p or 0) ~= 0 then return signed(d.p) .. " DKP · " .. about(d), d.i end
 	elseif rec.t == "le" then

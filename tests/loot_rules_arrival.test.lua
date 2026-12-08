@@ -15,18 +15,18 @@ local function sentKind(kind, from) local n = 0; for i = (from or 0) + 1, #STUB.
 
 -- no rules yet: said on the Rules page and the Standings
 assert(not LR.HasRules(), "nothing from the guild yet")
-assert(LR.RulesSummary():find(L.LOOT_RULES_MISSING, 1, true), "the summary says so")
+assert(LR.RulesSummary():find(L.LOOT_RULES_NONE, 1, true), "the summary says so")
 B.Toggle(); B.ShowTab("loot")
 B.lootView = "standings"; B.Refresh()
-assert(B.subtitle.text == L.LOOT_RULES_MISSING, "the Standings say so: " .. tostring(B.subtitle.text))
+assert(B.subtitle.text == L.LOOT_RULES_NONE, "the Standings say so: " .. tostring(B.subtitle.text))
 -- Mario's rules arrive: whose and when
 local f = STUB.Rec({ id = "rules", bp = 10, ap = 5, md = "dkp" })
 STUB.Receive("LVLM2", C.Encode("lru", f), "GUILD", "Mario-Testrealm")
 assert(LR.HasRules(), "they came")
 local text = LR.RulesSummary()
-assert(not text:find(L.LOOT_RULES_MISSING, 1, true) and text:find(string.format(L.LOOT_RULES_BY, "Mario", date("%d/%m/%Y", f.v)), 1, true), "whose and when: " .. text)
+assert(not text:find(L.LOOT_RULES_NONE, 1, true) and text:find(string.format(L.LOOT_RULES_BY, "Mario", date("%d/%m/%Y", f.v)), 1, true), "whose and when: " .. text)
 B.Refresh()
-assert(B.subtitle.text ~= L.LOOT_RULES_MISSING, "the Standings as usual")
+assert(B.subtitle.text ~= L.LOOT_RULES_NONE, "the Standings as usual")
 
 -- a guildmate hears an officer's hq: says hello within seconds, once in five minutes; a member's hq is ignored
 local n = #STUB.sent

@@ -624,6 +624,7 @@ function S.AskHellos()
 	if wait > 0 then return false, wait end
 	if not C.Send("hq", {}, "normal") then return false, 0 end
 	askedHellos = GetTime()
+	S.Hello()   -- mine too: whatever I lack comes to me as well
 	return true
 end
 C.OnMessage("hq", function(_, name, _, channel)
