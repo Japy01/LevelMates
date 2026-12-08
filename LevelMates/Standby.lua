@@ -161,19 +161,24 @@ function SB.Prune()
 	for _, n in ipairs(ns.LootRaid.GroupNames()) do if b[n] then b[n] = nil; any = true end end
 	if any then changed() end
 end
--- Online now: heard by the addon lately, or online on the guild list.
+-- Online now: heard by the addon lately, or online on the guild list. A list the game will not give (empty, a secret)
+-- proves nobody offline: online, as the comm layer treats it.
 function SB.Online(name)
 	if R.mates[name] then return true end
-	for _, m in ipairs(R.GuildMembers() or {}) do if m.name == name then return m.online == true end end
+	local members = R.GuildMembers()
+	if not members then return true end
+	for _, m in ipairs(members) do if m.name == name then return m.online == true end end
 	return false
 end
 -- Who is paid as bench for an operation: on the list (the raid's, or the one given: a raid just closed), not paid as
--- present for it (present: a set), not in the group, a guildmate, and online when the rule asks. Sorted.
+-- present for it (present: a set), not in the group, still a guildmate, and online when the rule asks. Sorted. With the
+-- guild list unreadable, the names stand as they were checked when added.
 function SB.PayNames(present, bench)
 	if not bench then SB.Prune(); bench = list() end
 	local out, rules = {}, SB.Rules()
+	local readable = R.GuildMembers() ~= nil
 	for name in pairs(bench or {}) do
-		if not (present and present[name]) and not SB.InGroup(name) and R.IsGuildmate(name) and (not rules.online or SB.Online(name)) then out[#out + 1] = name end
+		if not (present and present[name]) and not SB.InGroup(name) and (not readable or R.IsGuildmate(name)) and (not rules.online or SB.Online(name)) then out[#out + 1] = name end
 	end
 	table.sort(out)
 	return out
