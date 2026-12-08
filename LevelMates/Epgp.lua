@@ -22,7 +22,7 @@ local function officer(name) return R.IsOfficer(name) or (name == me() and R.IAm
 local cache, cacheGuild   -- everyone's EP and GP, replayed; dropped whenever an entry or a rule changes
 local function changed() cache = nil; ns.Fire("LM_LOOT_CHANGED") end
 
-S.Define("le", { class = "board", life = EP.LIFE, relayMax = 5000,
+S.Define("le", { class = "board", group = true, life = EP.LIFE, relayMax = 5000,
 	fields = { w = C.V.text(48), k = C.V.oneOf("ep", "gp", "adj", "refund", "decay"), ep = C.V.int(-100000, 100000), gp = C.V.int(-100000, 100000),
 		x = C.V.int(1, 100), at = C.V.int(0, 4000000000), r = C.V.text(80), i = C.V.int(1, 999999), g = C.V.word(24), f = C.V.word(24), s = C.V.oneOf("main", "os") },
 	required = { "k", "r" },
@@ -35,11 +35,11 @@ S.Define("le", { class = "board", life = EP.LIFE, relayMax = 5000,
 	-- applying the same week's decay end with one copy on every client.
 	may = function(rec, who) return rec.o == who or (rec.d ~= nil and rec.d.k == "decay" and officer(who)) end,
 	onChange = changed })
-S.Define("lgp", { class = "board", life = EP.LIFE, writerOwns = true, fields = { i = C.V.int(1, 999999), p = C.V.int(0, 100000) }, required = { "i", "p" },
+S.Define("lgp", { class = "board", group = true, life = EP.LIFE, writerOwns = true, fields = { i = C.V.int(1, 999999), p = C.V.int(0, 100000) }, required = { "i", "p" },
 	accept = function(f, owner) return officer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
-S.Define("lre", { class = "board", life = EP.LIFE, writerOwns = true,
+S.Define("lre", { class = "board", group = true, life = EP.LIFE, writerOwns = true,
 	fields = { dc = C.V.int(0, 100), bg = C.V.int(1, 100000), os = C.V.int(0, 100), me = C.V.int(0, 100000), wd = C.V.int(1, 7), rh = C.V.int(0, 23), on = C.V.int(0, 1) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return officer(who) end,
@@ -97,7 +97,7 @@ EP.SLOT_KEYS = { "h2", "h1", "big", "mid", "trk", "sml", "off", "shd", "rng" }
 EP.SLOT_DEFAULT = { h2 = 200, h1 = 150, big = 100, mid = 75, trk = 75, sml = 50, off = 50, shd = 50, rng = 50 }
 local slotFields = {}
 for _, k in ipairs(EP.SLOT_KEYS) do slotFields[k] = C.V.int(0, 1000) end
-S.Define("lgs", { class = "board", life = EP.LIFE, writerOwns = true, fields = slotFields,
+S.Define("lgs", { class = "board", group = true, life = EP.LIFE, writerOwns = true, fields = slotFields,
 	accept = function(f, owner) return officer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })

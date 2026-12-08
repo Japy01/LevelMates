@@ -20,14 +20,14 @@ local function changed() ns.Fire("LM_LOOT_CHANGED") end
 
 DR.PRICINGS, DR.WINNERS, DR.ZERO_WHO = { "bid", "fixed" }, { "balance", "roll", "master" }, { "others", "all", "askers" }
 local function oneOf(list, v) for _, x in ipairs(list) do if x == v then return v end end end
-S.Define("lrd", { class = "board", life = DR.LIFE, writerOwns = true,
+S.Define("lrd", { class = "board", group = true, life = DR.LIFE, writerOwns = true,
 	fields = { pr = C.V.oneOf("bid", "fixed"), fw = C.V.oneOf("balance", "roll", "master"), os = C.V.int(0, 100), zs = C.V.int(0, 1),
 		zw = C.V.oneOf("others", "all", "askers"), dc = C.V.int(0, 100) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
 -- (at, the week's start, and x, the percent: never e, v, id or o, which travel beside the data)
-S.Define("ldd", { class = "board", life = DR.LIFE, fields = { at = C.V.int(0, 4000000000), x = C.V.int(1, 100) }, required = { "at", "x" },
+S.Define("ldd", { class = "board", group = true, life = DR.LIFE, fields = { at = C.V.int(0, 4000000000), x = C.V.int(1, 100) }, required = { "at", "x" },
 	accept = function(f, owner) return officer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })

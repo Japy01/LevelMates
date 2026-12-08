@@ -49,7 +49,7 @@ local function onMove(rec, _, how)
 end
 function K.Invalidate() cache = nil end
 
-S.Define("lsko", { class = "board", life = K.LIFE, writerOwns = true,
+S.Define("lsko", { class = "board", group = true, life = K.LIFE, writerOwns = true,
 	fields = { on = C.V.int(0, 1), ls = C.V.oneOf("one", "two"), dr = C.V.oneOf("all", "present"), nw = C.V.oneOf("bottom", "random"), au = C.V.int(0, 1) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return officer(who) end,
@@ -75,7 +75,7 @@ local function heardWithdrawn(f)
 	local rec = S.Get("lsk", f.id)
 	if rec and rec.d.k == "win" and rec.d.x ~= 1 and rec.v >= f.v then K.Unwon(rec.d.n, rec.d.i, rec.d.a) end
 end
-S.Define("lsk", { class = "board", life = K.LIFE, relayMax = 5000,   -- a year of raid nights: whoever joins late replays the same list
+S.Define("lsk", { class = "board", group = true, life = K.LIFE, relayMax = 5000,   -- a year of raid nights: whoever joins late replays the same list
 	fields = { k = C.V.oneOf("add", "del", "move", "win", "reset"), n = C.V.text(48), l = C.V.oneOf("main", "os"), at = C.V.int(0, 4000000000), r = C.V.int(0, 1),
 		p = C.V.int(1, 1000), a = C.V.word(24), i = C.V.int(1, 999999), x = C.V.int(0, 1), g = C.V.word(24), q = C.V.int(1, 99), m = C.V.int(1, 99),
 		s = C.V.text(K.PRESENT_MAX) },

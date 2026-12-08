@@ -33,7 +33,7 @@ SP.PERIODS, SP.MISSES, SP.TIES = { "week", "round" }, { "switch", "lose", "keep"
 local function oneOf(list, v) for _, x in ipairs(list) do if x == v then return v end end end
 -- (on, bp the bonus per time, cap, per, miss, gr the absences allowed, sp spent by rolling, tie: never e, v, id or o,
 -- which travel beside the data)
-S.Define("lsr", { class = "board", life = SP.LIFE, writerOwns = true,
+S.Define("lsr", { class = "board", group = true, life = SP.LIFE, writerOwns = true,
 	fields = { on = C.V.int(0, 1), bp = C.V.int(1, 100), cap = C.V.int(0, 500), per = C.V.oneOf("week", "round"), miss = C.V.oneOf("switch", "lose", "keep"),
 		gr = C.V.int(0, 20), sp = C.V.int(0, 1), tie = C.V.oneOf("reroll", "bonus") },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
@@ -46,7 +46,7 @@ function SP.HistoryId(name, item, pd, rd)
 	if rd and tostring(pd):sub(1, 1) == "w" then key = key .. ":" .. string.format("%d", tonumber(rd) or 0) end
 	return "h" .. S.OwnerRecordId(key)
 end
-S.Define("lrh", { class = "board", life = SP.HISTORY_LIFE, relayMax = 5000,   -- half a year of raids: whoever joins late still works out the same bonus
+S.Define("lrh", { class = "board", group = true, life = SP.HISTORY_LIFE, relayMax = 5000,   -- half a year of raids: whoever joins late still works out the same bonus
 	fields = { n = C.V.text(48), i = C.V.int(0, 999999), pd = C.V.word(16), rd = C.V.int(0, 4000000000) }, required = { "n", "i", "pd" },
 	accept = function(f, owner) return officer(owner) and f.id == SP.HistoryId(f.n, f.i, f.pd, f.rd) end,
 	-- any officer's newer copy replaces another's: only a copy of the same entry (f, the new data: the same name,
@@ -66,7 +66,7 @@ local function heardLock(f)
 	local rec = S.Get("llk", f.id)
 	if rec and rec.d.at > f.at and rec.v >= f.v then S.Put("llk", f.id, { at = f.at, r = f.r }) end
 end
-S.Define("llk", { class = "board", life = LT.RESERVE_LIFE, relayMax = 20,
+S.Define("llk", { class = "board", group = true, life = LT.RESERVE_LIFE, relayMax = 20,
 	fields = { at = C.V.int(0, 4000000000), r = C.V.int(0, 4000000000) }, required = { "at", "r" },
 	accept = function(f, owner)
 		if not (officer(owner) and f.id == SP.LockId(f.r)) then return false end
@@ -218,7 +218,7 @@ end
 -- the name, the item and the session (u + 16 hex), any officer may write the same one again; officers only; it lives
 -- as long as an award. Written whatever the rules say, so turning spending on later counts the rolls already made.
 function SP.UseId(name, item, session) return "u" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(session)) end
-S.Define("lsu", { class = "board", life = SP.HISTORY_LIFE, relayMax = 2000,
+S.Define("lsu", { class = "board", group = true, life = SP.HISTORY_LIFE, relayMax = 2000,
 	fields = { n = C.V.text(48), i = C.V.int(1, 999999), s = C.V.word(16), at = C.V.int(0, 4000000000) }, required = { "n", "i", "s", "at" },
 	accept = function(f, owner) return officer(owner) and f.id == SP.UseId(f.n, f.i, f.s) end,
 	may = function(rec, who, f)
@@ -241,7 +241,7 @@ end
 -- and the award (w + 16 hex), any officer may write the same one again. Cancelling or correcting the award writes it
 -- again with x = 1 (even on a client that lacked it), and a copy without x never undoes that.
 function SP.WonId(name, item, award) return "w" .. S.OwnerRecordId(tostring(name) .. ":" .. string.format("%d", tonumber(item) or 0) .. ":" .. tostring(award)) end
-S.Define("lsw", { class = "board", life = SP.HISTORY_LIFE, relayMax = 2000,
+S.Define("lsw", { class = "board", group = true, life = SP.HISTORY_LIFE, relayMax = 2000,
 	fields = { n = C.V.text(48), i = C.V.int(1, 999999), a = C.V.word(24), at = C.V.int(0, 4000000000), x = C.V.int(0, 1) }, required = { "n", "i", "a", "at" },
 	accept = function(f, owner) return officer(owner) and f.id == SP.WonId(f.n, f.i, f.a) end,
 	may = function(rec, who, f)

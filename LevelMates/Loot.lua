@@ -33,7 +33,7 @@ end
 LT.NewId = newId   -- the EPGP book (Epgp.lua) makes its ids the same way, from the same counter
 local function changed() ns.Fire("LM_LOOT_CHANGED") end
 
-S.Define("lk", { class = "board", life = LT.LEDGER_LIFE, relayMax = 5000,   -- a raid night is ~225 entries: whoever joins late still gets whole balances for many nights
+S.Define("lk", { class = "board", group = true, life = LT.LEDGER_LIFE, relayMax = 5000,   -- a raid night is ~225 entries: whoever joins late still gets whole balances for many nights
 	fields = { w = C.V.text(48), p = C.V.int(-100000, 100000), k = C.V.oneOf("att", "boss", "spend", "adj", "refund"), r = C.V.text(80),
 		i = C.V.int(1, 999999), g = C.V.word(24), f = C.V.word(24) },
 	required = { "w", "p", "k", "r" },
@@ -47,7 +47,7 @@ S.Define("lk", { class = "board", life = LT.LEDGER_LIFE, relayMax = 5000,   -- a
 			and f ~= nil and f.w == rec.d.w and f.k == rec.d.k)
 	end,
 	onChange = changed })
-S.Define("la", { class = "board", life = LT.AWARD_LIFE, relayMax = 500,
+S.Define("la", { class = "board", group = true, life = LT.AWARD_LIFE, relayMax = 500,
 	fields = { i = C.V.int(1, 999999), to = C.V.text(48), b = C.V.text(60), en = C.V.int(0, 100000), s = C.V.oneOf("aw", "rc", "eq", "x", "c"),
 		pf = C.V.oneOf("ml", "trade", "chat", "manual"), c = C.V.int(0, 100000), g = C.V.word(24), f = C.V.word(24), k = C.V.word(24), at = C.V.int(0, 4000000000), r = C.V.text(80) },
 	required = { "i", "to", "s" },
@@ -69,17 +69,17 @@ end
 -- One round a night, opened by an officer (lro, eight hours); a reserve (lr) is one item in one's own name (its id
 -- is made from the name: nobody reserves for another). Over the limit is shown, never blocked.
 LT.RESERVE_LIFE = 8 * 3600
-S.Define("lro", { class = "board", life = LT.RESERVE_LIFE, writerOwns = true, fields = { on = C.V.int(0, 1) }, required = { "on" },
+S.Define("lro", { class = "board", group = true, life = LT.RESERVE_LIFE, writerOwns = true, fields = { on = C.V.int(0, 1) }, required = { "on" },
 	accept = function(f, owner) return officer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
 local function reserveId(name, item) return "v" .. ns.NameKey(name) .. tostring(item) end
-S.Define("lr", { class = "board", life = LT.RESERVE_LIFE, fields = { i = C.V.int(1, 999999), b = C.V.text(60) }, required = { "i" },
+S.Define("lr", { class = "board", group = true, life = LT.RESERVE_LIFE, fields = { i = C.V.int(1, 999999), b = C.V.text(60) }, required = { "i" },
 	idOwner = function(id, owner) return id:sub(2, 9) == ns.NameKey(owner) end,
 	onChange = changed })
 -- An officer's list for the round ("Name: item, item" per line): one record per person, officer-written, beside
 -- what each one reserved for themselves.
-S.Define("lrl", { class = "board", life = LT.RESERVE_LIFE, writerOwns = true, fields = { n = C.V.text(48), i = C.V.idlist(80) }, required = { "n", "i" },
+S.Define("lrl", { class = "board", group = true, life = LT.RESERVE_LIFE, writerOwns = true, fields = { n = C.V.text(48), i = C.V.idlist(80) }, required = { "n", "i" },
 	accept = function(f, owner) return officer(owner) end,
 	may = function(rec, who) return officer(who) end,
 	onChange = changed })
@@ -415,7 +415,7 @@ local function quality(id)
 	return hex and QUALITY_OF_COLOUR[hex:lower()]
 end
 -- Officer adjustments to someone's +1 (a main change, a mistake), with a reason: their own record kind.
-S.Define("lp", { class = "board", life = LT.AWARD_LIFE, fields = { w = C.V.text(48), p = C.V.int(-100, 100), r = C.V.text(80) }, required = { "w", "p" },
+S.Define("lp", { class = "board", group = true, life = LT.AWARD_LIFE, fields = { w = C.V.text(48), p = C.V.int(-100, 100), r = C.V.text(80) }, required = { "w", "p" },
 	accept = function(f, owner) return officer(owner) end,
 	onChange = changed })
 function LT.AdjustPlusOne(name, points, reason)

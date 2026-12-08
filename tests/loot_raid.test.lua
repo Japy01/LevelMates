@@ -11,7 +11,8 @@ R.InvalidateGuildRoster()
 STUB.items[9001] = "|cffa335ee|Hitem:9001::::::::60:::::::|h[Casco de Lucifron]|h|r"
 STUB.items[9002] = "|cffa335ee|Hitem:9002::::::::60:::::::|h[Guantes]|h|r"
 STUB.items[9003] = "|cffa335ee|Hitem:9003::::::::60:::::::|h[Botas]|h|r"
-local function sentKinds(from, kind) local n = 0; for i = from + 1, #STUB.sent do if C.Decode(STUB.sent[i].msg) == kind then n = n + 1 end end; return n end
+-- to the guild (0.12.1: inside, loot records also go to the raid at once; the guild copy still waits for the exit)
+local function sentKinds(from, kind, channel) local n = 0; for i = from + 1, #STUB.sent do if STUB.sent[i].chatType == (channel or "GUILD") and C.Decode(STUB.sent[i].msg) == kind then n = n + 1 end end; return n end
 
 -- the rules: 10 a boss, 5 the attendance
 assert(LR.SetRules({ boss = 10, att = 5 }) and LR.Rules().boss == 10 and LR.Rules().att == 5, "rules set by an officer")
@@ -36,7 +37,9 @@ STUB.Fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
 assert(LT.Balance("Mario") == 10 and LT.Balance("Luis") == 10 and LT.Balance("Tester") == 10, "boss points to everyone present: " .. LT.Balance("Mario"))
 assert(LT.Ledger("Mario")[1].k == "boss" and LT.Ledger("Mario")[1].r == "Lucifron", "the entry names the boss")
 assert(LR.raid and LR.raid.bosses[1].name == "Lucifron" and LR.raid.present.Mario, "the raid remembers the kill and who was there")
-assert(sentKinds(before, "lk") == 0, "inside: nothing went out yet")
+assert(sentKinds(before, "lk") == 0, "inside: nothing went to the guild yet")
+STUB.Advance(1)
+assert(sentKinds(before, "lk", "RAID") == 3, "the raid got the three entries at once (0.12.1)")
 
 -- master loot from a click: the item, who, the boss just killed; delivered with strong proof
 GetNumLootItems = function() return 1 end

@@ -222,7 +222,7 @@ local queue = {}            -- { text, kind, lane = "urgent"|"normal", target, h
 -- For /lm informe: what waits, what went and what was dropped, by kind since login. A whisper (a catch-up answer, a
 -- digest offer) counts as ">kind"; a blob chunk as the kind it carries, so the report names the state, not "bl".
 C.sentKinds, C.droppedKinds = {}, {}
-local function label(item) return (item.target and ">" or "") .. (item.of or item.kind) end
+local function label(item) return (item.target and ">" or item.group and "@" or "") .. (item.of or item.kind) end
 -- A dropped item (already out of the queue): counted, its sender told (opts.onDrop) so it can send that one again,
 -- and LM_COMM_DROPPED with the kind it carries (a blob chunk: the blob's kind, so whole-state senders notice) and, for
 -- a whisper, its target. A blob is useless without any one of its chunks: its sender is told once, and sweep() takes
@@ -238,7 +238,7 @@ local function drop(item)
 		blob.dropped = true
 	end
 	if item.onDrop then item.onDrop() end
-	ns.Fire("LM_COMM_DROPPED", item.of or item.kind, item.target)
+	if not item.group then ns.Fire("LM_COMM_DROPPED", item.of or item.kind, item.target) end   -- a group copy: the guild one still goes
 end
 -- The chunks still queued of a blob one of whose chunks was dropped.
 local function sweep()
@@ -248,13 +248,19 @@ local function sweep()
 	end
 end
 -- How many messages wait (whatever their lane): a backed-up sender leaves optional work to others.
-function C.Backlog() return #queue end
+-- raid: only what may go inside an instance (group copies, whispers that go inside).
+function C.Backlog(raid)
+	if not raid then return #queue end
+	local n = 0
+	for _, item in ipairs(queue) do if item.raid then n = n + 1 end end
+	return n
+end
 function C.QueueKinds()
 	local counts = {}
 	for _, item in ipairs(queue) do local k = label(item); counts[k] = (counts[k] or 0) + 1 end
 	return counts
 end
-C.MAX_QUEUE, C.HOLD_URGENT, C.HOLD_NORMAL, C.HOLD_LONG = 300, 600, 3600, 4 * 3600
+C.MAX_QUEUE, C.HOLD_URGENT, C.HOLD_NORMAL, C.HOLD_LONG, C.HOLD_RAID = 300, 600, 3600, 4 * 3600, 600
 C.LONG_HOLD = { lk = true, la = true }   -- the loot book: a raid night is longer than an hour
 -- Kinds that go ahead of everything else: help and groups are about now.
 C.URGENT = { help = true, helpok = true, helpgo = true, lfg = true, lfgx = true, lfj = true, lfjx = true }
@@ -290,8 +296,19 @@ local function ensureChannel()
 	return channelId
 end
 
-local function rawSend(text, target)
+-- My group's channel: RAID, PARTY, or nil outside a group.
+local function groupChannel()
+	if IsInRaid and IsInRaid() == true then return "RAID" end
+	if IsInGroup and IsInGroup() == true then return "PARTY" end
+end
+C.GroupChannel = groupChannel
+local function rawSend(text, target, group)
 	if target then return C_ChatInfo.SendAddonMessage(C.PREFIX, text, "WHISPER", target) end
+	if group then
+		local channel = groupChannel()
+		if not channel then return 5 end   -- not in a group (any more)
+		return C_ChatInfo.SendAddonMessage(C.PREFIX, text, channel)
+	end
 	if active == "channel" then
 		local id = channelId or ensureChannel()
 		if not id then return 7 end
@@ -306,6 +323,14 @@ end
 -- inside, as before: those senders keep a pending mark with the character and resend after the next heartbeat.
 local INSTANCE_OK = { help = true, helpok = true }
 local function inInstance() return IsInInstance and IsInInstance() == true end
+-- Inside, the group channel and whispers pass (measured 2026-10-16): what is sent with { raid = true } goes there
+-- (opts.group: to my group, over RAID/PARTY; else a whisper). Never during a fight: a boss fight drops addon
+-- messages silently, so they wait for its end (and a lockdown's 11 keeps them, as for the rest). Held ten minutes at
+-- most. A group copy is only for inside: out of the instance (or out of the group) it is dropped, as the guild copy
+-- reaches everyone then.
+local function fighting() return (InCombatLockdown and InCombatLockdown() == true) or (UnitAffectingCombat and UnitAffectingCombat("player") == true) end
+-- Can a group copy go now: inside an instance, in a group, the transport on.
+function C.GroupOpen() return active ~= "none" and inInstance() and groupChannel() ~= nil end
 
 -- A missing recipient is asynchronous on Forever: SendAddonMessage may return 0.
 local unavailable, recentlyHeard = {}, {}
@@ -364,7 +389,9 @@ local function pump()
 	-- held too long (inside an instance, or under a lockdown): gone; whole-state senders re-mark pending
 	for i = #queue, 1, -1 do
 		local item = queue[i]
-		if item.heldAt and now - item.heldAt > (C.LONG_HOLD[item.kind] and C.HOLD_LONG or item.lane == "urgent" and C.HOLD_URGENT or C.HOLD_NORMAL) then
+		if item.heldAt and now - item.heldAt > (item.raid and C.HOLD_RAID or C.LONG_HOLD[item.kind] and C.HOLD_LONG or item.lane == "urgent" and C.HOLD_URGENT or C.HOLD_NORMAL) then
+			table.remove(queue, i); drop(item)
+		elseif item.group and not (inInstance() and groupChannel()) then   -- out of the instance or the group: the guild copy does it
 			table.remove(queue, i); drop(item)
 		end
 	end
@@ -381,7 +408,7 @@ local function pump()
 	if inside then   -- entering an instance: what cannot wait is dropped (its sender re-marks it pending)
 		for j = #queue, 1, -1 do
 			local item = queue[j]
-			if not INSTANCE_OK[item.kind] and not item.hold then
+			if not INSTANCE_OK[item.kind] and not item.hold and not item.raid then
 				table.remove(queue, j); drop(item)
 			end
 		end
@@ -390,14 +417,15 @@ local function pump()
 	-- No pre-check of the restriction flags: on Forever they read true outside combat while sends still work
 	-- (spike). SendAddonMessage returns 11 under a real lockdown and the loop below keeps the queue.
 	local i = 1
+	local fight = fighting()
 	while i <= #queue and allowance >= 1 do
 		local item = queue[i]
-		if inside and not INSTANCE_OK[item.kind] then
+		if (item.raid and fight) or (inside and not INSTANCE_OK[item.kind] and not item.raid) then
 			item.heldAt = item.heldAt or now
 			i = i + 1
 		else
 		table.remove(queue, i)
-		local r = (not item.canSend or item.canSend()) and rawSend(item.text, item.target) or -1
+		local r = (not item.canSend or item.canSend()) and rawSend(item.text, item.target, item.group) or -1
 		if r == 0 then
 			C.stats.sent = C.stats.sent + 1; allowance = allowance - 1
 			local k = label(item); C.sentKinds[k] = (C.sentKinds[k] or 0) + 1
@@ -407,7 +435,7 @@ local function pump()
 			table.insert(queue, i, item); C.stats.lockdownSkips = C.stats.lockdownSkips + 1; break
 		elseif r == 3 or r == 8 or r == 7 then   -- throttled, or the hidden channel is not joined yet: retry on a later pump
 			table.insert(queue, i, item); C.stats.retries = C.stats.retries + 1; break
-		elseif not item.target and ns.db.settings.transport == "auto" and active == "guild" then
+		elseif not item.target and not item.group and ns.db.settings.transport == "auto" and active == "guild" then
 			ns.Log("GUILD send failed (%s); switching to hidden channel", tostring(r))
 			active = "channel"; ensureChannel(); table.insert(queue, i, item); ns.Fire("LM_COMM_READY", active); break
 		else
@@ -452,23 +480,27 @@ end
 -- A whisper to a guildmate (the catch-up answers): the bare name, no realm; spaces in the name stay.
 function C.Whisper(kind, fields, target, prio, opts)
 	if active == "none" or not IsInGuild() or not target then return false end
-	if inInstance() and not (opts and opts.hold) then return false end
+	if inInstance() and not (opts and (opts.hold or opts.raid)) then return false end
 	local text, why = C.Encode(kind, fields)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
  if not C.TargetAvailable(target) then return false end
 	local bare = ns.ShortName(target):match("^([^%-]+)") or target
-	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob })
+	enqueue({ text = text, kind = kind, lane = laneOf(kind, prio), target = opts and opts.fullTarget or bare, syncType = opts and opts.syncType, canSend = opts and opts.canSend, hold = opts and opts.hold, raid = opts and opts.raid, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob })
 	pump()
 	return true
 end
 -- opts: { hold = true } to wait inside an instance instead of being refused; onSent = fn when it really went;
 -- onDrop = fn when the queue dropped it (over its cap, held too long, its whisper target gone).
+-- { group = true }: to my group (RAID/PARTY) instead of the guild, only inside an instance (see C.GroupOpen).
 function C.Send(kind, fields, prio, opts)
 	if active == "none" or not IsInGuild() then return false end
-	if inInstance() and not INSTANCE_OK[kind] and not (opts and opts.hold) then return false end
+	local group = opts and opts.group or nil
+	if group and not C.GroupOpen() then return false end
+	if not group and inInstance() and not INSTANCE_OK[kind] and not (opts and opts.hold) then return false end
 	local text, why = C.Encode(kind, fields)
 	if not text then ns.Log("encode %s failed: %s", kind, tostring(why)); return false end
-	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob }
+	local item = { text = text, kind = kind, lane = laneOf(kind, prio), hold = opts and opts.hold, group = group, raid = group or (opts and opts.raid) or nil, onSent = opts and opts.onSent, onDrop = opts and opts.onDrop, of = opts and opts.of, blob = opts and opts.blob }
+	if group then enqueue(item); pump(); return true end
 	if kind == "hb" then   -- only the newest heartbeat waits, in the queued one's place: what followed it stays after it
 		local at
 		for i = 1, #queue do if queue[i].kind == "hb" then at = at or i end end
@@ -482,7 +514,7 @@ function C.Send(kind, fields, prio, opts)
 		end
 	end
 	if LATEST_ONLY[kind] then   -- each one carries the whole state: an older copy still waiting would overwrite it
-		for i = #queue, 1, -1 do if queue[i].kind == kind and not queue[i].target then table.remove(queue, i) end end
+		for i = #queue, 1, -1 do if queue[i].kind == kind and not queue[i].target and not queue[i].group then table.remove(queue, i) end end
 	end
 	enqueue(item)
 	pump()
@@ -498,7 +530,25 @@ local meKeys = {}
 local function isMe(sender, name)
 	return meKeys[norm(sender)] or meKeys[norm(name)] or false
 end
+-- What may come over my group's channel (RAID/PARTY): the kinds listed here (the loot records, which the record layer
+-- marks, and their tombstones), blob chunks carrying one of them, and nothing else. The live loot session hears its
+-- own kinds on that channel by itself (LootSession.lua).
+C.GROUP_KINDS = {}
+local function groupKind(kind, fields)
+	if kind == "bl" then return true end
+	if kind == "x" then return C.GROUP_KINDS[fields.t] == true end
+	return C.GROUP_KINDS[kind] == true
+end
+local function isGroupChannel(channel) return channel == "PARTY" or channel == "RAID" end
+-- Is this guildmate in my group now (by the short name, as the group's names are read).
+local function inMyGroup(name)
+	local LR = ns.LootRaid
+	if not (LR and LR.GroupNames) then return false end
+	for _, n in ipairs(LR.GroupNames()) do if n == name then return true end end
+	return false
+end
 local function deliver(kind, fields, name, sender, channel)
+	if isGroupChannel(channel) and not groupKind(kind, fields) then C.stats.bad = C.stats.bad + 1; return end
 	C.stats.received = C.stats.received + 1
 	for _, fn in ipairs(handlers[kind] or {}) do fn(fields, name, sender, channel) end
 end
@@ -543,7 +593,7 @@ function C.SendBig(kind, fields, prio, target, opts)
 	local ok, blob = true, {}
 	local onSent = opts and opts.onSent and function() if not blob.dropped then opts.onSent() end end
 	for i = 1, total do
-		local o = opts and { hold = opts.hold, onSent = i == total and onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, onDrop = opts.onDrop, of = kind, blob = blob }
+		local o = opts and { hold = opts.hold, group = opts.group, raid = opts.raid, onSent = i == total and onSent or nil, fullTarget = opts.fullTarget, syncType = opts.syncType, canSend = opts.canSend, onDrop = opts.onDrop, of = kind, blob = blob }
 			or { of = kind, blob = blob }
 		if target then ok = C.Whisper("bl", parts[i], target, prio, o) and ok else ok = C.Send("bl", parts[i], prio, o) and ok end
 	end
@@ -604,10 +654,17 @@ local function onAddonMessage(prefix, text, channel, sender)
 	end
 	if prefix ~= C.PREFIX then return end
 	if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then return end
-	if channel ~= "GUILD" and channel ~= "CHANNEL" and channel ~= "WHISPER" then return end
+	local group = isGroupChannel(channel)
+	if channel ~= "GUILD" and channel ~= "CHANNEL" and channel ~= "WHISPER" and not group then return end
 	if channel == "CHANNEL" and active ~= "channel" then return end
 	local name = ns.ShortName(sender)
 	if isMe(sender, name) then return end
+	-- The group's channel carries the live loot session too (its own listener): only what is listed for it here,
+	-- quietly, and only from a guildmate in my group (checked below, with the rest).
+	if group then
+		local k, f = C.Decode(text)
+		if not k or not groupKind(k, f) or active == "none" then return end
+	end
 	-- GUILD reaches members only; the hidden channel and whispers are open to anyone: guildmates only there. Before
 	-- the guild list has loaded (login), nobody can be checked: keep it, ask for the list, and look again when it comes.
 	if channel ~= "GUILD" and ns.Roster and ns.Roster.IsGuildmate and not ns.Roster.IsGuildmate(name) then
@@ -620,6 +677,7 @@ local function onAddonMessage(prefix, text, channel, sender)
 	end
 	local kind, fields = C.Decode(text)
 	if not kind then C.stats.bad = C.stats.bad + 1; return end
+	if group and not inMyGroup(name) then C.stats.bad = C.stats.bad + 1; return end
  if kind == "bye" then
   C.CancelTarget(name)
  else

@@ -17,7 +17,7 @@ local function inside() return IsInInstance and ns.Plain(IsInInstance()) == true
 local function itemOf(link) return link and tonumber(tostring(link):match("item:(%d+)")) end
 
 ------------------------------------------------------------------ the rules
-S.Define("lru", { class = "board", life = 365 * 86400, writerOwns = true,
+S.Define("lru", { class = "board", group = true, life = 365 * 86400, writerOwns = true,
 	fields = { bp = C.V.int(0, 1000), ap = C.V.int(0, 1000), mq = C.V.int(0, 6), mb = C.V.int(0, 100000), rl = C.V.int(0, 10), md = C.V.oneOf("council", "dkp", "roll") },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return R.IsOfficer(who) or (who == me() and officer()) end,
@@ -25,7 +25,7 @@ S.Define("lru", { class = "board", life = 365 * 86400, writerOwns = true,
 -- The extra rules (lote 1, 2026-10-18) in a record of their own, so clients that predate them keep the base rules:
 -- the bid timer in seconds (0: none), who may answer (the guild only, or the whole raid), which council answers
 -- are on (a comma list of bis, main, minor; pass is always there).
-S.Define("lrx", { class = "board", life = 365 * 86400, writerOwns = true,
+S.Define("lrx", { class = "board", group = true, life = 365 * 86400, writerOwns = true,
 	fields = { tm = C.V.int(0, 600), sc = C.V.oneOf("guild", "raid"), rs = C.V.text(40), vr = C.V.oneOf("officers", "master", "all") },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return R.IsOfficer(who) or (who == me() and officer()) end,
@@ -617,6 +617,48 @@ local function handoverSoon()
 	C_Timer.After(1.05, function() if bagCheck and GetTime() >= bagCheck then bagCheck = nil; LR.CheckHandover() end end)
 end
 
+------------------------------------------------------------------ catch-up inside the raid (0.12.1)
+-- The loot records written inside go to the group at once (Sync.lua, toGroup); whoever reloads or comes in while the
+-- raid is inside missed some, and their hello cannot go out there (the guild channel is closed). So, inside and in a
+-- group, a client asks its group (lgq, a kind of its own: older clients ignore it) a few seconds after entering the
+-- world or joining the group, with the newest change it holds of the loot types (t, the server's time); the group's
+-- leader, with tonight's raid open, whispers back the raid's records changed since a minute before that (never
+-- before the raid began) and, to someone holding nothing of tonight (a late joiner), the rules records too. Once a
+-- minute per asker; nothing when nothing is newer (a corpse run after a wipe costs nothing).
+C.SCHEMA.lgq = { t = C.V.int(0, 4000000000) }; C.REQUIRED.lgq = {}
+C.GROUP_KINDS.lgq = true
+LR.ASK_WAIT, LR.ASK_GAP, LR.ASK_MARGIN = 5, 60, 60
+LR.RULE_TYPES = { lru = true, lrx = true, lre = true, lrd = true, lsko = true, lsr = true, lsb = true, lro = true, lgs = true }
+local function leadsGroup() local ok, v = pcall(UnitIsGroupLeader, "player"); return ok and ns.Plain(v) == true end
+-- The newest change I hold of any loot type (0: none).
+local function newestLoot()
+	local t = 0
+	for _, kind in ipairs(S.Types("board")) do
+		if S.Spec(kind).group then for _, r in pairs(S.Store(kind)) do if r.v > t then t = r.v end end end
+	end
+	return t
+end
+local askedAt = -math.huge
+function LR.AskGroup()
+	if not C.GroupOpen() or leadsGroup() or GetTime() - askedAt < LR.ASK_GAP then return false end
+	askedAt = GetTime()
+	return C.Send("lgq", { t = newestLoot() }, "normal", { group = true })
+end
+local answeredAt = {}
+C.OnMessage("lgq", function(f, name, _, channel)
+	if (channel ~= "RAID" and channel ~= "PARTY") or not C.GroupOpen() or not leadsGroup() then return end
+	local r = raid()
+	if not r or GetTime() - (answeredAt[name] or -math.huge) < LR.ASK_GAP then return end
+	answeredAt[name] = GetTime()
+	local began = (r.started or 0) - S.FUTURE   -- the raid's start is my clock's, a record's revision the server's
+	local since = math.max(began, (f.t or 0) - LR.ASK_MARGIN)
+	local late = (f.t or 0) < began
+	S.GroupCatchup(name, function(rec) return rec.v >= since or (late and LR.RULE_TYPES[rec.t] == true) end)
+end)
+local function askSoon() C_Timer.After(LR.ASK_WAIT, LR.AskGroup) end
+ns.On("LM_WORLD", askSoon)
+local grouped = false
+
 ------------------------------------------------------------------ events, commands
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ENCOUNTER_END", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_CLOSED", "TRADE_SHOW", "TRADE_ACCEPT_UPDATE", "TRADE_CLOSED", "CHAT_MSG_LOOT", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
@@ -632,7 +674,10 @@ ev:SetScript("OnEvent", function(_, event, ...)
 	elseif event == "CHAT_MSG_LOOT" then onChatLoot(...)
 	elseif event == "BAG_UPDATE_DELAYED" then handoverSoon()
 	elseif event == "GROUP_ROSTER_UPDATE" then   -- the group dissolved outside: the raid is over
-		if raid() and not inside() and (ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0) == 0 then LR.Stop() end
+		local size = ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0
+		if raid() and not inside() and size == 0 then LR.Stop() end
+		if size > 0 and not grouped and inside() then askSoon() end   -- I joined a group inside: ask it what I lack
+		grouped = size > 0
 	end
 end)
 ns.On("LM_LOADED", sync)

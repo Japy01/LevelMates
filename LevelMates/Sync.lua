@@ -45,13 +45,26 @@ local function wire(rec, target)
 	for k, v in pairs(rec.d or {}) do f[k] = v end
 	return f
 end
--- onDrop (a catch-up whisper only): told if the queue drops it.
-local function send(rec, target, onDrop)
+-- A loot record of mine (spec.group) written inside an instance also goes to my group at once (0.12.1): the game
+-- closes the guild channel there (11), so the guild copy waits for the exit, while the raid channel is open. Once per
+-- record (a /reload inside forgets it: what is still pending waits for the exit, as before). Receivers take it as any
+-- live record (Comm lets only these kinds in from a guildmate in the group; S.Receive's checks are the same); the guild
+-- copy later is then known and ignored.
+local groupSent = setmetatable({}, { __mode = "k" })
+local function toGroup(rec, spec)
+	if not spec.group or groupSent[rec] or rec.o ~= me() or not C.GroupOpen() then return end
+	groupSent[rec] = true
+	if rec.dead then C.Send("x", { t = rec.t, id = rec.id, v = rec.v, e = rec.e }, "normal", { group = true })
+	else C.SendBig(rec.t, wire(rec), "normal", nil, { group = true }) end
+end
+-- onDrop (a catch-up whisper only): told if the queue drops it. raid: a catch-up whisper that may go inside an
+-- instance (S.GroupCatchup).
+local function send(rec, target, onDrop, raid)
 	local spec = types[rec.t]
 	if spec.relayFrom and not spec.relayFrom(rec.o, me()) then return false end
 	local mine = rec.o == me() and not target
 	local opts = mine and { hold = true, onSent = function() inQueue[rec] = nil; rec.pending = nil end, onDrop = function() inQueue[rec] = nil end }
-		or { hold = true, syncType = target and rec.t, onDrop = target and onDrop or nil }
+		or { hold = not raid or nil, raid = raid, syncType = target and rec.t, onDrop = target and onDrop or nil }
 	-- Marked queued before the send: it may go out (onSent) or be dropped (onDrop) inside it, and a mark set after
 	-- would stick, so the record would never go again that session.
 	if mine then inQueue[rec] = true end
@@ -64,6 +77,7 @@ local function send(rec, target, onDrop)
 		ok = C.SendBig(rec.t, wire(rec, target), target and "normal" or spec.lane, target, opts)   -- catch-up never ahead of help
 	end
 	if not ok and mine then inQueue[rec] = nil end
+	if mine then toGroup(rec, spec) end
 	return ok
 end
 S.Send = send
@@ -80,7 +94,8 @@ S.Send = send
 --         relayFrom = function(owner, sender) -> optional trusted relay gate for records AND tombstones,
 --         digest = "relayed": the hello summary covers what a catch-up hands over (see S.Digest; the default is the
 --                  0.11.0 summary, which old clients still send),
---         writerOwns = true: the last writer becomes the owner (shared notes: whoever may edit) }
+--         writerOwns = true: the last writer becomes the owner (shared notes: whoever may edit),
+--         group = true: a loot record: inside an instance mine also go to my group at once (see toGroup) }
 function S.Define(t, spec)
 	spec.class = spec.class or "board"
 	spec.may = spec.may or function(rec, who) return rec.o == who end
@@ -91,6 +106,7 @@ function S.Define(t, spec)
 	local req = { "id", "v", "e" }
 	for _, k in ipairs(spec.required or {}) do req[#req + 1] = k end
 	C.REQUIRED[t] = req
+	if spec.group then C.GROUP_KINDS[t] = true end
 	C.OnMessage(t, function(f, name, _, channel) S.Receive(t, f, name, channel == "WHISPER") end)
 end
 
@@ -413,13 +429,14 @@ local function step()
 		end
 	end
 	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
-	while C.Backlog() < limit do
+	while true do
 		local job = nextJob()
-		if not job then break end
+		-- a catch-up inside an instance (raid) counts only what can go there: the guild copies held for the exit never move
+		if not job or (job.raid and C.Backlog(true) or C.Backlog()) >= limit then break end
 		turns = turns + 1
 		job.turn = turns
 		local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
-		if r and relayable(types[job.t], r) and r.o ~= job.to and send(r, job.to, job.onDrop) then
+		if r and relayable(types[job.t], r) and r.o ~= job.to and send(r, job.to, job.onDrop, job.raid) then
 			job.at = GetTime(); moved = job.at
 		end
 	end
@@ -429,12 +446,12 @@ local function step()
 		C_Timer.After(1, function() stepping = false; step() end)
 	end
 end
--- key: my own records (own()), remembered in ownSent.
-local function startJob(t, to, list, key)
+-- key: my own records (own()), remembered in ownSent. raid: whispers that may go inside an instance (S.GroupCatchup).
+local function startJob(t, to, list, key, raid)
 	if #list == 0 then return false end
 	local ids = {}
 	for i, r in ipairs(list) do ids[i] = r.id end
-	local job = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0, own = key ~= nil, key = key }
+	local job = { t = t, to = to, ids = ids, guild = ns.GuildKey(), at = GetTime(), turn = 0, own = key ~= nil, key = key, raid = raid }
 	if key then
 		local mark = ownSent[key]
 		job.onDrop = function() if ownSent[key] == mark then ownSent[key] = nil end end   -- did not get through: again next time
@@ -460,6 +477,23 @@ local function batch(t, to)
 		table.sort(list, liveFirst)
 	end
 	return startJob(t, to, list)
+end
+-- Inside an instance a guildmate in my group who reloaded or came in asks the group for the loot records it lacks
+-- (LootRaid.lua: the leader answers). I whisper them my copies of the group types' records that keep(r) picks,
+-- newest first, in slices as any catch-up, by whispers that go inside. How many records are on their way.
+function S.GroupCatchup(to, keep)
+	local n = 0
+	for _, t in ipairs(S.Types("board")) do
+		local spec = types[t]
+		if spec.group and not busyWith(to, t) then
+			local list = {}
+			for _, r in pairs(store(t)) do if relayable(spec, r) and r.o ~= to and keep(r) then list[#list + 1] = r end end
+			table.sort(list, liveFirst)
+			for i = #list, (spec.relayMax or S.BATCH) + 1, -1 do list[i] = nil end
+			if startJob(t, to, list, nil, true) then n = n + #list end
+		end
+	end
+	return n
 end
 -- Two of us may claim in the same instant: the claimer waits 1.5 s and, if someone else claimed meanwhile, only the
 -- one whose name sorts first sends.

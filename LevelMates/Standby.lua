@@ -25,7 +25,7 @@ local function me() return ns.Me() end
 local function officer() return R.IAmOfficer() or R.IsOfficer(me()) end
 local function changed() ns.Fire("LM_BENCH") end
 
-S.Define("lsb", { class = "board", life = SB.LIFE, writerOwns = true,
+S.Define("lsb", { class = "board", group = true, life = SB.LIFE, writerOwns = true,
 	fields = { on = C.V.int(0, 1), bp = C.V.int(0, 100), ap = C.V.int(0, 100), lg = C.V.oneOf("ep", "both"), ol = C.V.int(0, 1) },
 	accept = function(f, owner) return R.IsOfficer(owner) end,
 	may = function(rec, who) return R.IsOfficer(who) or (who == me() and officer()) end,
