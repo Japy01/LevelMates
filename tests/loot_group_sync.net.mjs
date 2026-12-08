@@ -59,6 +59,7 @@ assert.equal(balance('Ben', 'Ben'), 0, 'not yet');
 net.run('Ana', 'STUB.inCombat = false; STUB.Fire("PLAYER_REGEN_ENABLED")');
 net.advance(3);
 assert.equal(balance('Ben', 'Ben'), 10, 'Ben sees his boss points inside the raid');
+assert.equal(net.run('Ben', `for _, l in ipairs(STUB.printed) do if l:find("+10 DKP · Lucifron", 1, true) then return 1 end end; return 0`), 1, 'and is told so (his points notice)');
 assert.equal(balance('Ben', 'Ana'), 10, 'and the leader\'s');
 assert.equal(balance('Cris', 'Ben'), 0, 'Cris, outside, does not have them yet');
 assert.equal(balance('Olga', 'Olga'), 0, 'Olga, on 0.12.0, ignores the raid channel\'s records');

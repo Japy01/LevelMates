@@ -92,6 +92,7 @@ Standby.lua
 LootSession.lua
 LootWindow.lua
 LootCard.lua
+LootNotice.lua
 Info.lua
 TalentView.lua
 MateCard.lua

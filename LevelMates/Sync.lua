@@ -35,7 +35,11 @@ function S.OwnerRecordId(owner)
 	return string.format("%08x%08x", a, b)
 end
 
-local function fire(spec, rec, old, how) if spec.onChange then spec.onChange(rec, old, how) end end
+-- A loot record's change is also told to whoever listens (LootNotice: my points and items), with the record.
+local function fire(spec, rec, old, how)
+	if spec.onChange then spec.onChange(rec, old, how) end
+	if spec.group and how ~= "expired" then ns.Fire("LM_LOOT_RECORD", rec, old, how) end
+end
 
 -- On the wire a record is a message of its own type: its data fields plus id, o (only when the owner is not the
 -- sender), v and e. A tombstone is kind "x" with the type in t.
