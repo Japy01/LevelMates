@@ -83,8 +83,10 @@ S.Define("lsk", { class = "board", life = K.LIFE, relayMax = 5000,   -- a year o
 	-- a withdrawn win stays withdrawn
 	may = function(rec, who, f)
 		if f ~= nil and rec.d ~= nil and rec.d.k == "win" and rec.d.x == 1 and tonumber(f.x) ~= 1 then return false end
-		return rec.o == who or (officer(who) and f ~= nil and rec.d ~= nil and f.k == rec.d.k and f.n == rec.d.n and f.a == rec.d.a and f.g == rec.d.g
-			and tonumber(f.q) == rec.d.q)
+		if rec.o == who then return true end
+		if not (officer(who) and f ~= nil and rec.d ~= nil and f.k == rec.d.k and f.n == rec.d.n and f.a == rec.d.a and f.g == rec.d.g and tonumber(f.q) == rec.d.q) then return false end
+		local d, id = rec.d, tostring(rec.id)
+		return (d.k == "win" and id == K.WinId(d.a)) or (d.k == "reset" and id == K.PartId(d.g, d.q)) or (d.k == "add" and #id == 17 and id:sub(1, 1) == "n")
 	end,
 	onChange = onMove })
 C.LONG_HOLD.lsk = true   -- like the loot book: a raid night is longer than an hour
@@ -175,11 +177,11 @@ local function replay()
 			if was then gen[d.n] = rec.id end
 		elseif d.k == "move" then
 			local list = lists[d.l]
-			remove(list, d.n)
-			table.insert(list, math.max(1, math.min(#list + 1, d.p)), d.n)
+			if remove(list, d.n) then table.insert(list, math.max(1, math.min(#list + 1, d.p)), d.n) end   -- never sneaks someone in
 		elseif d.k == "win" and d.x ~= 1 then
 			local list = lists[d.l]
-			if not find(list, d.n) then list[#list + 1] = d.n   -- someone not on it: in, at the bottom
+			if not find(list, d.n) then   -- someone not on it: in, at the bottom of every list that lacks them
+				for _, which in ipairs({ "main", "os" }) do if not find(lists[which], d.n) then table.insert(lists[which], d.n) end end
 			elseif d.s then
 				local present = {}
 				for _, n in ipairs(split(d.s)) do present[n] = true end
@@ -239,10 +241,12 @@ local function put(id, data)
 	return id
 end
 local function clean(name) name = strtrim(tostring(name or "")); return name ~= "" and #name <= 48 and not name:find("[,%c|]") and ns.ShortName(name) or nil end
+-- On both lists (someone on one only, after a reset of the other, may be added: the add fills the list that lacks them).
+local function onBoth(state, name) return find(state.main, name) ~= nil and find(state.os, name) ~= nil end
 -- Someone enters both lists, where the rules say. Returns the move's id, or false.
 function K.Add(name)
 	name = clean(name)
-	if not name or find(all().main, name) then return false end
+	if not name or onBoth(all(), name) then return false end
 	return put(newId(), { k = "add", n = name, r = K.Rules().newcomers == "random" and 1 or nil })
 end
 -- Someone leaves both lists.
@@ -403,7 +407,7 @@ function K.AutoAdd()
 	if not (ok and ns.Plain(grouped)) then return 0 end
 	local state, n = all(), 0
 	for _, name in ipairs(ns.LootRaid.GroupNames()) do
-		if (name == me() or R.IsGuildmate(name)) and not find(state.main, name) then
+		if (name == me() or R.IsGuildmate(name)) and not onBoth(state, name) then
 			local id = K.AutoId(name, state.gen[name])
 			if not S.Get("lsk", id) and put(id, { k = "add", n = name, r = r.newcomers == "random" and 1 or nil }) then n = n + 1 end
 		end
