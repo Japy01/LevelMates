@@ -3274,7 +3274,9 @@ local function RefreshTabs()
 	B.journalAchButton:SetShown(journal); B.journalAchButton:SetText(B.journalView == "ach" and L.BTN_JOURNAL or L.BTN_ACH)
 	B.lootViewButton:SetShown(B.tab == "loot")
 	local lootOfficer = B.tab == "loot" and (R.IAmOfficer() or R.IsOfficer(ns.Me()))
-	B.lootRaidButton:SetShown(lootOfficer)
+	-- the raid's leader who is not an officer opens and closes their raid too (spec 2026-12-08, block 5), never the round
+	local lootLeader = B.tab == "loot" and not lootOfficer and B.lootView ~= "reserves" and ns.LootRaid.IsRaidLeader()
+	B.lootRaidButton:SetShown(lootOfficer or lootLeader)
 	if B.lootView == "reserves" then B.lootRaidButton:SetText(ns.Loot.ReservesOpen() and L.BTN_LOOT_ROUND_CLOSE or L.BTN_LOOT_ROUND_OPEN)
 	else B.lootRaidButton:SetText(ns.LootRaid.raid and L.BTN_LOOT_RAID_CLOSE or L.BTN_LOOT_RAID_OPEN) end
 	B.lootReserveButton:SetShown(B.tab == "loot" and B.lootView == "reserves" and ns.Loot.ReservesOpen())
@@ -3297,7 +3299,7 @@ local function RefreshTabs()
 	local live = B.tab == "loot" and (ns.LootSession.session or ns.LootSession.offer)
 	B.lootLiveButton:SetShown(live and true or false)
 	if live then B.lootLiveButton:SetText(ns.LootSession.session and L.BTN_LOOT_SESSION or L.BTN_LOOT_CARD) end
-	if B.tab == "loot" then B.lootCopyButton:ClearAllPoints(); if lootOfficer then B.lootCopyButton:SetPoint("LEFT", B.lootRulesButton, "RIGHT", 6, 0) else B.lootCopyButton:SetPoint("BOTTOMLEFT", 12, 3) end end
+	if B.tab == "loot" then B.lootCopyButton:ClearAllPoints(); if lootOfficer then B.lootCopyButton:SetPoint("LEFT", B.lootRulesButton, "RIGHT", 6, 0) elseif lootLeader then B.lootCopyButton:SetPoint("LEFT", B.lootRaidButton, "RIGHT", 6, 0) else B.lootCopyButton:SetPoint("BOTTOMLEFT", 12, 3) end end
 	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "sk" and L.BTN_LOOT_SK or B.lootView == "bench" and L.BTN_LOOT_BENCH or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
 	B.journalPrev:SetShown(journal); B.journalNext:SetShown(journal); B.journalPageText:SetShown(journal)
 	B.goalNew:SetShown(goals and R.IAmOfficer())

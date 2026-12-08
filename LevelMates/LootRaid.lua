@@ -636,9 +636,10 @@ ev:SetScript("OnEvent", function(_, event, ...)
 	end
 end)
 ns.On("LM_LOADED", sync)
--- /lm banda: open or close the raid by hand (the attendance goes on closing).
+-- /lm banda: open or close the raid by hand (the attendance goes on closing). Officers, and the raid's leader (whose
+-- client pays the raid, delegating to an officer when they are not one).
 ns.Slash("banda", function()
-	if not officer() then ns.Chat(L.LOOT_NOT_OFFICER); return end
+	if not officer() and not isRaidLeader("player") then ns.Chat(L.LOOT_NOT_OFFICER); return end
 	if raid() then LR.Stop(); ns.Chat(L.LOOT_RAID_STOPPED) else LR.Start(); ns.Chat(L.LOOT_RAID_STARTED, raid().name) end
 end)
 -- /lm botinmodo council|dkp|roll|epgp|sk: how the live session asks.
