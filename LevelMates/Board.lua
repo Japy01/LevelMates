@@ -706,7 +706,7 @@ local function Build()
 	-- Guild > Loot > Rules: the rules as a page; officers edit, everyone reads the summary.
 	do
 		local rp = CreateFrame("Frame", nil, f)
-		rp:SetPoint("TOPLEFT", B.MARGIN, -B.TOP); rp:SetSize(B.WIDTH - 2 * B.MARGIN, 320); rp:Hide()
+		rp:SetPoint("TOPLEFT", B.MARGIN, -B.TOP); rp:SetSize(B.WIDTH - 2 * B.MARGIN, 440); rp:Hide()   -- down to the bench section (y -420)
 		B.lootRulesPanel = rp
 		local P = {}
 		B.lootRules = P
@@ -1042,7 +1042,7 @@ local function Build()
 			W.PickMenu(self, L.BENCH_L_LEDGER, options, P.draft.sbLedger, function(v) P.draft.sbLedger = v; B.RefreshLootRules() end)
 		end)
 		sbPut(P.sb.ledger, true)
-		ns.Skin.Tip(P.sb.on, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.ledger, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.online, L.TIP_BENCH_ONLINE)
+		ns.Skin.Tip(P.sb.on, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.ledger, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.boss, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.att, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.online, L.TIP_BENCH_ONLINE)
 	end
 
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.

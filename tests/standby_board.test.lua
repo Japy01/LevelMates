@@ -47,6 +47,16 @@ for _, x in ipairs(P.sb.all) do
 	local pt = x.point
 	assert(pt and pt[1] == "TOPLEFT" and pt[2] >= 470 and pt[3] <= -326, "the bench section's place: " .. tostring(pt and pt[2]) .. "," .. tostring(pt and pt[3]))
 end
+-- the panel holds the whole section (its lowest row ends near y -420)
+assert(B.lootRulesPanel:GetHeight() >= 430, "the panel's height: " .. tostring(B.lootRulesPanel:GetHeight()))
+-- the labels fit before their controls (small font, about 5.5 px a character): the switch's 136 px like !info's, the
+-- percents' 110 px (left) and 120 px (right)
+local function chars(t) local n = 0; for _ in tostring(t):gmatch("[^\128-\191]") do n = n + 1 end; return n end
+for _, loc in ipairs({ ns.LocaleES, setmetatable({}, { __index = function(_, k) return rawget(L, k) end }) }) do
+	assert(chars(loc.BENCH_L_WHISPER) <= chars(loc.INFO_L_ON), "the switch's label: " .. loc.BENCH_L_WHISPER)
+	assert(chars(loc.BENCH_L_BOSS) <= 18 and chars(loc.BENCH_L_ON) <= 18 and chars(loc.BENCH_L_LEDGER) <= 18, "left labels: " .. loc.BENCH_L_BOSS)
+	assert(chars(loc.BENCH_L_ATT) <= 20 and chars(loc.BENCH_L_ONLINE) <= 20, "right labels: " .. loc.BENCH_L_ATT)
+end
 assert(P.bench.point[2] == 270 and P.bench.point[3] == -242 and P.benchWords.point[2] == 334 and P.benchWords.point[3] == -242 and P.benchLabel.point[2] == 134, "under !info's row")
 -- DKP: shown with the defaults
 P.mode.scripts.OnClick(P.mode); STUB.MenuEntry(L.LC_MODE_dkp).cb()
