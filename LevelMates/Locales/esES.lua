@@ -434,6 +434,7 @@ L.WN_NEWS = {
 	"0.12.1: dentro de la banda, los puntos y el botín llegan al momento a todos los de la banda; al resto de la hermandad, cuando la banda sale de la instancia.",
 	"La tarjeta de botín enseña la descripción del objeto, su nivel, si puedes usarlo, tus puntos y los precios del maestro.",
 	"Un aviso cuando recibes puntos u objetos; el líder anuncia jefes y objetos en el chat de banda (Reglas > Anunciar). Reglas más limpias por modo.",
+	"Oficiales por rango (la misma regla en todos), reenviar reglas y puntos, y reiniciar puntos a 0.",
 	"Botín de banda: modo EPGP (EP por jefe y asistencia, GP por objeto, prioridad EP/GP y bajada semanal), en Hermandad > Botín > Reglas.",
 	"DKP con puja secreta o precio fijo, suma cero y bajada semanal; reservas con SR+ (bonus por constancia).",
 	"Modo Suicide Kings (una o dos listas) y puntos para suplentes.",

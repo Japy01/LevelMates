@@ -433,6 +433,7 @@ L.WN_NEWS = {
 	"0.12.1: inside a raid, points and loot reach everyone in the raid at once; the rest of the guild gets them when the raid leaves the instance.",
 	"The loot card shows the item's description, its level, whether you can use it, your points and the master's prices.",
 	"A notice when you receive points or items; the raid leader announces bosses and items in raid chat (Rules > Announce). A cleaner Rules page per mode.",
+	"Officers by rank (the same rule for everyone), resend rules and points, and reset points to 0.",
 	"Raid loot: EPGP mode (EP for bosses and attendance, GP for items, EP/GP priority and a weekly decay), in Guild > Loot > Rules.",
 	"DKP with sealed bids or a fixed price, zero-sum and a weekly decay; SR+ reserves (a bonus for constancy).",
 	"Suicide Kings mode (one or two lists) and bench points.",
