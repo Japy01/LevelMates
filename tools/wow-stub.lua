@@ -137,6 +137,14 @@ C_ChatInfo = {
 		if #msg > 255 then return 2 end
 		if STUB.lockdown then return 11 end
 		if (STUB.throttleNext or 0) > 0 then STUB.throttleNext = STUB.throttleNext - 1; return 3 end
+		-- STUB.serverThrottle: the server's allowance per prefix (10 at once, then 1 a second, shared by every sender of the
+		-- client); over it the send is refused with 3, as on the live servers
+		if STUB.serverThrottle then
+			local b = STUB.bucket or { n = 10, at = STUB.now }
+			b.n = math.min(10, b.n + (STUB.now - b.at)); b.at = STUB.now; STUB.bucket = b
+			if b.n < 1 then return 3 end
+			b.n = b.n - 1
+		end
 		if chatType == "CHANNEL" and not STUB.joinedChannelIds[target] then return 7 end
 		STUB.sent[#STUB.sent + 1] = { prefix = prefix, msg = msg, chatType = chatType or "PARTY", target = target, at = STUB.now }
 		return 0

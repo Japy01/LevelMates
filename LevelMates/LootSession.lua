@@ -9,6 +9,9 @@ local LS = {}
 ns.LootSession = LS
 local L, C, R = ns.L, ns.Comm, ns.Roster
 LS.RETRY, LS.HOLD = 30, 600
+-- The server's allowance per prefix is shared with the comm queue (the raid channel's record copies, 0.12.1): a send
+-- refused as throttled (3, 8) goes again after LS.RETRY_THROTTLE, not after a lockdown's LS.RETRY.
+LS.RETRY_THROTTLE = 1
 LS.MODES = { council = true, dkp = true, roll = true, epgp = true, dkpfix = true, sk = true }
 
 -- m = "epgp" (spec 2026-12-06), m = "dkpfix" (DKP at a fixed price, spec 2026-12-07; b then carries the winner rule
@@ -53,19 +56,27 @@ end
 local retryAt
 local function pump()
 	retryAt = nil
-	local keep = {}
+	local keep, wait, throttled = {}, nil, false
 	for _, item in ipairs(queue) do
 		if GetTime() - item.at > LS.HOLD then   -- too old to matter
+		elseif throttled then keep[#keep + 1] = item   -- the allowance is spent: the rest wait their turn, in order
 		else
 			local code = trySend(item)
-			if code == 0 then
-			elseif code == 11 or code == 3 or code == 8 then keep[#keep + 1] = item
+			if code == 0 then if C.Spend then C.Spend(1) end   -- the comm queue counts it against the same allowance
+			elseif code == 3 or code == 8 then keep[#keep + 1] = item; throttled = true; wait = LS.RETRY_THROTTLE
+			elseif code == 11 then keep[#keep + 1] = item; wait = wait or LS.RETRY
 			end
 		end
 	end
 	queue = keep
-	if #queue > 0 then retryAt = GetTime() + LS.RETRY; C_Timer.After(LS.RETRY, function() if retryAt and GetTime() >= retryAt then pump() end end) end
+	if #queue > 0 then
+		local delay = wait or LS.RETRY
+		retryAt = GetTime() + delay
+		C_Timer.After(delay, function() if retryAt and GetTime() >= retryAt then pump() end end)
+	end
 end
+-- Messages of the session still waiting to go: the comm queue leaves the allowance to them meanwhile.
+function LS.Busy() return #queue > 0 end
 -- To the group (no target) or to one person. False when there is no group to speak to.
 local function send(kind, fields, target)
 	local text = C.Encode(kind, fields)

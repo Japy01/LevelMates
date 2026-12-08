@@ -265,6 +265,10 @@ C.LONG_HOLD = { lk = true, la = true }   -- the loot book: a raid night is longe
 -- Kinds that go ahead of everything else: help and groups are about now.
 C.URGENT = { help = true, helpok = true, helpgo = true, lfg = true, lfgx = true, lfj = true, lfjx = true }
 local allowance, lastTick = 10, 0   -- per-prefix: 10 burst, +1/s
+-- What another sender on the same prefix spent (the live loot session's own queue): the server counts it too.
+function C.Spend(n) allowance = math.max(0, allowance - (n or 1)) end
+-- The tokens the raid channel's copies and inside catch-ups leave for the live loot session (it answers bids now).
+C.RAID_SPARE = 4
 local active = "none"
 local channelId
 local ticker
@@ -418,10 +422,14 @@ local function pump()
 	-- (spike). SendAddonMessage returns 11 under a real lockdown and the loop below keeps the queue.
 	local i = 1
 	local fight = fighting()
+	local LS = ns.LootSession
+	local sessionWaits = LS and LS.Busy and LS.Busy()
 	while i <= #queue and allowance >= 1 do
 		local item = queue[i]
 		if (item.raid and fight) or (inside and not INSTANCE_OK[item.kind] and not item.raid) then
 			item.heldAt = item.heldAt or now
+			i = i + 1
+		elseif item.raid and (allowance < C.RAID_SPARE or sessionWaits) then   -- the live session first: these wait a moment
 			i = i + 1
 		else
 		table.remove(queue, i)
