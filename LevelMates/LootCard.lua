@@ -197,7 +197,7 @@ function LC.Refresh()
 				elseif o.mode == "dkp" then r.bidBox:Show(); r.bid:Show()
 				elseif o.mode == "roll" then r.roll100:Show(); r.roll50:Show(); r.roll25:Show()
 				elseif o.mode == "epgp" then   -- main and off-spec with what each costs (no price: the plain word)
-					local main, os = ns.Epgp.CostFor(item, "main"), ns.Epgp.CostFor(item, "os")
+					local main, os = LS.PriceOf(item, "main") or ns.Epgp.CostFor(item, "main"), LS.PriceOf(item, "os") or ns.Epgp.CostFor(item, "os")   -- the master's, else mine
 					r.main:SetText(main and string.format(L.EPGP_BTN_MAIN, main) or L.EPGP_R_main); r.main:SetWidth(118); r.main:Show()
 					r.os:SetText(os and string.format(L.EPGP_BTN_OS, os) or L.EPGP_R_os); r.os:SetWidth(118); r.os:Show()
 				elseif o.mode == "sk" then   -- SK (spec 2026-12-08): main and off-spec, each with my place on its list
@@ -207,7 +207,7 @@ function LC.Refresh()
 					r.os:SetText(os and string.format(L.SK_BTN_OS, os) or L.SK_BTN_OS_NONE); r.os:SetWidth(118); r.os:Show()
 				elseif o.mode == "dkpfix" then   -- a fixed DKP price: the same, in DKP, with the master's off-spec percent
 					local _, pct = ns.DkpRules.UnpackSession(o.minBid)
-					local main, os = ns.DkpRules.CostFor(item, "main", pct), ns.DkpRules.CostFor(item, "os", pct)
+					local main, os = LS.PriceOf(item, "main") or ns.DkpRules.CostFor(item, "main", pct), LS.PriceOf(item, "os") or ns.DkpRules.CostFor(item, "os", pct)
 					r.main:SetText(main and string.format(L.DKP_BTN_MAIN, main) or L.EPGP_R_main); r.main:SetWidth(118); r.main:Show()
 					r.os:SetText(os and string.format(L.DKP_BTN_OS, os) or L.EPGP_R_os); r.os:SetWidth(118); r.os:Show()
 				else if rs.bis then r.bis:Show() end; if rs.main then r.main:Show() end; if rs.minor then r.minor:Show() end; if rs.os then r.os:Show() end; if rs.tm then r.tm:Show() end end

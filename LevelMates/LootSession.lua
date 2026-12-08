@@ -30,6 +30,12 @@ C.SCHEMA.lc = { s = C.V.word(16) }; C.REQUIRED.lc = { "s" }
 -- the master's answer to a bid: accepted (ok 1) or refused with why; "outbid" rides on an accepted bid later
 C.SCHEMA.ld = { s = C.V.word(16), i = C.V.int(1, 999999), ok = C.V.int(0, 1), y = C.V.oneOf("min", "balance", "late", "outbid") }; C.REQUIRED.ld = { "s", "i", "ok" }
 
+-- The master's prices (0.12.1), right after ls and again when items are added: p = "item:main:os,…", each item's
+-- cost for main and for off-spec in the session's mode (EPGP's GP, a fixed DKP price), so every card shows the
+-- master's numbers, not its own copy of the rules (a candidate whose rules said off-spec pays 0% saw "(0 GP)"). A kind
+-- of its own: older clients ignore it and price on their own, as before.
+C.SCHEMA.lsp = { s = C.V.word(16), p = C.V.text(240) }; C.REQUIRED.lsp = { "s", "p" }
+
 local function me() return ns.Me() end
 local function groupChannel() if IsInRaid and IsInRaid() then return "RAID" elseif IsInGroup and IsInGroup() then return "PARTY" end end
 
@@ -102,10 +108,63 @@ function LS.Open(items)
 	end
 	s.deadline = (rules.timer or 0) > 0 and (nowS() + rules.timer) or nil
 	send("ls", { s = s.id, m = s.mode, i = table.concat(s.items, ","), b = s.minBid, t = rules.timer or 0 })
+	LS.SendPrices(s)
 	LS.OfferFrom(s.id, me(), s.mode, s.minBid, s.items, rules.timer)
 	saveSession()
 	ns.Fire("LM_LOOT_SESSION")
 	return s.id
+end
+-- My session's prices, by item ({ main, os }), in its mode; nil in a mode without prices. Kept in the session: what
+-- the candidates were told is what the window charges by default.
+local function pricesOf(s)
+	if s.mode ~= "epgp" and s.mode ~= "dkpfix" then return nil end
+	s.prices = s.prices or {}
+	for _, id in ipairs(s.items) do
+		local item = tonumber(id)
+		if item and not s.prices[item] then
+			local main, os
+			if s.mode == "epgp" then main, os = ns.Epgp.CostFor(item, "main"), ns.Epgp.CostFor(item, "os")
+			else main, os = ns.DkpRules.CostFor(item, "main", s.osPct), ns.DkpRules.CostFor(item, "os", s.osPct) end
+			if main then s.prices[item] = { main = main, os = os or 0 } end
+		end
+	end
+	return s.prices
+end
+-- lsp to the group: every priced item of the session, as many messages as it takes.
+function LS.SendPrices(s)
+	local prices = pricesOf(s)
+	if not prices then return end
+	local parts = {}
+	for _, id in ipairs(s.items) do
+		local p = prices[tonumber(id)]
+		if p then parts[#parts + 1] = string.format("%d:%d:%d", tonumber(id), p.main, p.os) end
+	end
+	local chunk = ""
+	for _, part in ipairs(parts) do
+		if #chunk + #part + 1 > 200 then send("lsp", { s = s.id, p = chunk }); chunk = "" end
+		chunk = chunk == "" and part or (chunk .. "," .. part)
+	end
+	if chunk ~= "" then send("lsp", { s = s.id, p = chunk }) end
+end
+-- Prices heard for a session (the master's lsp), by session id: kept apart from the offer, so ones that come first
+-- are not lost; at most a few sessions.
+local heardPrices, heardFrom, heardOrder = {}, {}, {}
+local function notePrices(id, text, from)
+	local t = heardPrices[id]
+	if t and heardFrom[id] ~= from then t = nil end   -- whoever sent first was not the master: the master's replace them
+	if not t then
+		t = {}; heardPrices[id] = t; heardFrom[id] = from; heardOrder[#heardOrder + 1] = id
+		if #heardOrder > 5 then local old = table.remove(heardOrder, 1); heardPrices[old], heardFrom[old] = nil, nil end
+	end
+	for item, main, os in tostring(text):gmatch("(%d+):(%d+):(%d+)") do t[tonumber(item)] = { main = tonumber(main), os = tonumber(os) } end
+end
+-- The master's price of an item in the session on my screen: main or os, or nil (no price came: reckon it here).
+function LS.PriceOf(item, response)
+	local o = LS.offer
+	if not o then return nil end
+	local p = (o.prices and o.prices[item]) or (heardPrices[o.id] and heardPrices[o.id][item])
+	if not p then return nil end
+	return response == "os" and p.os or p.main
 end
 -- A bid, judged by the master: at least the minimum, and within the bidder's balance minus what they already bid
 -- on the session's other items (a bid stands until withdrawn). Returns true, or false and why.
@@ -462,6 +521,9 @@ function LS.OfferFrom(id, from, mode, minBid, itemIds, timer)
 		LS.offer = o
 	end
 	o.deadline = (tonumber(timer) or 0) > 0 and (nowS() + tonumber(timer)) or nil
+	local s = LS.session
+	if from == me() and s and s.id == id and s.prices then o.prices = s.prices
+	elseif heardPrices[id] and heardFrom[id] == from then o.prices = o.prices or {}; for item, p in pairs(heardPrices[id]) do o.prices[item] = p end end
 	saveOffer()
 	ns.Fire("LM_LOOT_SESSION")
 end
@@ -626,7 +688,7 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 	if issecretvalue and (issecretvalue(text) or issecretvalue(channel) or issecretvalue(sender)) then return end
 	if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "WHISPER" then return end
 	local kind, f = C.Decode(text)
-	if not kind or (kind ~= "ls" and kind ~= "lb" and kind ~= "lw" and kind ~= "lc" and kind ~= "ld" and kind ~= "lv" and kind ~= "lq" and kind ~= "lqv") then return end
+	if not kind or (kind ~= "ls" and kind ~= "lb" and kind ~= "lw" and kind ~= "lc" and kind ~= "ld" and kind ~= "lv" and kind ~= "lq" and kind ~= "lqv" and kind ~= "lsp") then return end
 	local name = ns.ShortName(sender)
 	if name == me() then return end
 	local inGroup = false
@@ -682,6 +744,11 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 		local o = LS.offer
 		if o and f.s == o.id and o.mine[f.i] then o.mine[f.i].ack = { ok = tonumber(f.ok) or 0, y = f.y }; saveOffer(); ns.Fire("LM_LOOT_SESSION") end
 	elseif kind == "ls" then onSession(f, name)
+	elseif kind == "lsp" then   -- the master's prices: only from whoever runs that session (when its ls came first)
+		local o = LS.offer
+		if o and o.id == f.s and o.from ~= name then return end
+		notePrices(f.s, f.p, name)
+		if o and o.id == f.s then o.prices = o.prices or {}; for item, p in pairs(heardPrices[f.s]) do o.prices[item] = p end; saveOffer(); ns.Fire("LM_LOOT_SESSION") end
 	elseif kind == "lw" then
 		local o = LS.offer
 		if o and f.s == o.id then o.given[f.i] = f.to; saveOffer(); ns.Fire("LM_LOOT_SESSION") end
