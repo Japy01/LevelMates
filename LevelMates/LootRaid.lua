@@ -375,6 +375,7 @@ local function bossNow()
 end
 function LR.BossNow() return bossNow() end
 function LR.GroupNames() return groupNames() end
+function LR.IsRaidLeader() return isRaidLeader("player") end
 function LR.FullName(name) return fullName(name) end
 -- The cost the master looter's window set for a slot before giving it (LootWindow): the award carries it.
 -- share: { zeroSum, askers } from the session, for zero-sum (spec 2026-12-07); sk: the SK list the win goes in

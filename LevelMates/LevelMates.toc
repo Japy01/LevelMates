@@ -88,6 +88,7 @@ SrPlus.lua
 SuicideKings.lua
 LootExport.lua
 LootRaid.lua
+Standby.lua
 LootSession.lua
 LootWindow.lua
 LootCard.lua
