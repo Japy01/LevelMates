@@ -755,4 +755,5 @@ L.TIP_BENCH_WORDS = "Las palabras que apuntan como suplente, separadas por espac
 L.BENCH_STATE_ON = "Responder a !suplente por susurro: activado. Palabras: %s; para salir: %s."; L.BENCH_STATE_OFF = "Responder a !suplente por susurro: desactivado. Palabras: %s; para salir: %s."
 L.BENCH_REPLY_ON = "[%s] Apuntado como suplente de %s."; L.BENCH_REPLY_OFF = "[%s] No estás en la lista de suplentes de %s."; L.BENCH_REPLY_GROUP = "[%s] Estás en el grupo de %s: cobras como presente."
 L.BENCH_REPLY_NORAID = "[%s] No tengo ninguna banda abierta: pídeselo a quien la lleve."
+L.LOOT_AWARD_EXPIRED = "No se pudieron apuntar los puntos de %s: en 7 días nadie con la versión nueva los aceptó."
 L.BENCH_REPLY_NOTLEADER = "[%s] Solo cuenta la lista del líder de la banda: pídeselo a %s."; L.BENCH_REPLY_NOTLEADER_ANY = "[%s] Solo cuenta la lista del líder de la banda: pídeselo al líder."; L.BENCH_REPLY_FULL = "[%s] La lista de suplentes de %s está llena."

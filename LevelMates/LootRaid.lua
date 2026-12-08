@@ -357,11 +357,19 @@ end
 C.OnMessage("dkk", function(f, sender, _, channel) onAck(f, sender, channel, false) end)
 C.OnMessage("dkbk", function(f, sender, _, channel) onAck(f, sender, channel, true) end)
 
+-- A request nobody took for this long (all officers on an older version, or none ever reachable) is given up, with a
+-- notice to the leader naming it: it would otherwise rotate whispers for ever. By the server's clock.
+LR.PENDING_LIFE = 7 * 86400
 local function retryAwards()
 	local pending = ns.char.lootAutomaticAwards
 	local guild = ns.GuildKey()
+	local now = GetServerTime()
 	for operation, award in pairs(pending or {}) do
-		if award.guild == guild then
+		award.at = award.at or now   -- saved before this rule: its clock starts now
+		if now - award.at > LR.PENDING_LIFE then
+			pending[operation] = nil
+			if award.guild == guild then ns.Notice(L.LOOT_AWARD_EXPIRED, award.reason or operation) end
+		elseif award.guild == guild then
 			if officer() then
 				local posted
 				if award.ledger == "ep" then   -- decided at the kill: a mode changed later does not move it
@@ -384,7 +392,7 @@ local function awardOnce(raidId, boss, names, points, kind, reason, ledger, benc
 	local pending = ns.char.lootAutomaticAwards
 	pending[operation] = pending[operation] or {
 		guild = ns.GuildKey(), raid = raidId, boss = boss, names = names, points = points, kind = kind, reason = reason,
-		ledger = ledger, bench = bench or nil,
+		ledger = ledger, bench = bench or nil, at = GetServerTime(),
 	}
 	retryAwards()
 end

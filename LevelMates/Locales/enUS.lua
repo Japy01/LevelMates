@@ -754,4 +754,5 @@ L.TIP_BENCH_WORDS = "The words that put someone on the bench, separated by space
 L.BENCH_STATE_ON = "Answer !suplente by whisper: on. Words: %s; to leave: %s."; L.BENCH_STATE_OFF = "Answer !suplente by whisper: off. Words: %s; to leave: %s."
 L.BENCH_REPLY_ON = "[%s] You are on the bench of %s."; L.BENCH_REPLY_OFF = "[%s] You are not on the bench of %s."; L.BENCH_REPLY_GROUP = "[%s] You are in the group of %s: paid as present."
 L.BENCH_REPLY_NORAID = "[%s] I have no raid open: ask whoever runs it."
+L.LOOT_AWARD_EXPIRED = "The points for %s could not be written: in 7 days nobody on the new version accepted them."
 L.BENCH_REPLY_NOTLEADER = "[%s] Only the raid leader's list counts: ask %s."; L.BENCH_REPLY_NOTLEADER_ANY = "[%s] Only the raid leader's list counts: ask the leader."; L.BENCH_REPLY_FULL = "[%s] The bench of %s is full."
