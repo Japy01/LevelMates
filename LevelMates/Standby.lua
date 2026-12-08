@@ -192,24 +192,36 @@ function SB.IsBenchReason(r)
 	for _, m in ipairs(SB.MARKS) do if r:sub(1, #m) == m then return true end end
 	return false
 end
--- The bench entries of a raid: by name, { dkp, ep, first } (first: the earliest entry's time).
-function SB.Earnings(raidId)
-	local out = {}
-	if not raidId then return out end
-	local function add(name, dkp, ep, t)
-		local e = out[name] or { dkp = 0, ep = 0 }
+-- Every bench entry of the books, read once per change (the view redraws often): by raid, by name { dkp, ep, first }
+-- (first: the earliest entry's time), and the raid of the newest bench entry. Dropped when a book changes.
+local book, bookGuild
+local function readBook()
+	if book and bookGuild == ns.GuildKey() then return book end
+	book, bookGuild = { raids = {}, last = nil, lastAt = -1 }, ns.GuildKey()
+	local function add(raidId, name, dkp, ep, t)
+		local byName = book.raids[raidId] or {}
+		book.raids[raidId] = byName
+		local e = byName[name] or { dkp = 0, ep = 0 }
 		e.dkp, e.ep = e.dkp + dkp, e.ep + ep
 		e.first = math.min(e.first or t or 0, t or 0)
-		out[name] = e
+		byName[name] = e
+		if (t or 0) > book.lastAt then book.last, book.lastAt = raidId, t or 0 end
 	end
 	for _, rec in ipairs(S.List("lk")) do
 		local d = rec.d
-		if d.g == raidId and d.w and SB.IsBenchReason(d.r) then add(d.w, d.p or 0, 0, rec.v) end
+		if d.g and d.w and SB.IsBenchReason(d.r) then add(d.g, d.w, d.p or 0, 0, rec.v) end
 	end
 	for _, rec in ipairs(S.List("le")) do
 		local d = rec.d
-		if d.g == raidId and d.w and SB.IsBenchReason(d.r) then add(d.w, 0, d.ep or 0, rec.v) end
+		if d.g and d.w and SB.IsBenchReason(d.r) then add(d.g, d.w, 0, d.ep or 0, rec.v) end
 	end
+	return book
+end
+ns.On("LM_LOOT_CHANGED", function() book = nil end)
+-- The bench entries of a raid: by name, { dkp, ep, first }. A copy.
+function SB.Earnings(raidId)
+	local out = {}
+	for name, e in pairs(raidId and readBook().raids[raidId] or {}) do out[name] = { dkp = e.dkp, ep = e.ep, first = e.first } end
 	return out
 end
 -- "+20", "+20 EP", "+20 · +20 EP", or "".
@@ -234,12 +246,7 @@ function SB.Rows()
 		table.sort(rows, function(a, b) if (a.since or 0) ~= (b.since or 0) then return (a.since or 0) < (b.since or 0) end; return a.name < b.name end)
 		return rows, true, r.id
 	end
-	local lastId, lastAt = nil, -1
-	for _, kind in ipairs({ "lk", "le" }) do
-		for _, rec in ipairs(S.List(kind)) do
-			if rec.d.g and SB.IsBenchReason(rec.d.r) and (rec.v or 0) > lastAt then lastId, lastAt = rec.d.g, rec.v or 0 end
-		end
-	end
+	local lastId = readBook().last
 	for name, e in pairs(SB.Earnings(lastId)) do rows[#rows + 1] = { name = name, since = e.first, dkp = e.dkp, ep = e.ep } end
 	table.sort(rows, function(a, b) return a.name < b.name end)
 	return rows, false, lastId
