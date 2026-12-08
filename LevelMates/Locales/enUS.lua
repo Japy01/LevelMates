@@ -723,3 +723,4 @@ L.TIP_INFO_WORDS = "The words that ask, separated by spaces (Enter saves; empty:
 L.SK_RESET_WAIT = "The SK list is still arriving from a guildmate: reset it in a moment."
 L.SK_SNAPSHOT_DONE = "The SK list was saved as it stands (once a year, before its oldest moves expire): nobody moved."
 L.SK_SNAPSHOT_HEARD = "%s's addon saved the SK list as it stands (once a year, before its oldest moves expire): nobody moved."
+L.INFO_WORDS_BAD = "Refused (a word that asks starts with a sign, such as ! or ?): %s"

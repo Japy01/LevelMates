@@ -7,7 +7,7 @@ STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.guildRoles = { Tester = 2, Ana = 2, Mario = 4, Luis = 4 }; STUB.iAmOfficer = true
 STUB.guildMembers = { Tester = true, Ana = true, Mario = true, Luis = true }
-for i = 1, 25 do STUB.guildMembers["Raider" .. i] = true end
+for i = 1, 40 do STUB.guildMembers["Raider" .. i] = true end
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
 local I, K, LT, LR, EP, SP, S, C, B, L, R = ns.Info, ns.SuicideKings, ns.Loot, ns.LootRaid, ns.Epgp, ns.SrPlus, ns.Sync, ns.Comm, ns.Board, ns.L, ns.Roster
 R.InvalidateGuildRoster()
@@ -33,6 +33,7 @@ whisper("!info", "Tester")
 assert(replies() == 1, "strangers, other words and myself: nothing")
 -- DKP: the balance; the same person within 30 s: nothing; after: the reply
 LT.Post("Luis", 50, "adj", "inicio")
+STUB.Advance(2)   -- replies go 1.5 s apart
 whisper("!DKP", "Luis")
 assert(replies() == 2 and last().target == "Luis" and last().msg:find(string.format(L.INFO_DKP, 50), 1, true), "the balance: " .. last().msg)
 STUB.Advance(10); whisper("!dkp", "Luis")
@@ -43,7 +44,7 @@ assert(#last().msg <= 255 and not last().msg:find("|", 1, true), "one plain line
 -- EPGP: EP, GP, PR
 assert(LR.SetRules({ mode = "epgp" }))
 EP.Post("Ana", 100, 50, "adj", "inicio")
-whisper("!ep", "Ana")
+STUB.Advance(2); whisper("!ep", "Ana")
 assert(last().target == "Ana" and last().msg:find(string.format(L.INFO_EPGP, "100.0", "50.0", "0.67"), 1, true), "EPGP: " .. last().msg)
 -- SK: the place in each list
 assert(LR.SetRules({ mode = "sk" }) and K.SetRules({ lists = "two" }))
@@ -69,13 +70,36 @@ whisper("!info", "Mario")
 assert(replies() == n, "!info is no longer one")
 whisper("!puntos", "Mario")
 assert(replies() == n + 1, "!puntos is")
+-- a word must start with a sign ("!", "?", "."): one that does not is refused, and said (review, item 10)
+STUB.printed = {}
+I.SetWords("puntos !pts")
+assert(I.WordsText() == "!pts", "the plain word refused: " .. I.WordsText())
+local function said(text)   -- in chat, or at the foot of the book while it is open
+	for _, p in ipairs(STUB.printed) do if p:find(text, 1, true) then return true end end
+	return B.feedback ~= nil and tostring(B.feedback.text.text):find(text, 1, true) ~= nil
+end
+assert(said(string.format(L.INFO_WORDS_BAD, "puntos")), "the officer is told")
+I.SetWords("hola")
+assert(I.WordsText() == "!pts", "nothing usable: the words stay as they were")
 I.SetWords("")
 assert(I.WordsText() == "!info !dkp !ep !sk", "empty: the defaults again")
 
--- 20 a minute in all
+-- one reply every 1.5 s at most (review, item 2): two asking at once, the second a moment later
 STUB.Advance(61); n = replies()
-for i = 1, 25 do whisper("!info", "Raider" .. i) end
-assert(replies() == n + 20, "20 a minute: " .. (replies() - n))
+whisper("!info", "Raider1"); whisper("!info", "Raider2")
+assert(replies() == n + 1 and last().target == "Raider1", "the first at once")
+STUB.Advance(1)
+assert(replies() == n + 1, "not the second yet")
+STUB.Advance(0.6)
+assert(replies() == n + 2 and last().target == "Raider2", "the second 1.5 s later")
+-- 20 a minute in all, paced; the rest wait for the minute
+STUB.Advance(61); n = replies()
+for i = 3, 27 do whisper("!info", "Raider" .. i) end
+assert(replies() == n + 1, "a burst: one at once")
+STUB.Advance(40)
+assert(replies() == n + 20, "20 in the minute, 1.5 s apart: " .. (replies() - n))
+STUB.Advance(40)
+assert(replies() == n + 25, "the other 5 after the minute: " .. (replies() - n))
 STUB.Advance(61)
 
 -- a boss fight: the reply waits for its end
@@ -88,6 +112,18 @@ STUB.Fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
 assert(replies() == n, "a moment after it (the chat may still be locked)")
 STUB.Advance(5)
 assert(replies() == n + 1 and last().target == "Ana", "after the fight")
+-- after a long fight the burst is paced too; a question older than two minutes is dropped
+STUB.Advance(61); n = replies()
+STUB.Fire("ENCOUNTER_START", 663, "Lucifron", 9, 40)
+whisper("!info", "Raider30")
+STUB.Advance(100)
+whisper("!info", "Raider31"); whisper("!info", "Raider32")
+STUB.Advance(30)   -- Raider30 asked 130 s ago
+STUB.Fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
+STUB.Advance(I.AFTER + 0.1)
+assert(replies() == n + 1 and last().target == "Raider31", "the old question dropped, the first of the others: " .. (replies() - n))
+STUB.Advance(1.5)
+assert(replies() == n + 2 and last().target == "Raider32", "the next 1.5 s later")
 
 -- a member's client never answers
 STUB.Advance(31)
@@ -106,6 +142,9 @@ P.info.scripts.OnClick(P.info)
 assert(not I.On() and P.info:GetText() == L.DKP_OFF, "off from the page")
 P.infoWords:SetText("!yo"); P.infoWords.scripts.OnEnterPressed(P.infoWords)
 assert(I.WordsText() == "!yo", "the words from the page")
+STUB.printed = {}
+P.infoWords:SetText("yo"); P.infoWords.scripts.OnEnterPressed(P.infoWords)
+assert(I.WordsText() == "!yo" and said(string.format(L.INFO_WORDS_BAD, "yo")) and P.infoWords:GetText() == "!yo", "a plain word refused from the page")
 P.info.scripts.OnClick(P.info)
 assert(I.On(), "on again")
 -- /lm info
@@ -115,6 +154,9 @@ SlashCmdList.LEVELMATES("info on")
 assert(I.On(), "/lm info on")
 SlashCmdList.LEVELMATES("info palabras !info !puntos")
 assert(I.WordsText() == "!info !puntos", "/lm info palabras")
+STUB.printed = {}
+SlashCmdList.LEVELMATES("info palabras info")
+assert(I.WordsText() == "!info !puntos" and said(string.format(L.INFO_WORDS_BAD, "info")), "/lm info palabras refuses a plain word")
 -- members: not on the page
 STUB.iAmOfficer = false; STUB.guildRoles = { Ana = 2 }; R.InvalidateGuildRoster()
 B.Refresh()

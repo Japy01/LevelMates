@@ -724,3 +724,4 @@ L.TIP_INFO_WORDS = "Las palabras que preguntan, separadas por espacios (Intro gu
 L.SK_RESET_WAIT = "La lista SK aún está llegando de un compañero: reiníciala dentro de un momento."
 L.SK_SNAPSHOT_DONE = "Se ha guardado la lista SK tal como está (una vez al año, antes de que caduquen sus movimientos más viejos): nadie se mueve."
 L.SK_SNAPSHOT_HEARD = "El addon de %s ha guardado la lista SK tal como está (una vez al año, antes de que caduquen sus movimientos más viejos): nadie se mueve."
+L.INFO_WORDS_BAD = "Rechazado (una palabra que pregunta empieza por un signo, como ! o ?): %s"

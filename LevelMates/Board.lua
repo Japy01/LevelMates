@@ -788,8 +788,11 @@ local function Build()
 		table.insert(P.controls, P.info)
 		P.infoWords = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); P.infoWords:SetSize(130, 20); P.infoWords:SetPoint("TOPLEFT", 334, -216)
 		P.infoWords:SetAutoFocus(false); P.infoWords:SetMaxLetters(120)
-		local function saveWords(self) ns.Info.SetWords(self:GetText()); self:ClearFocus(); self:SetText(ns.Info.WordsText()) end
-		P.infoWords:SetScript("OnEnterPressed", saveWords); P.infoWords:SetScript("OnEditFocusLost", function(self) ns.Info.SetWords(self:GetText()) end)
+		local function saveWords(self)   -- once: Enter clears the focus, and losing it saves only what changed
+			if strtrim(self:GetText()) ~= ns.Info.WordsText() then ns.Info.SetWords(self:GetText()) end
+			self:SetText(ns.Info.WordsText())
+		end
+		P.infoWords:SetScript("OnEnterPressed", function(self) saveWords(self); self:ClearFocus() end); P.infoWords:SetScript("OnEditFocusLost", saveWords)
 		table.insert(P.controls, P.infoWords)
 		ns.Skin.Tip(P.info, L.TIP_INFO); ns.Skin.Tip(P.infoWords, L.TIP_INFO_WORDS)
 		P.summaryHead = rp:CreateFontString(nil, "OVERLAY", "GameFontNormal"); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summaryHead:SetText(L.LOOT_RULE_SUMMARY)

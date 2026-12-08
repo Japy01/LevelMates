@@ -12,7 +12,8 @@ ns.Info = I
 local L, R = ns.L, ns.Roster
 I.WORDS = { "!info", "!dkp", "!ep", "!sk" }
 I.PER, I.WINDOW, I.MAX = 30, 60, 20   -- a person's wait (s); the window (s) and the replies in it
-I.HOLD = 600   -- a reply waiting for a fight's end (or a chat lockdown) is dropped after this long
+I.HOLD = 120   -- a question waiting (a fight, the minute's 20, a chat lockdown) is dropped after this long
+I.PACE = 1.5   -- seconds between two replies at least: a fight's end never sends a burst
 I.AFTER = 3    -- seconds after a fight before the waiting replies go (the chat may stay locked a moment)
 
 local function officer() return R.IAmOfficer() or R.IsOfficer(ns.Me()) end
@@ -24,25 +25,31 @@ function I.On()
 	return ns.char ~= nil and k ~= "?" and ns.char.infoReply == k
 end
 function I.SetOn(on) if ns.char then ns.char.infoReply = on and ns.GuildKey() or nil end end
--- The words it listens for: the officer's (ns.char.infoWords), else the defaults. Lowercase, at most 8, each 1-20
--- letters, no spaces or commas.
+-- The words it listens for: the officer's (ns.char.infoWords), else the defaults. Lowercase, at most 8, each 2-20
+-- letters starting with a sign ("!", "?", "."), so an everyday word never asks; no spaces or commas. Returns the words
+-- and those refused.
 local function parse(text)
-	local out, seen = {}, {}
+	local out, bad, seen = {}, {}, {}
 	for w in tostring(text or ""):lower():gmatch("[^%s,;]+") do
-		if #w <= 20 and not w:find("[%c|]") and not seen[w] and #out < 8 then seen[w] = true; out[#out + 1] = w end
+		if #w < 2 or #w > 20 or not w:find("^%p") or w:find("[%c|]") then bad[#bad + 1] = w
+		elseif not seen[w] and #out < 8 then seen[w] = true; out[#out + 1] = w end
 	end
-	return out
+	return out, bad
 end
 function I.Words()
 	local mine = parse(ns.char and ns.char.infoWords)
 	return #mine > 0 and mine or I.WORDS
 end
 function I.WordsText() return table.concat(I.Words(), " ") end
--- Empty (or nothing usable): back to the defaults.
+-- Empty: back to the defaults. Words that do not start with a sign are refused and said; nothing usable left: the words
+-- stay as they were. Returns whether anything was saved.
 function I.SetWords(text)
-	if not ns.char then return end
-	local words = parse(text)
+	if not ns.char then return false end
+	local words, bad = parse(text)
+	if #bad > 0 then ns.Say(L.INFO_WORDS_BAD, table.concat(bad, " ")) end
+	if #words == 0 and #bad > 0 then return false end
 	ns.char.infoWords = #words > 0 and table.concat(words, " ") or nil
+	return true
 end
 -- Does a whisper ask: its first word is one of the words (any case; more words after it are fine).
 function I.Asks(text)
@@ -112,23 +119,25 @@ local function wait(name)
 	for _, w in ipairs(waiting) do if w.name == name then return end end
 	waiting[#waiting + 1] = { name = name, at = GetTime() }
 end
--- The replies that waited: each goes when the limits allow; those over the minute's 20 or refused by a lockdown wait
--- on (a minute, up to I.HOLD); a person answered meanwhile is not answered twice.
-local flushing = false
+-- The questions go out one at a time, I.PACE apart, in the order asked: one at once when nothing went for a while, the
+-- rest from a timer. Over the minute's 20 they wait for room; a lockdown, a moment; a person answered meanwhile is not
+-- answered twice; a question older than I.HOLD is dropped. Nothing goes in a boss fight (its end starts them again).
+local nextAt, pending = 0, false
+local function later(seconds)
+	if pending then return end
+	pending = true
+	C_Timer.After(math.max(0.05, seconds), function() pending = false; I.Flush() end)
+end
 function I.Flush()
 	if I.InFight() or not (I.On() and officer()) then return end
-	local keep = {}
-	for _, w in ipairs(waiting) do
-		if GetTime() - w.at < I.HOLD then
-			local ok, why = reply(w.name)
-			if not ok and why ~= "person" then keep[#keep + 1] = w end
-		end
-	end
-	waiting = keep
-	if #waiting > 0 and not flushing then
-		flushing = true
-		C_Timer.After(I.WINDOW, function() flushing = false; I.Flush() end)
-	end
+	while #waiting > 0 and GetTime() - waiting[1].at >= I.HOLD do table.remove(waiting, 1) end
+	if #waiting == 0 then return end
+	if GetTime() < nextAt then later(nextAt - GetTime()); return end
+	local ok, why = reply(waiting[1].name)
+	if ok or why == "person" then table.remove(waiting, 1); if ok then nextAt = GetTime() + I.PACE end
+	elseif why == "busy" then later(I.WINDOW - (GetTime() - recent[1])); return
+	else later(10); return end   -- the chat refused it: a moment later
+	if #waiting > 0 then later(math.max(0, nextAt - GetTime())) end
 end
 -- A whisper heard: off, not an officer, not one of the words, myself, a stranger: nothing.
 function I.Heard(text, sender)
@@ -137,9 +146,8 @@ function I.Heard(text, sender)
 	if not (I.On() and officer() and I.Asks(text)) then return end
 	local name = ns.ShortName(sender)
 	if name == ns.Me() or not R.IsGuildmate(name) then return end
-	if I.InFight() then wait(name); return end
-	local ok, why = reply(name)
-	if not ok and (why == "busy" or why == "chat") then wait(name); I.Flush() end
+	wait(name)
+	I.Flush()
 end
 
 local ev = CreateFrame("Frame")
@@ -150,7 +158,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
 	elseif event == "ENCOUNTER_START" then inFight = true
 	elseif event == "ENCOUNTER_END" or event == "PLAYER_ENTERING_WORLD" then
 		inFight = false
-		if #waiting > 0 then C_Timer.After(I.AFTER, I.Flush) end
+		if #waiting > 0 then later(I.AFTER) end
 	end
 end)
 
@@ -161,6 +169,6 @@ ns.Slash("info", function(rest)
 	cmd = (cmd or ""):lower()
 	if cmd == "on" or cmd == "si" or cmd == "sí" then I.SetOn(true)
 	elseif cmd == "off" or cmd == "no" then I.SetOn(false)
-	elseif cmd == "palabras" or cmd == "words" then I.SetWords(args) end
+	elseif cmd == "palabras" or cmd == "words" then I.SetWords(args) end   -- a word without a sign is refused, and said
 	ns.Chat(I.On() and L.INFO_STATE_ON or L.INFO_STATE_OFF, I.WordsText())
 end)
