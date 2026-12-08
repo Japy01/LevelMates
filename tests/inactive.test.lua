@@ -4,7 +4,7 @@ STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(1)
 local I, B, L = ns.Inactive, ns.Board, ns.L
 -- the guild roster: presence 1 online, 3 offline; last online is "how long ago"
 local roster = {
-	Tester = { level = 20, presence = 1, guildRank = "Officer" },
+	Tester = { level = 20, presence = 1, guildRank = "Officer", role = 2 },   -- an officer by the guild's rule
 	Mario = { level = 24, presence = 3, guildRank = "Member", lastOnlineDay = 2 },
 	Ana = { level = 12, presence = 3, guildRank = "Member", lastOnlineDay = 20 },
 	Luis = { level = 33, presence = 3, guildRank = "Veteran", lastOnlineMonth = 2, lastOnlineDay = 3 },
@@ -12,7 +12,7 @@ local roster = {
 }
 STUB.guildMembers = {}
 for name in pairs(roster) do STUB.guildMembers[name] = true end
-C_Club.GetMemberInfo = function(_, id) local r = roster[id]; return { name = id .. "-Testrealm", level = r.level, presence = r.presence, guildRank = r.guildRank, lastOnlineYear = r.lastOnlineYear, lastOnlineMonth = r.lastOnlineMonth, lastOnlineDay = r.lastOnlineDay } end
+C_Club.GetMemberInfo = function(_, id) local r = roster[id]; return { name = id .. "-Testrealm", level = r.level, presence = r.presence, guildRank = r.guildRank, role = r.role, lastOnlineYear = r.lastOnlineYear, lastOnlineMonth = r.lastOnlineMonth, lastOnlineDay = r.lastOnlineDay } end
 
 -- the first look: everyone there "since before" today
 I.Scan()

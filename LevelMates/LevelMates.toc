@@ -25,6 +25,7 @@ Activities.lua
 Comm.lua
 Roster.lua
 Sync.lua
+Officers.lua
 Roles.lua
 Together.lua
 Version.lua

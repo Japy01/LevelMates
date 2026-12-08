@@ -16,8 +16,9 @@ local who = ns.db.joined[ns.GuildKey()].who
 assert(who.Nuevo and who.Nuevo.t == time() and not who.Nuevo.before, "dated now from a fresh read")
 -- the snapshot's check with no SK list: no roster read
 local reads = 0
-local real = C_Club.GetClubMembers
+local real, realSelf = C_Club.GetClubMembers, C_Club.GetMemberInfoForSelf
 C_Club.GetClubMembers = function(...) reads = reads + 1; return real(...) end
+C_Club.GetMemberInfoForSelf = function(...) reads = reads + 1; return realSelf(...) end   -- the officer check reads my own entry
 R.InvalidateGuildRoster()
 assert(K.CheckSnapshot() == false and reads == 0, "no SK list: nothing read: " .. reads)
 -- with a list it still asks whether I am an officer (and reads the roster for that)
@@ -25,5 +26,5 @@ assert(K.Add("Mario"))
 R.InvalidateGuildRoster(); reads = 0
 K.CheckSnapshot()
 assert(reads > 0, "a list: the officer check runs")
-C_Club.GetClubMembers = real
+C_Club.GetClubMembers, C_Club.GetMemberInfoForSelf = real, realSelf
 print("ok")

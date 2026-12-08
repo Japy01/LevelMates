@@ -101,6 +101,9 @@ function LR.RulesSummary()
 	if r.mode == "council" or r.mode == "roll" then out[#out + 1] = string.format(L.LOOT_RULE_RESERVES, r.reserves) end   -- reserves count there (SR+)
 	if (r.mode == "epgp" or r.mode == "dkp") and ns.Standby then out[#out + 1] = ns.Standby.RulesText(r.mode) end   -- the bench (spec 2026-12-08, block 5)
 	if ns.LootAnnounce then out[#out + 1] = ns.LootAnnounce.RulesText() end   -- the leader's chat lines (0.12.1)
+	out[#out + 1] = string.format(L.LOOT_RULE_OFFICERS, R.OfficersText())   -- who counts as an officer (Officers.lua)
+	local changed = R.OfficersChangedText()
+	if changed ~= "" then out[#out + 1] = changed end
 	if r.mode == "council" or r.mode == "roll" then   -- SR+ (spec 2026-12-07, block 3) goes with these two modes
 		local sr = ns.SrPlus.RulesText()
 		if sr ~= "" then out[#out + 1] = sr end

@@ -327,7 +327,9 @@ C_Club = {
 	GetClubMembers = function() local out = {}; for k in pairs(STUB.guildMembers) do out[#out + 1] = k end; return out end,
 	GetMemberInfo = function(_, id)
 		local x = STUB.memberInfo and STUB.memberInfo[id] or {}
-		return { name = id, level = x.level or 1, presence = x.presence or 3, role = STUB.guildRoles and STUB.guildRoles[id] or 4, guildRankOrder = x.rank or 4, guildRank = x.rankName, classID = x.classID or 8,
+		-- my own role, when the test does not give one: the game's flags (STUB.iAmLeader: owner, STUB.iAmOfficer: leader)
+		local mine = id == STUB.player.name and (STUB.iAmLeader and 1 or STUB.iAmOfficer and 2) or nil
+		return { name = id, level = x.level or 1, presence = x.presence or 3, role = STUB.guildRoles and STUB.guildRoles[id] or mine or 4, guildRankOrder = x.rank or 4, guildRank = x.rankName, classID = x.classID or 8,
 			lastOnlineYear = x.lastOnlineYear, lastOnlineMonth = x.lastOnlineMonth, lastOnlineDay = x.lastOnlineDay, lastOnlineHour = x.lastOnlineHour }
 	end,
 }
@@ -643,3 +645,10 @@ C_DeathRecap = {
 function Region:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
 function Region:SetHyperlink(link) self.link = link end
 function Region:ClearLines() self.link = nil end
+
+-- My own guild entry, read fresh; the guild's ranks: STUB.rankNames = { "Maestro", … } (1 = guild master) and
+-- STUB.rankFlags[order] = { [4] = officer chat speak, [12] = edit officer note, … } (nil: the client cannot read them)
+C_Club.GetMemberInfoForSelf = function(club) return C_Club.GetMemberInfo(club, STUB.player.name) end
+C_GuildInfo.GuildControlGetRankFlags = function(order) return STUB.rankFlags and (STUB.rankFlags[order] or {}) or nil end
+function GuildControlGetNumRanks() return STUB.rankNames and #STUB.rankNames or 5 end
+function GuildControlGetRankName(i) return STUB.rankNames and STUB.rankNames[i] or ("Rank " .. tostring(i)) end

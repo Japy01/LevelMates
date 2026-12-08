@@ -769,3 +769,8 @@ L.LOOT_ANNOUNCE_raid = "Banda"; L.LOOT_ANNOUNCE_rw = "Aviso de banda"; L.LOOT_AN
 L.LOOT_RULE_ANNOUNCE = "Los puntos y los objetos dados se anuncian en el chat (%s)."; L.LOOT_RULE_ANNOUNCE_OFF = "No se anuncia nada en el chat."
 L.AN_BOSS = "[%s] %s: +%d %s a %d de la banda%s."; L.AN_ATT = "[%s] Asistencia a %s: +%d %s a %d de la banda%s."; L.AN_SUBS = " (+%d a %d suplentes)"
 L.AN_AWARD = "[%s] %s se lleva %s por %d %s (%s)."; L.AN_AWARD_FREE = "[%s] %s se lleva %s."; L.AN_AWARD_SK = "[%s] %s se lleva %s y baja al fondo de la lista SK."
+-- 0.12.1: oficiales por rango, la llegada de las reglas, reenviarlas
+L.OFFICERS_CHANGED = "Cambiado por %s el día %s"; L.OFFICERS_LOCKOUT = "No se guardó: solo el maestro de la hermandad contaría como oficial, y solo los oficiales pueden cambiar esta lista."
+L.LOOT_RULE_OFFICERS = "Cuentan como oficiales en el addon: %s."; L.BTN_OFFICER_RANKS = "Rangos oficiales..."; L.TIP_OFFICER_RANKS = "Rangos que cuentan como oficiales en el addon, además de los que el juego tiene con permisos de oficial (chat de oficiales, notas de oficial). El maestro siempre cuenta."; L.OFFICER_RANKS_TITLE = "Rangos que cuentan como oficiales"
+L.LOOT_RULES_MISSING = "Aún no han llegado las reglas de la hermandad: pídeselas a un oficial o espera unos minutos."; L.LOOT_RULES_BY = "Reglas de %s, %s."
+L.BTN_RESEND_RULES = "Reenviar reglas y puntos"; L.TIP_RESEND_RULES = "Pide a todos los conectados que comparen lo que tienen con los demás, para que a quien le falten las reglas o los puntos los reciba (una vez cada 5 minutos)."; L.RESEND_DONE = "Pedido a la hermandad que compare reglas y puntos; a quien le falten le llegarán en los próximos minutos."; L.RESEND_WAIT = "Ya se pidió: espera %d s."

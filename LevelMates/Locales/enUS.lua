@@ -768,3 +768,8 @@ L.LOOT_ANNOUNCE_raid = "Raid"; L.LOOT_ANNOUNCE_rw = "Raid warning"; L.LOOT_ANNOU
 L.LOOT_RULE_ANNOUNCE = "Points and items given are announced in chat (%s)."; L.LOOT_RULE_ANNOUNCE_OFF = "Nothing is announced in chat."
 L.AN_BOSS = "[%s] %s: +%d %s to %d in the raid%s."; L.AN_ATT = "[%s] Attendance at %s: +%d %s to %d in the raid%s."; L.AN_SUBS = " (+%d to %d on the bench)"
 L.AN_AWARD = "[%s] %s gets %s for %d %s (%s)."; L.AN_AWARD_FREE = "[%s] %s gets %s."; L.AN_AWARD_SK = "[%s] %s gets %s and drops to the bottom of the SK list."
+-- 0.12.1: officers by rank, the rules' arrival, resending them
+L.OFFICERS_CHANGED = "Changed by %s on %s"; L.OFFICERS_LOCKOUT = "Not saved: nobody but the guild master would count as an officer, and only officers can change this list."
+L.LOOT_RULE_OFFICERS = "Count as officers in the addon: %s."; L.BTN_OFFICER_RANKS = "Officer ranks..."; L.TIP_OFFICER_RANKS = "Ranks that count as officers in the addon, beside those the game gives officer permissions (officer chat, officer notes). The guild master always counts."; L.OFFICER_RANKS_TITLE = "Ranks that count as officers"
+L.LOOT_RULES_MISSING = "The guild's rules have not arrived yet: ask an officer for them or wait a few minutes."; L.LOOT_RULES_BY = "Rules by %s, %s."
+L.BTN_RESEND_RULES = "Resend rules and points"; L.TIP_RESEND_RULES = "Asks every guildmate online to compare what they hold with the others, so whoever lacks the rules or points gets them (once every 5 minutes)."; L.RESEND_DONE = "Asked the guild to compare rules and points; whoever lacks them gets them in the next minutes."; L.RESEND_WAIT = "Already asked: wait %d s."

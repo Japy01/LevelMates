@@ -65,8 +65,9 @@ assert(ns.Loot.Balance("Ana") == 11, "a blob carrying a loot record is applied")
 for _, m in ipairs(blobOf("ask", rec({ id = "qblob", x = string.rep("y", 150), c = "WARRIOR" }))) do STUB.Receive("LVLM2", m, "RAID", "Mario-Testrealm") end
 assert(#S.List("ask") == 1, "a blob carrying another kind is not")
 
--- out: as an officer inside, my entry goes to the raid and its guild copy waits
-STUB.iAmOfficer = true
+-- out: as an officer inside, my entry goes to the raid and its guild copy waits (an officer by the guild's rule: the
+-- game's own flag alone does not make one)
+STUB.iAmOfficer = true; STUB.guildRoles.Tester = 2; ns.Roster.InvalidateGuildRoster()
 local before = raidSent("lk")
 assert(ns.Loot.Post("Ana", 3, "adj", "a mano"))
 STUB.Advance(1)

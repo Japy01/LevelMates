@@ -40,7 +40,7 @@ local function readGuildMembers()
 					local y, mo, d, h = plain(info.lastOnlineYear), plain(info.lastOnlineMonth), plain(info.lastOnlineDay), plain(info.lastOnlineHour)
 					if y or mo or d or h then days = (y or 0) * 365 + (mo or 0) * 30 + (d or 0) + math.floor((h or 0) / 24) end
 				end
-				out[#out + 1] = { name = ns.ShortName(full), fullName = full, level = plain(info.level) or 0, verifiedRank = plain(info.guildRankOrder), rank = plain(info.guildRankOrder) or 4, rankName = plain(info.guildRank),
+				out[#out + 1] = { name = ns.ShortName(full), fullName = full, level = plain(info.level) or 0, verifiedRank = plain(info.guildRankOrder), rank = plain(info.guildRankOrder) or 4, order = plain(info.guildRankOrder), rankName = plain(info.guildRank),
 					role = plain(info.role) or 4, classID = plain(info.classID), classFile = plain(info.classFileName), online = online, zone = plain(info.zone), days = days, note = plain(info.memberNote) }
 			end
 		end
@@ -58,7 +58,7 @@ local function readGuildMembers()
 					if y then days = y * 365 + (plain(m) or 0) * 30 + (plain(d) or 0) + math.floor((plain(h) or 0) / 24) end
 				end
 				rankIndex = plain(rankIndex)
-				out[#out + 1] = { name = ns.ShortName(full), fullName = full, level = plain(level) or 0, verifiedRank = rankIndex, rank = rankIndex or 4, rankName = plain(rankName),
+				out[#out + 1] = { name = ns.ShortName(full), fullName = full, level = plain(level) or 0, verifiedRank = rankIndex, rank = rankIndex or 4, order = rankIndex and rankIndex + 1, rankName = plain(rankName),
 					role = rankIndex == 0 and 1 or rankIndex == 1 and 2 or 4, classFile = plain(classFile), online = online, zone = plain(zone), days = days, note = plain(note) }
 			end
 		end
@@ -74,14 +74,18 @@ function R.GuildMembers(fresh)
 end
 
 -- Guild roster as a name set, cached: the hidden channel is open to anyone, so the roster is the whitelist.
+-- Each entry: { role (the community's: 1 owner, 2 leader, 3 moderator, 4 member), order (the guild rank, 1 = the
+-- guild master, as the game's rank functions count) }.
 local guildSet, guildSetAt = nil, -math.huge
 local ROSTER_TTL = 300
+local flagsCache = {}   -- [rank order] = true/false (the game's rank flags), read once per roster refresh
 local function buildGuildSet()
 	local set = {}
-	for _, m in ipairs(R.GuildMembers() or {}) do set[m.name] = m.role or 4 end
+	for _, m in ipairs(R.GuildMembers() or {}) do set[m.name] = { role = m.role or 4, order = m.order } end
+	flagsCache = {}
 	return set
 end
-function R.InvalidateGuildRoster() guildSet = nil; membersCache = nil end
+function R.InvalidateGuildRoster() guildSet = nil; membersCache = nil; flagsCache = {} end
 -- The guild list has arrived from the server (I am on it): until then nobody can be told apart from a stranger.
 function R.RosterLoaded() return R.IsGuildmate(ns.Me()) end
 function R.IsGuildmate(name)
@@ -92,21 +96,59 @@ function R.IsGuildmate(name)
 	return guildSet[name] ~= nil   -- no roster available: nobody is trusted
 end
 
--- Officers: community role Owner (1, guild master) or Leader (2, officer), the rule Blizzard's own UI uses.
+-- Officers, one rule for everyone, writers and receivers alike (a real report: an officer whose rank the community
+-- mapped to "member" wrote rules and EPGP entries every other client refused, as his own client trusted the game's
+-- officer flag and the others the community role). An officer is: the guild master (community role 1), a community
+-- leader (role 2), a rank with officer permissions in the game's rank flags (speak in officer chat, 4, or edit officer
+-- notes, 12; read once per roster refresh), or a rank in the guild's own list (lof, Officers.lua). A secret or
+-- unreadable answer grants nothing: a client that cannot read the flags falls back to the roles and the list.
+local function rankHasOfficerFlags(order)
+	if type(order) ~= "number" then return false end
+	if flagsCache[order] == nil then
+		local ok, t = pcall(function() return C_GuildInfo and C_GuildInfo.GuildControlGetRankFlags and C_GuildInfo.GuildControlGetRankFlags(order) end)
+		t = ok and plain(t) or nil
+		flagsCache[order] = type(t) == "table" and (plain(t[4]) == true or plain(t[12]) == true) or false
+	end
+	return flagsCache[order]
+end
+R.RankHasOfficerFlags = rankHasOfficerFlags
+-- info: { role, order }; listed: the rank list to judge by (default the guild's, R.RankListed from Officers.lua).
+function R.OfficerBy(info, listed)
+	if type(info) ~= "table" then return false end
+	if info.role == 1 or info.role == 2 then return true end
+	if rankHasOfficerFlags(info.order) then return true end
+	listed = listed or R.RankListed
+	return listed ~= nil and type(info.order) == "number" and listed(info.order) == true
+end
+-- My own entry, read fresh (the community's own answer for me; else my rank from the classic functions and the guild
+-- master's flag), with my community role from the roster when the fresh read lacks it.
+local function selfInfo()
+	local okL, leader = pcall(function() return IsGuildLeader and IsGuildLeader() end)
+	if okL and plain(leader) == true then return { role = 1, order = 1 } end   -- the guild master, whatever else says
+	local club = plain(C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId())
+	local ok, info = pcall(function() return club and C_Club.GetMemberInfoForSelf and C_Club.GetMemberInfoForSelf(club) end)
+	info = ok and plain(info) or nil
+	if type(info) == "table" and (plain(info.role) or plain(info.guildRankOrder)) then return { role = plain(info.role) or 4, order = plain(info.guildRankOrder) } end
+	local cached = R.IsGuildmate(ns.Me()) and guildSet[ns.Me()] or nil
+	local okR, _, _, rank = pcall(GetGuildInfo, "player")
+	rank = okR and plain(rank) or nil
+	if rank == 0 then return { role = 1, order = 1 } end
+	return { role = cached and cached.role or 4, order = type(rank) == "number" and rank + 1 or (cached and cached.order) }
+end
+R.SelfInfo = selfInfo
+function R.IAmOfficer() return R.OfficerBy(selfInfo()) end
 function R.IsOfficer(name)
+	if name == ns.Me() then return R.IAmOfficer() end   -- my own entry fresh: the same rule
 	if not R.IsGuildmate(name) then return false end
-	local role = guildSet[name]
-	return role == 1 or role == 2
+	return R.OfficerBy(guildSet[name])
 end
--- A secret or failing answer is "not an officer" (never a right by mistake); the rank index 0 is the guild master.
-function R.IAmOfficer()
-	local ok, leader = pcall(function() return IsGuildLeader and IsGuildLeader() end)
-	if ok and ns.Plain(leader) == true then return true end
-	local ok2, officer = pcall(function() return C_GuildInfo and C_GuildInfo.IsGuildOfficer and C_GuildInfo.IsGuildOfficer() end)
-	if ok2 and ns.Plain(officer) == true then return true end
-	local ok3, _, _, rank = pcall(GetGuildInfo, "player")
-	return ok3 and ns.Plain(rank) == 0
+-- The guild master (community role 1): never in question.
+function R.IsGuildMaster(name)
+	if name == ns.Me() then return selfInfo().role == 1 end
+	return R.IsGuildmate(name) and guildSet[name].role == 1
 end
+-- Every guildmate I know with their entry (for the list's lock-out check).
+function R.GuildEntries() R.IsGuildmate(ns.Me()); return guildSet or {} end
 
 function R.MyQuests()
 	local set = {}
