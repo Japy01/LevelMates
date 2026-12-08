@@ -332,7 +332,11 @@ local function inInstance() return IsInInstance and IsInInstance() == true end
 -- messages silently, so they wait for its end (and a lockdown's 11 keeps them, as for the rest). Held ten minutes at
 -- most. A group copy is only for inside: out of the instance (or out of the group) it is dropped, as the guild copy
 -- reaches everyone then.
-local function fighting() return (InCombatLockdown and InCombatLockdown() == true) or (UnitAffectingCombat and UnitAffectingCombat("player") == true) end
+local function fighting()
+	if (InCombatLockdown and InCombatLockdown() == true) or (UnitAffectingCombat and UnitAffectingCombat("player") == true) then return true end
+	local ok, busy = pcall(function() return IsEncounterInProgress and IsEncounterInProgress() end)   -- a boss fight, dead or alive
+	return ok and ns.Plain(busy) == true
+end
 -- Can a group copy go now: inside an instance, in a group, the transport on.
 function C.GroupOpen() return active ~= "none" and inInstance() and groupChannel() ~= nil end
 

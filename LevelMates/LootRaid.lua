@@ -625,42 +625,74 @@ end
 -- The loot records written inside go to the group at once (Sync.lua, toGroup); whoever reloads or comes in while the
 -- raid is inside missed some, and their hello cannot go out there (the guild channel is closed). So, inside and in a
 -- group, a client asks its group (lgq, a kind of its own: older clients ignore it) a few seconds after entering the
--- world or joining the group, with the newest change it holds of the loot types (t, the server's time); the group's
--- leader, with tonight's raid open, whispers back the raid's records changed since a minute before that (never
--- before the raid began) and, to someone holding nothing of tonight (a late joiner), the rules records too. Once a
--- minute per asker; nothing when nothing is newer (a corpse run after a wipe costs nothing).
-C.SCHEMA.lgq = { t = C.V.int(0, 4000000000) }; C.REQUIRED.lgq = {}
+-- world or joining the group, with the newest change it holds of the loot types (t) and of the rules records (r), by
+-- the server's clock; the group's leader, with tonight's raid open, whispers back the raid's records changed since a
+-- minute before t (never before the raid began) and the rules records newer than r. Once a minute per asker, at most
+-- LR.CATCHUPS at once (the others wait their turn, two minutes at most); an asker up to date gets nothing, so ten
+-- guildmates zoning in, or running back after a wipe, cost no whispers. The request waits out a boss encounter like
+-- every group copy; one dropped after waiting too long is asked again when the encounter ends.
+C.SCHEMA.lgq = { t = C.V.int(0, 4000000000), r = C.V.int(0, 4000000000) }; C.REQUIRED.lgq = {}
 C.GROUP_KINDS.lgq = true
-LR.ASK_WAIT, LR.ASK_GAP, LR.ASK_MARGIN = 5, 60, 60
-LR.RULE_TYPES = { lru = true, lrx = true, lre = true, lrd = true, lsko = true, lsr = true, lsb = true, lro = true, lgs = true }
+LR.ASK_WAIT, LR.ASK_GAP, LR.ASK_MARGIN, LR.CATCHUPS, LR.QUEUE_WAIT = 5, 60, 60, 3, 120
+LR.RULE_TYPES = { lru = true, lrx = true, lre = true, lrd = true, lsko = true, lsr = true, lsb = true, lro = true, lgs = true, lan = true }
 local function leadsGroup() local ok, v = pcall(UnitIsGroupLeader, "player"); return ok and ns.Plain(v) == true end
--- The newest change I hold of any loot type (0: none).
-local function newestLoot()
+-- The newest change I hold of the loot types (rules: only the rules records; false: all but them; nil: all). 0: none.
+local function newestLoot(rules)
 	local t = 0
 	for _, kind in ipairs(S.Types("board")) do
-		if S.Spec(kind).group then for _, r in pairs(S.Store(kind)) do if r.v > t then t = r.v end end end
+		if S.Spec(kind).group and (rules == nil or (LR.RULE_TYPES[kind] == true) == rules) then
+			for _, r in pairs(S.Store(kind)) do if r.v > t then t = r.v end end
+		end
 	end
 	return t
 end
-local askedAt = -math.huge
+local askedAt, asking, askAgain = -math.huge, false, false
 function LR.AskGroup()
-	if not C.GroupOpen() or leadsGroup() or GetTime() - askedAt < LR.ASK_GAP then return false end
-	askedAt = GetTime()
-	return C.Send("lgq", { t = newestLoot() }, "normal", { group = true })
+	if asking or not C.GroupOpen() or leadsGroup() or GetTime() - askedAt < LR.ASK_GAP then return false end
+	asking = true
+	local ok = C.Send("lgq", { t = newestLoot(), r = newestLoot(true) }, "normal", { group = true,
+		onSent = function() asking, askAgain, askedAt = false, false, GetTime() end,   -- the minute counts from when it went
+		onDrop = function() asking, askAgain = false, true end })   -- held too long (a long encounter): again after it
+	if not ok then asking = false end
+	return ok
 end
-local answeredAt = {}
-C.OnMessage("lgq", function(f, name, _, channel)
-	if (channel ~= "RAID" and channel ~= "PARTY") or not C.GroupOpen() or not leadsGroup() then return end
+local answeredAt, queued = {}, {}
+local function answer(name, f)
 	local r = raid()
-	if not r or GetTime() - (answeredAt[name] or -math.huge) < LR.ASK_GAP then return end
+	if not r then return end
 	answeredAt[name] = GetTime()
 	local began = (r.started or 0) - S.FUTURE   -- the raid's start is my clock's, a record's revision the server's
 	local since = math.max(began, (f.t or 0) - LR.ASK_MARGIN)
-	local late = (f.t or 0) < began
-	S.GroupCatchup(name, function(rec) return rec.v >= since or (late and LR.RULE_TYPES[rec.t] == true) end)
+	local rules = f.r or 0
+	S.GroupCatchup(name, function(rec)
+		if LR.RULE_TYPES[rec.t] then return rec.v > rules end
+		return rec.v >= since
+	end)
+end
+-- The askers waiting for a free catch-up, in turn, every few seconds.
+local turning = false
+local function nextTurn()
+	turning = false
+	local keep = {}
+	for _, q in ipairs(queued) do
+		if GetTime() - q.at <= LR.QUEUE_WAIT and C.GroupOpen() and leadsGroup() then
+			if S.RaidCatchups() < LR.CATCHUPS then answer(q.name, q.f) else keep[#keep + 1] = q end
+		end
+	end
+	queued = keep
+	if #queued > 0 and not turning then turning = true; C_Timer.After(3, nextTurn) end
+end
+C.OnMessage("lgq", function(f, name, _, channel)
+	if (channel ~= "RAID" and channel ~= "PARTY") or not C.GroupOpen() or not leadsGroup() or not raid() then return end
+	if GetTime() - (answeredAt[name] or -math.huge) < LR.ASK_GAP or S.RaidCatchupFor(name) then return end
+	for _, q in ipairs(queued) do if q.name == name then q.f = f; return end end
+	if S.RaidCatchups() < LR.CATCHUPS then answer(name, f); return end
+	queued[#queued + 1] = { name = name, f = f, at = GetTime() }
+	if not turning then turning = true; C_Timer.After(3, nextTurn) end
 end)
 local function askSoon() C_Timer.After(LR.ASK_WAIT, LR.AskGroup) end
 ns.On("LM_WORLD", askSoon)
+LR.AskAgainAfterFight = function() if askAgain then askAgain = false; askSoon() end end
 local grouped = false
 
 ------------------------------------------------------------------ events, commands
@@ -668,7 +700,7 @@ local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ENCOUNTER_END", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_CLOSED", "TRADE_SHOW", "TRADE_ACCEPT_UPDATE", "TRADE_CLOSED", "CHAT_MSG_LOOT", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
 ev:SetScript("OnEvent", function(_, event, ...)
 	if not ns.db then return end
-	if event == "ENCOUNTER_END" then onEncounterEnd(...)
+	if event == "ENCOUNTER_END" then onEncounterEnd(...); LR.AskAgainAfterFight()
 	elseif event == "LOOT_OPENED" then hookGive(); readSlots()
 	elseif event == "LOOT_SLOT_CLEARED" then onSlotCleared(...)
 	elseif event == "LOOT_CLOSED" then slots = {}

@@ -499,6 +499,13 @@ function S.GroupCatchup(to, keep)
 	end
 	return n
 end
+-- How many guildmates an inside catch-up of mine is still handing records to.
+function S.RaidCatchups()
+	local seen, n = {}, 0
+	for _, job in ipairs(jobs) do if job.raid and job.ids[1] and not seen[job.to] then seen[job.to] = true; n = n + 1 end end
+	return n
+end
+function S.RaidCatchupFor(to) for _, job in ipairs(jobs) do if job.raid and job.ids[1] and job.to == to then return true end end; return false end
 -- Two of us may claim in the same instant: the claimer waits 1.5 s and, if someone else claimed meanwhile, only the
 -- one whose name sorts first sends.
 local rivals = {}   -- [key] = the lowest other name that claimed it while mine was pending

@@ -137,14 +137,14 @@ end
 local newest = 0
 for _, t in ipairs(S.Types("board")) do if S.Spec(t).group then for _, r in pairs(S.Store(t)) do newest = math.max(newest, r.v) end end end
 local n0 = whispersTo("Ana")
-STUB.Receive("LVLM2", C.Encode("lgq", { t = newest + 120 }), "RAID", "Ana-Testrealm")
+STUB.Receive("LVLM2", C.Encode("lgq", { t = newest + 120, r = newest + 120 }), "RAID", "Ana-Testrealm")   -- and the rules (r)
 STUB.Advance(5)
 assert(whispersTo("Ana") == n0, "an asker holding everything gets nothing")
 -- Luis is not in my group: no answer
 STUB.Receive("LVLM2", C.Encode("lgq", { t = 0 }), "RAID", "Luis-Testrealm")
 STUB.Advance(5)
 assert(whispersTo("Luis") == 0, "nobody outside my group is answered")
--- Ana (a minute later) holding nothing of tonight: tonight's entries and the rules
+-- Ana (a minute later) holding nothing (no t, no r): tonight's entries and the rules
 STUB.Advance(60)
 STUB.Receive("LVLM2", C.Encode("lgq", { t = 0 }), "RAID", "Ana-Testrealm")
 STUB.Advance(10)
