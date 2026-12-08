@@ -409,10 +409,11 @@ local ownSent = {}   -- [requester .. ":" .. type] = { sig = summary of my own r
 local function jobFor(to, t)
 	for _, job in ipairs(jobs) do if job.to == to and job.t == t then return job end end
 end
-local function nextJob()
+-- can(job): whether that catch-up can hand my queue a record now (see step()).
+local function nextJob(can)
 	local best
 	for _, job in ipairs(jobs) do
-		if job.ids[1] then
+		if job.ids[1] and (not can or can(job)) then
 			if types[job.t].lane == "urgent" then return job end
 			if not best or job.turn < best.turn then best = job end
 		end
@@ -433,10 +434,13 @@ local function step()
 		end
 	end
 	local limit = math.min(S.SLICE, C.MAX_QUEUE - S.BUSY)
+	-- A catch-up inside an instance (raid) counts only what can go there, the others everything waiting (the guild
+	-- copies held for the exit never move): the next one is chosen among those with room, so a guild catch-up whose
+	-- whispers wait for the exit never holds back an inside one.
+	local function can(job) return (job.raid and C.Backlog(true) or C.Backlog()) < limit end
 	while true do
-		local job = nextJob()
-		-- a catch-up inside an instance (raid) counts only what can go there: the guild copies held for the exit never move
-		if not job or (job.raid and C.Backlog(true) or C.Backlog()) >= limit then break end
+		local job = nextJob(can)
+		if not job then break end
 		turns = turns + 1
 		job.turn = turns
 		local r = store(job.t)[table.remove(job.ids, 1)]   -- as it is now: it may have changed since
