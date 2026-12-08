@@ -377,9 +377,9 @@ K.SNAPSHOT_AGE, K.SETTLE = 300 * 86400, 300
 function K.SnapshotGroup(day, which) return "y" .. S.OwnerRecordId("sksnap:" .. string.format("%d", day) .. ":" .. which) end
 -- Is it due: an officer, someone on a list, the older base over the age. Returns true and the due day.
 function K.SnapshotDue()
-	if not officer(me()) then return false end
 	local state = all()
-	if #state.main == 0 and #state.os == 0 then return false end
+	if #state.main == 0 and #state.os == 0 then return false end   -- no SK list (most guilds): nothing to ask, the roster unread
+	if not officer(me()) then return false end
 	local b = math.min(state.base.main or math.huge, state.base.os or math.huge)
 	if b == math.huge or GetServerTime() - b < K.SNAPSHOT_AGE then return false end
 	return true, math.floor((b + K.SNAPSHOT_AGE) / 86400)

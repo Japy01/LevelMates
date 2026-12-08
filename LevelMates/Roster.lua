@@ -66,8 +66,9 @@ local function readGuildMembers()
 	if #out == 0 then return nil end
 	return out
 end
-function R.GuildMembers()
-	if membersCache and GetTime() - membersAt < R.MEMBERS_TTL then return membersCache end
+-- fresh: read the game's list now (a member's first sighting must not come from a list read a minute ago).
+function R.GuildMembers(fresh)
+	if not fresh and membersCache and GetTime() - membersAt < R.MEMBERS_TTL then return membersCache end
 	membersCache, membersAt = readGuildMembers(), GetTime()
 	return membersCache
 end

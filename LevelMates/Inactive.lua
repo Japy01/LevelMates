@@ -14,7 +14,7 @@ local function store()
 	return ns.db.joined[k]
 end
 
-local function members() return ns.Roster.GuildMembers() or {} end   -- whatever API the client allows (the community list can be secret)
+local function members(fresh) return ns.Roster.GuildMembers(fresh) or {} end   -- whatever API the client allows (the community list can be secret)
 
 -- The member list, read at most every 30 seconds: big guilds have hundreds and the board redraws often.
 local cache, cachedAt = nil, -math.huge
@@ -24,10 +24,10 @@ local function cached()
 end
 function I.Invalidate() cache = nil end
 
--- Notes when each member is first seen.
+-- Notes when each member is first seen, from a fresh read of the roster (it runs when someone joins, and at login).
 function I.Scan()
 	if not (IsInGuild() and GetGuildInfo("player")) then return end
-	local list = members()
+	local list = members(true)
 	cache, cachedAt = list, GetTime()
 	if #list == 0 then return end   -- the roster has not loaded yet: a look now would date everyone from today
 	local s, now = store(), time()
