@@ -13,7 +13,13 @@ const WAR_CHAT = /\bns\.SendChat\s*\(/;
 // own setting, per character, off by default) has Info.lua whisper one line back to the guildmate who asked. So: every
 // chat send in Info.lua is a WHISPER right under the line "policy: !info opt-in reply", and no other file that hears
 // whispers (CHAT_MSG_WHISPER) sends chat at all, so no other auto-reply slips in.
+// The bench's "!suplente" (spec 2026-12-08, block 5; README, Bench) is the second and last one, as narrow: the same
+// officer's own opt-in setting, heard by Info.lua and answered from its paced queue, its WHISPER right under the line
+// "policy: !suplente opt-in reply" in Info.lua and nowhere else; Standby.lua, which keeps the bench list, sends no chat
+// at all (tests/policy_bench.test.mjs checks that each of these fails when broken).
 const INFO_FILE = 'Info.lua';
+const INFO_MARKS = /policy: !info opt-in reply|policy: !suplente opt-in reply/;
+const NO_CHAT_FILES = new Set(['Standby.lua']);
 const ANY_CHAT = /\bns\.SendChat\s*\(|\bSendChatMessage\b/;
 let bad = 0;
 // every .lua of the addon, subfolders too (Locales/), as paths relative to it ("WarDeath.lua", "Locales/enUS.lua")
@@ -25,8 +31,9 @@ for (const f of luaFiles()) {
   lines.forEach((line, i) => {
     if (ANY_CHAT.test(line) && !/^\s*--/.test(line)) {
       if (f === INFO_FILE) {
-        if (!/"WHISPER"/.test(line) || !/policy: !info opt-in reply/.test(lines[i - 1] || '')) { bad++; console.error(`${f}:${i + 1}: !info sends only its marked whisper: ${line.trim()}`); }
-      } else if (hearsWhispers) { bad++; console.error(`${f}:${i + 1}: chat from a file that hears whispers (only Info.lua's opt-in reply may): ${line.trim()}`); }
+        if (!/"WHISPER"/.test(line) || !INFO_MARKS.test(lines[i - 1] || '')) { bad++; console.error(`${f}:${i + 1}: !info and !suplente send only their marked whispers: ${line.trim()}`); }
+      } else if (NO_CHAT_FILES.has(f)) { bad++; console.error(`${f}:${i + 1}: the bench sends no chat (its reply is Info.lua's): ${line.trim()}`); }
+      else if (hearsWhispers) { bad++; console.error(`${f}:${i + 1}: chat from a file that hears whispers (only Info.lua's opt-in reply may): ${line.trim()}`); }
     }
     if (CLICK_ONLY.test(line) || (WAR_FILE.test(f) && WAR_CHAT.test(line))) {
       // allowed only inside functions whose name says click/menu/slash, or the Board/Help action helpers
