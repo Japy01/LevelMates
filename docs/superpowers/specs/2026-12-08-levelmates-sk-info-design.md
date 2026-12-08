@@ -99,12 +99,16 @@ Lo que el diseño dejaba abierto y cómo quedó (rama `feat/sk-info`).
 
 ### La lista
 
-- **Orden del recorrido:** `at` (se fija al escribir el movimiento y se conserva si se reescribe) y luego el id. Los ids de los movimientos normales llevan un contador con ceros delante, para que dos clics del mismo oficial en el mismo segundo no se desordenen. Varias entradas automáticas del mismo momento van por id: el mismo orden en todos los clientes, aunque no sea el del grupo.
+- **Orden del recorrido:** `at` (se fija al escribir el movimiento y se conserva si se reescribe) y luego el id. Los ids de los movimientos normales llevan un contador con ceros delante, para que dos clics del mismo oficial en el mismo segundo no se desordenen. Varias entradas automáticas del mismo momento van por id: el mismo orden en todos los clientes, aunque no sea el del grupo. Dos victorias del mismo segundo van por el hash de su asignación (su id sale de ella): un orden fijo, el mismo en todos los clientes, aunque no sea el de los clics.
 - **`add` y `del` valen para las dos listas** (uno está en SK o no está); `move`, `win` y `reset` son de una lista. Así, al pasar de una lista a dos, la de secundario empieza con el orden de entrada, sin los movimientos de la principal.
+- **Alguien en una sola de las dos listas** (tras reiniciar la otra): un `move` para un nombre que no está en esa lista no hace nada (nunca mete a nadie); una victoria de quien no está en ninguna lista lo pone al fondo de las dos antes de contar la victoria; añadir (a mano o solo) se rechaza solo si el nombre está en las dos, y el `add` rellena la que le falta.
+- **Quién puede reescribir un registro de otro:** solo las victorias, los registros de un reinicio y las entradas automáticas, que tienen ids deterministas. Un movimiento normal es siempre de quien lo escribió.
 - **Ganador entre los presentes:** la victoria guarda los presentes (el grupo del maestro al asignar). Sin grupo (una asignación a mano lejos de la banda) baja al fondo de toda la lista. Quien gana sin estar en la lista entra al final.
 - **El movimiento contrario:** es la misma victoria reescrita con `x = 1` (su id sale de la asignación); el recorrido la salta. Una copia sin `x` nunca deshace la retirada. Si un oficial recibe una retirada más vieja que la victoria que tiene (relojes distintos, o una cancelación escrita antes de que llegara la victoria), la reescribe más nueva para que la tomen todos, igual que el cierre de ronda de SR+.
 - **Corregir:** la victoria pasa al nuevo ganador en la hora de la original y con sus presentes.
 - **Reiniciar:** tres maneras, alfabético, al azar (con una semilla del id del reinicio) y «tal como está». Esta última no estaba en el diseño: sirve para empezar de nuevo un libro largo, porque el libro dura un año y quien entra tarde recibe como mucho los 5000 movimientos más nuevos. Se reinicia cada lista en uso con todos los que estén en alguna. El orden va en registros de 400 letras como mucho, y un reinicio no cuenta hasta que llegan todos sus registros.
+- **La foto anual:** los movimientos caducan al año, también los `add` y los reinicios, así que una lista que depende de movimientos viejos perdería a los de siempre. El cliente de un oficial escribe solo un reinicio «tal como está» de las dos listas cuando el reinicio completo más nuevo (o, sin ninguno, el `add` más viejo) tiene 300 días. Se comprueba 5 minutos después de entrar y una vez al día, nunca mientras llega una puesta al día de `lsk`. El grupo sale de la fecha en que tocaba y de la lista, así que dos oficiales escriben los mismos registros. Va justo detrás del movimiento más nuevo (el orden que lleva ya los incluye todos). Avisa al oficial que lo escribe y a los oficiales que lo oyen en vivo. Un reinicio a mano también espera si la lista aún está llegando.
+- **Puesta al día:** cada registro que llega solo tira la caché (el recorrido se rehace al leer) y las pantallas oyen un solo `LM_LOOT_CHANGED` por cada medio segundo de ráfaga.
 - **Entrada automática:** solo la gente de la hermandad del grupo de banda (y el propio oficial), al abrirse la banda, al matar un jefe y al abrir una sesión de botín. El id sale del nombre y del movimiento que lo sacó por última vez de la lista: dos oficiales escriben el mismo registro, y quien fue quitado vuelve a entrar si se le vuelve a ver.
 
 ### Pantallas y sesión
@@ -117,6 +121,8 @@ Lo que el diseño dejaba abierto y cómo quedó (rama `feat/sk-info`).
   - «Añadir» pide el nombre.
 - **Tooltip:** solo en modo SK, en objetos desde la calidad mínima de las reglas. Con dos listas dice los dos puestos.
 - Los puntos de jefe y de asistencia siguen yendo a DKP en modo SK.
+- **Apellidos:** los nombres del grupo y los candidatos del despojo maestro llevan el apellido («Nombre Apellido», como `ns.Me`), así que la entrada automática, los presentes de una victoria y la propia victoria usan el nombre de la hermandad.
+- **Despojo maestro del juego:** un objeto repartido desde el desplegable del propio juego, y no con Asignar, no apunta victoria SK; el oficial mueve al ganador a mano.
 
 ### `!info`
 
@@ -127,9 +133,11 @@ Lo que el diseño dejaba abierto y cómo quedó (rama `feat/sk-info`).
   - SR+ siempre que esté activo, con el bonus de cada reserva suya que cuenta.
   - Los objetos van por su nombre, sin enlace.
   - Una línea, con «[Forever Guild]» delante, cortada a 255 bytes.
+- **Palabras:** cada una empieza por un signo (`!`, `?`, `.`); una palabra sin signo se rechaza y se avisa, desde la casilla y desde `/lm info palabras`.
 - **Límites:**
+  - Las respuestas salen de una en una desde un temporizador, con al menos 1,5 segundos entre ellas: al acabar un combate no sale una ráfaga.
   - Quien pregunta dos veces en 30 segundos no recibe una segunda respuesta.
-  - Lo que pasa de 20 por minuto espera y se reintenta durante 10 minutos.
+  - Lo que pasa de 20 por minuto espera; una pregunta que lleva más de 120 segundos esperando se descarta.
 - **Combate de jefe:** entre `ENCOUNTER_START` y `ENCOUNTER_END` (o mientras `IsEncounterInProgress` lo diga). La respuesta sale 3 segundos después del final, por si el chat sigue bloqueado un momento.
 - **Susurros ilegibles:** un susurro con valores secretos no se puede leer y no se contesta.
 - **Duplicados:** un susurro solo le llega al oficial al que se envía, así que dos oficiales no pueden contestar la misma pregunta. Por eso no hay registro de presencia. La regla del «nombre más bajo» haría callar al oficial que recibió el susurro, mientras que el otro ni siquiera lo vio.
