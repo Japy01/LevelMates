@@ -96,10 +96,16 @@ assert(LR.SetRules({ mode = "council" }))
 assert(not tip(9101):find(string.format(L.SK_TOOLTIP, "4"), 1, true), "not in another mode")
 assert(LR.SetRules({ mode = "sk" }))
 
+-- an item the client does not know yet: its name or "#id", never a raw "item:123" (review, item 9)
+assert(K.Won("Luis", 9999, "aUnknown", "main")); STUB.Advance(1); B.Refresh()
+local luis
+for _, r in ipairs(rows()) do if r.name.text == "Luis" then luis = r end end
+assert(luis and luis.zone.text == "#9999", "an unknown item: " .. tostring(luis and luis.zone.text))
+
 -- members read, nothing more
 STUB.iAmOfficer = false; STUB.guildRoles = { Ana = 2 }; R.InvalidateGuildRoster()
 B.Refresh()
-assert(not B.lootSkButton:IsShown() and #rows() == 4, "members: the list, no actions")
+assert(not B.lootSkButton:IsShown() and #rows() == #K.List(), "members: the list, no actions")
 B.OpenLootMenu(rows()[1].button.lootEntry)
 assert(STUB.MenuEntry(L.SK_MENU_UP) == nil and STUB.MenuEntry(L.SK_MENU_REMOVE) == nil, "no moves for members")
 print("ok")
