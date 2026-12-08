@@ -264,12 +264,12 @@ function EP.Post(who, ep, gp, kind, reason, opts)
 	opts = opts or {}
 	local id
 	if opts.operation then
-		if kind ~= "ep" and kind ~= "refund" then return false, "bad" end
+		if kind ~= "ep" and kind ~= "refund" and kind ~= "adj" then return false, "bad" end   -- adj: a points reset (LootReset.lua)
 		id = EP.OperationId(opts.operation, who)
 		local existing = S.Store("le")[id]
 		if existing then
 			local d = existing.d
-			if d and d.w == who and d.k == kind and d.ep == ep and d.g == opts.raid and (kind ~= "refund" or (d.gp or 0) == gp) then return id end   -- a refund also compares its GP
+			if d and d.w == who and d.k == kind and (d.ep or 0) == ep and d.g == opts.raid and (kind == "ep" or (d.gp or 0) == gp) then return id end   -- a refund or a reset also compares its GP
 			return false, "conflict"
 		end
 	else

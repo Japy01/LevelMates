@@ -774,3 +774,7 @@ L.LOOT_RULE_OFFICERS = "Count as officers in the addon: %s."; L.BTN_OFFICER_RANK
 L.LOOT_RULES_MISSING = "The guild's rules have not arrived yet: ask an officer for them or wait a few minutes."; L.LOOT_RULES_BY = "Rules by %s, %s."
 L.BTN_RESEND_RULES = "Resend rules and points"; L.TIP_RESEND_RULES = "Asks every guildmate online to compare what they hold with the others, so whoever lacks the rules or points gets them (once every 5 minutes)."; L.RESEND_DONE = "Asked the guild to compare rules and points; whoever lacks them gets them in the next minutes."; L.RESEND_WAIT = "Already asked: wait %d s."
 L.OFFICER_RANK_GAME = " (the game's officer permissions)"
+L.BTN_RESET_POINTS = "Reset points..."; L.TIP_RESET_POINTS = "Sets everyone's points to 0 in EPGP, DKP or both, with an adjustment entry each (the history stays). Asks you to type a word to confirm."
+L.RESET_MENU_TITLE = "Reset which points?"; L.RESET_BOOK_epgp = "EPGP"; L.RESET_BOOK_dkp = "DKP"; L.RESET_BOOK_both = "EPGP and DKP"
+L.RESET_CONFIRM = "This sets everyone's %s points to 0 (the history stays). Type %s to confirm."; L.RESET_WORD = "DELETE"; L.RESET_REASON = "Points reset"
+L.RESET_DONE = "Points reset: %d people."; L.RESET_CANCELLED = "Reset cancelled: you did not type %s."; L.PN_RESET = "Your points were reset"

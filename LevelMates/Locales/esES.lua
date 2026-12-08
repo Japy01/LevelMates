@@ -775,3 +775,7 @@ L.LOOT_RULE_OFFICERS = "Cuentan como oficiales en el addon: %s."; L.BTN_OFFICER_
 L.LOOT_RULES_MISSING = "Aún no han llegado las reglas de la hermandad: pídeselas a un oficial o espera unos minutos."; L.LOOT_RULES_BY = "Reglas de %s, %s."
 L.BTN_RESEND_RULES = "Reenviar reglas y puntos"; L.TIP_RESEND_RULES = "Pide a todos los conectados que comparen lo que tienen con los demás, para que a quien le falten las reglas o los puntos los reciba (una vez cada 5 minutos)."; L.RESEND_DONE = "Pedido a la hermandad que compare reglas y puntos; a quien le falten le llegarán en los próximos minutos."; L.RESEND_WAIT = "Ya se pidió: espera %d s."
 L.OFFICER_RANK_GAME = " (permisos de oficial del juego)"
+L.BTN_RESET_POINTS = "Reiniciar puntos..."; L.TIP_RESET_POINTS = "Deja a 0 los puntos de todos en EPGP, DKP o los dos, con un apunte de ajuste para cada uno (el historial se queda). Pide escribir una palabra para confirmar."
+L.RESET_MENU_TITLE = "¿Qué puntos reiniciar?"; L.RESET_BOOK_epgp = "EPGP"; L.RESET_BOOK_dkp = "DKP"; L.RESET_BOOK_both = "EPGP y DKP"
+L.RESET_CONFIRM = "Esto deja a 0 los puntos de %s de todos (el historial se queda). Escribe %s para confirmar."; L.RESET_WORD = "BORRAR"; L.RESET_REASON = "Reinicio de puntos"
+L.RESET_DONE = "Puntos reiniciados: %d personas."; L.RESET_CANCELLED = "Reinicio cancelado: no escribiste %s."; L.PN_RESET = "Tus puntos se han reiniciado"
