@@ -35,6 +35,7 @@ export class Net {
   constructor(names, opts = {}) {
     this.clients = new Map();
     this.gone = new Set();
+    this.groups = new Map();   // name -> group key: PARTY/RAID messages reach the others with the same key
     for (const name of names) {
       const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
       load(L, 'wow-stub.lua', fs.readFileSync(path.join(here, 'wow-stub.lua'), 'utf8'));
@@ -50,7 +51,12 @@ export class Net {
   run(name, code) { const c = this.clients.get(name); return load(c.L, 'test', code, c.ns); }
   leave(name) { this.gone.add(name); }
   join(name) { this.gone.delete(name); }
-  // Each client's sent messages since the last delivery: GUILD to everyone present, WHISPER to its target.
+  // Put these clients in one group (PARTY/RAID reach each other); an empty list or ungroup(name) takes them out. Each
+  // client's own group API (IsInRaid, its units…) is still the test's to set.
+  group(names, key = 'g1') { for (const n of names) this.groups.set(n, key); }
+  ungroup(name) { this.groups.delete(name); }
+  // Each client's sent messages since the last delivery: GUILD to everyone present, WHISPER to its target, PARTY and
+  // RAID to the others in its group.
   deliver() {
     for (const [from, c] of this.clients) {
       const out = load(c.L, 'drain', 'return STUB.Drain()');
@@ -58,10 +64,12 @@ export class Net {
       for (const line of out.split('\n')) {
         const [prefix, chatType, target, ...rest] = line.split('\t');
         const msg = rest.join('\t');
-        if (chatType !== 'GUILD' && chatType !== 'WHISPER') continue;
+        const grouped = chatType === 'PARTY' || chatType === 'RAID';
+        if (chatType !== 'GUILD' && chatType !== 'WHISPER' && !grouped) continue;
         for (const [to, d] of this.clients) {
           if (to === from || this.gone.has(to)) continue;
           if (chatType === 'WHISPER' && target.split('-')[0] !== to) continue;
+          if (grouped && (!this.groups.has(from) || this.groups.get(to) !== this.groups.get(from))) continue;
           lua.lua_getglobal(d.L, to_luastring('STUB')); lua.lua_getfield(d.L, -1, to_luastring('Receive'));
           for (const s of [prefix, msg, chatType, from + '-Testrealm']) lua.lua_pushstring(d.L, to_luastring(s));
           if (lua.lua_pcall(d.L, 4, 0, 0) !== lua.LUA_OK) throw new Error('deliver to ' + to + ': ' + lua.lua_tojsstring(d.L, -1));
