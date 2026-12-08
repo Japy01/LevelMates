@@ -9,7 +9,7 @@ local _, ns = ...
 local N = {}
 ns.LootNotice = N
 local L = ns.L
-N.RECENT, N.GATHER = 600, 1
+N.RECENT, N.GATHER, N.PAIR = 600, 1, 3   -- PAIR: a charge and its award this far apart still make one line
 
 local function on() return ns.db ~= nil and ns.db.settings.lootNotices ~= false end
 local function signed(v) return (v > 0 and "+" or "") .. tostring(v) end
@@ -40,13 +40,25 @@ local function lineOf(rec)
 end
 
 local seen, batch, due = {}, {}, false
-local function flush()
+local chargedAt = {}   -- [item] = when a points line named it: an award of it coming just after is not said again
+local flush
+local function schedule(delay) if not due then due = true; C_Timer.After(delay, flush) end end
+function flush()
 	due = false
+	if not on() then batch = {}; return end
+	local charged = {}   -- items a points line names: their award is not said again
+	for _, x in ipairs(batch) do if x.item and not x.award then charged[x.item] = true end end
+	-- an award whose charge may still be coming (the two travel as two records): wait for it, N.PAIR at most
+	local waitFor
+	for _, x in ipairs(batch) do
+		if x.award and not charged[x.item] and GetTime() - x.at < N.PAIR then waitFor = math.max(waitFor or 0, N.PAIR - (GetTime() - x.at)) end
+	end
+	if waitFor then schedule(waitFor); return end
 	local list = batch
 	batch = {}
-	if not on() or #list == 0 then return end
-	local charged = {}   -- items a points line already names: their award is not said again
-	for _, x in ipairs(list) do if x.item and not x.award then charged[x.item] = true end end
+	if #list == 0 then return end
+	for item, at in pairs(chargedAt) do if GetTime() - at < N.PAIR then charged[item] = true else chargedAt[item] = nil end end
+	for _, x in ipairs(list) do if x.item and not x.award then chargedAt[x.item] = GetTime() end end
 	local lines = {}
 	for _, x in ipairs(list) do if not (x.award and charged[x.item]) then lines[#lines + 1] = x.text end end
 	if #lines == 0 then return end
@@ -61,7 +73,8 @@ function N.Heard(rec, old, how)
 	local text, item, award = lineOf(rec)
 	if not text then return end
 	seen[key] = true
-	batch[#batch + 1] = { text = text, item = item, award = award }
-	if not due then due = true; C_Timer.After(N.GATHER, flush) end
+	if award and chargedAt[item] and GetTime() - chargedAt[item] < N.PAIR then return end   -- its charge was just said
+	batch[#batch + 1] = { text = text, item = item, award = award, at = GetTime() }
+	schedule(N.GATHER)
 end
 ns.On("LM_LOOT_RECORD", N.Heard)

@@ -159,21 +159,24 @@ function LS.SendPrices(s)
 end
 -- Prices heard for a session (the master's lsp), by session id: kept apart from the offer, so ones that come first
 -- are not lost; at most a few sessions.
-local heardPrices, heardFrom, heardOrder = {}, {}, {}
+local heardPrices, heardOrder = {}, {}   -- [session id] = { [sender] = { [item] = { main, os } } }
 local function notePrices(id, text, from)
-	local t = heardPrices[id]
-	if t and heardFrom[id] ~= from then t = nil end   -- whoever sent first was not the master: the master's replace them
-	if not t then
-		t = {}; heardPrices[id] = t; heardFrom[id] = from; heardOrder[#heardOrder + 1] = id
-		if #heardOrder > 5 then local old = table.remove(heardOrder, 1); heardPrices[old], heardFrom[old] = nil, nil end
+	local bySender = heardPrices[id]
+	if not bySender then
+		bySender = {}; heardPrices[id] = bySender; heardOrder[#heardOrder + 1] = id
+		if #heardOrder > 5 then heardPrices[table.remove(heardOrder, 1)] = nil end
 	end
+	local t = bySender[from] or {}
+	bySender[from] = t
 	for item, main, os in tostring(text):gmatch("(%d+):(%d+):(%d+)") do t[tonumber(item)] = { main = tonumber(main), os = tonumber(os) } end
 end
+local function heardFrom(id, from) return heardPrices[id] and heardPrices[id][from] end
 -- The master's price of an item in the session on my screen: main or os, or nil (no price came: reckon it here).
 function LS.PriceOf(item, response)
 	local o = LS.offer
 	if not o then return nil end
-	local p = (o.prices and o.prices[item]) or (heardPrices[o.id] and heardPrices[o.id][item])
+	local heard = heardFrom(o.id, o.from)
+	local p = (o.prices and o.prices[item]) or (heard and heard[item])
 	if not p then return nil end
 	return response == "os" and p.os or p.main
 end
@@ -537,7 +540,7 @@ function LS.OfferFrom(id, from, mode, minBid, itemIds, timer)
 	o.deadline = (tonumber(timer) or 0) > 0 and (nowS() + tonumber(timer)) or nil
 	local s = LS.session
 	if from == me() and s and s.id == id and s.prices then o.prices = s.prices
-	elseif heardPrices[id] and heardFrom[id] == from then o.prices = o.prices or {}; for item, p in pairs(heardPrices[id]) do o.prices[item] = p end end
+	elseif heardFrom(id, from) then o.prices = o.prices or {}; for item, p in pairs(heardFrom(id, from)) do o.prices[item] = p end end   -- the master's only
 	saveOffer()
 	ns.Fire("LM_LOOT_SESSION")
 end
@@ -762,7 +765,7 @@ ev:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 		local o = LS.offer
 		if o and o.id == f.s and o.from ~= name then return end
 		notePrices(f.s, f.p, name)
-		if o and o.id == f.s then o.prices = o.prices or {}; for item, p in pairs(heardPrices[f.s]) do o.prices[item] = p end; saveOffer(); ns.Fire("LM_LOOT_SESSION") end
+		if o and o.id == f.s then o.prices = o.prices or {}; for item, p in pairs(heardFrom(f.s, name)) do o.prices[item] = p end; saveOffer(); ns.Fire("LM_LOOT_SESSION") end
 	elseif kind == "lw" then
 		local o = LS.offer
 		if o and f.s == o.id then o.given[f.i] = f.to; saveOffer(); ns.Fire("LM_LOOT_SESSION") end

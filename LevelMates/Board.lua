@@ -791,7 +791,8 @@ local function Build()
 			if P.draft.mode == "epgp" or P.draft.mode == "dkp" then   -- the bench (spec 2026-12-08, block 5) goes with these two
 				ns.Standby.SetRules({ on = P.draft.sbOn, boss = tonumber(P.sb.boss:GetText()), att = tonumber(P.sb.att:GetText()), ledger = P.draft.sbLedger, online = P.draft.sbOnline })
 			end
-			if P.draft.announce and P.draft.announce ~= ns.LootAnnounce.Channel() then ns.LootAnnounce.SetChannel(P.draft.announce) end
+			-- only a choice changed here: another officer's since the page loaded is not undone by a stale draft
+			if P.draft.announce and P.draft.announce ~= P.draft.announceLoaded then ns.LootAnnounce.SetChannel(P.draft.announce) end
 			local dayChanged = before ~= reset()
 			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
 				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
@@ -3128,7 +3129,7 @@ function B.RefreshLootRules()
 	local EP = ns.Epgp
 	local er = EP.Rules()
 	if not P.draft.loaded then
-		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, announce = ns.LootAnnounce.Channel(), weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
+		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, announce = ns.LootAnnounce.Channel(), announceLoaded = ns.LootAnnounce.Channel(), weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
 		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
 		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
 		local dr = ns.DkpRules.Rules()

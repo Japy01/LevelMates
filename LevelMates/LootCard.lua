@@ -143,6 +143,7 @@ function LC.ShowTip()
 	if not item then hideTip(); return end
 	local t = tipFrame()
 	if not t then return end
+	for _, s in ipairs(t.shoppingTooltips or {}) do s:Hide() end   -- the last item's comparison goes before the new one
 	local _, link = ns.ItemInfo(item)
 	t:SetOwner(f, "ANCHOR_NONE"); t:ClearAllPoints(); t:SetPoint("TOPRIGHT", f, "TOPLEFT", -4, 0)
 	t:SetHyperlink(link or ("item:" .. item))
@@ -152,7 +153,8 @@ end
 -- Can I use the item: false when the client's tooltip has a red line (a class, a level, armour I cannot wear); nil
 -- when it cannot tell (nothing said).
 local function isRed(c) return type(c) == "table" and (tonumber(c.r) or 0) > 0.9 and (tonumber(c.g) or 1) < 0.25 and (tonumber(c.b) or 1) < 0.25 end
-function LC.Usable(item)
+local usable = { session = nil }   -- [item] = true/false, for the session on my screen (asked once per item)
+local function readUsable(item)
 	if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
 	local _, link = ns.ItemInfo(item)
 	local ok, data = pcall(C_TooltipInfo.GetHyperlink, link or ("item:" .. item))
@@ -162,6 +164,17 @@ function LC.Usable(item)
 		if i > 1 and type(line) == "table" and (isRed(line.leftColor) or isRed(line.rightColor)) then return false end   -- line 1 is the name
 	end
 	return true
+end
+function LC.Usable(item)
+	local o = LS.offer
+	local id = o and o.id
+	if usable.session ~= id then usable = { session = id } end
+	if usable[item] == nil then
+		local v = readUsable(item)
+		if v == nil then return nil end   -- unknown now (not loaded): asked again next time
+		usable[item] = v
+	end
+	return usable[item]
 end
 -- "level 66 · Head": the item's level and slot (the game's own name for it), what the client knows of them.
 local function itemLine(item)

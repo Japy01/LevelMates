@@ -62,10 +62,11 @@ assert(helm.worn.text:find(string.format(L.LC_ITEM_LEVEL, 70), 1, true) and helm
 assert(helm.worn.text:find(L.LC_UNUSABLE, 1, true), "not usable, said")
 assert(sword.worn.text:find(string.format(L.LC_ITEM_LEVEL, 66), 1, true) and sword.worn.text:find("Two-Hand", 1, true) and not sword.worn.text:find(L.LC_UNUSABLE, 1, true), "usable: " .. sword.worn.text)
 assert(not L.LC_UNUSABLE:find("|", 1, true) and not L.LC_ITEM_LEVEL:find("|", 1, true), "the colour is put in at runtime")
--- a client that cannot tell: nothing said
+-- asked once per item and session: kept while the session lasts
+local saved = C_TooltipInfo
 C_TooltipInfo = nil
 LC.Refresh()
-assert(not rowOf(9102).worn.text:find(L.LC_UNUSABLE, 1, true), "unknown: nothing")
+assert(rowOf(9102).worn.text:find(L.LC_UNUSABLE, 1, true), "kept for the session")
 
 -- my points in the session's mode, on one line under the title
 local ep, gp, pr = EP.Of("Tester")
@@ -76,8 +77,10 @@ assert(ns.Loot.Post("Tester", 25, "adj", "inicio"))
 STUB.Receive("LVLM2", C.Encode("ls", { s = "sAna2", m = "dkp", i = "9101", b = 1, t = 0 }), "PARTY", "Ana-Testrealm")
 assert(LC.mine.text == string.format(L.LC_MY_DKP, 25), "my DKP balance: " .. tostring(LC.mine.text))
 STUB.Receive("LVLM2", C.Encode("lc", { s = "sAna2" }), "PARTY", "Ana-Testrealm")
-STUB.Receive("LVLM2", C.Encode("ls", { s = "sAna3", m = "roll", i = "9101", t = 0 }), "PARTY", "Ana-Testrealm")
+STUB.Receive("LVLM2", C.Encode("ls", { s = "sAna3", m = "roll", i = "9102", t = 0 }), "PARTY", "Ana-Testrealm")
 assert(not LC.mine:IsShown(), "a roll: no points line")
+assert(not rowOf(9102).worn.text:find(L.LC_UNUSABLE, 1, true), "a client that cannot tell (a new session): nothing said")
+C_TooltipInfo = saved
 STUB.Receive("LVLM2", C.Encode("lc", { s = "sAna3" }), "PARTY", "Ana-Testrealm")
 
 -- the option off: no tooltip of its own; hovering the item shows the game's, as before

@@ -44,12 +44,18 @@ local function fighting()
 	local ok, busy = pcall(function() return IsEncounterInProgress and IsEncounterInProgress() end)
 	return ok and ns.Plain(busy) == true
 end
--- The chat type now: the raid's (RAID, or PARTY in a party), a raid warning (in a raid; else the group's), the guild.
+-- The chat type now: the raid's (RAID, or PARTY in a party), a raid warning (in a raid, from its leader or an
+-- assistant, who alone may send one; else the raid's chat), the guild.
+local function mayWarn()
+	local ok1, leader = pcall(UnitIsGroupLeader, "player")
+	local ok2, assist = pcall(UnitIsGroupAssistant, "player")
+	return (ok1 and ns.Plain(leader) == true) or (ok2 and ns.Plain(assist) == true)
+end
 local function chatType(c)
 	local raid = IsInRaid and IsInRaid() == true
 	local group = raid and "RAID" or (IsInGroup and IsInGroup() == true and "PARTY") or nil
 	if c == "guild" then return IsInGuild() and "GUILD" or nil end
-	if c == "rw" then return raid and "RAID_WARNING" or group end
+	if c == "rw" then return raid and mayWarn() and "RAID_WARNING" or group end
 	if c == "raid" then return group end
 end
 local function done()
@@ -64,7 +70,7 @@ local function later(seconds)
 	C_Timer.After(math.max(0.05, seconds), function() pending = false; LA.Flush() end)
 end
 function LA.Flush()
-	if fighting() then return end   -- the fight's end starts them again
+	if fighting() then later(5); return end   -- the fight's end starts them again (and a look every few seconds)
 	while #waiting > 0 and GetTime() - waiting[1].at >= LA.HOLD do table.remove(waiting, 1) end
 	if #waiting == 0 then return end
 	if GetTime() < nextAt then later(nextAt - GetTime()); return end
