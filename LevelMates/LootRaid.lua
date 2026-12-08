@@ -168,14 +168,30 @@ function LR.Start()
 	return raid()
 end
 -- Retain the original batch until all recipients have a ledger entry.
+-- The raid unit of a name: by the full name ("Name Surname", as the group's names are written since block 4); else, for
+-- a name without a surname (an addon message's sender, an older client's request), by the first name alone.
 local function raidUnit(name)
+	if type(name) ~= "string" then return nil end
 	local n = ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0
+	local byFirst
 	for i = 1, n do
 		local unit = "raid" .. i
-		local member = ns.Plain(UnitName(unit))
-		if type(member) == "string" and ns.ShortName(member) == name then return unit end
+		local full = unitName(unit)
+		if full and ns.ShortName(full) == name then return unit end
+		local ok, first = pcall(UnitName, unit)
+		first = ok and ns.Plain(first) or nil
+		if not byFirst and type(first) == "string" and ns.ShortName(first) == name then byFirst = unit end
 	end
+	if not name:find(" ", 1, true) then return byFirst end
 end
+-- A name in a request: at most 48 bytes, no control character or |, and at most one space between two words (a
+-- surname); the same check for the present ones and the bench.
+local function validName(name)
+	if #name > 48 or name:find("[%c|]") then return false end
+	return name:match("^[^%s]+$") ~= nil or name:match("^[^%s]+ [^%s]+$") ~= nil
+end
+-- Is this name in a request the sender's own (the sender may come without the surname the group's names carry)?
+local function isSender(name, sender) return name == sender or name:match("^(%S+) ") == sender end
 local function validRecipients(value)
 	return type(value) == "string" and #value > 0 and #value <= 1960 and not value:find("[%c|]")
 end
@@ -271,7 +287,7 @@ local function onDelegated(f, sender, channel, ledger, bench)
 	if f.p ~= expected(kind, ledger, bench) then return end
 	local names, seen = {}, {}
 	for name in f.n:gmatch("[^,]+") do
-		if #name > 48 or seen[name] or name:find("[%c|]") or (not bench and name:find("%s")) then return end   -- a bench name keeps its surname
+		if seen[name] or not validName(name) then return end   -- a name may keep its surname (one space)
 		if bench then
 			if raidUnit(name) or not R.IsGuildmate(name) then return end
 		elseif unit and kind == "boss" and not raidUnit(name) then return end
@@ -279,7 +295,9 @@ local function onDelegated(f, sender, channel, ledger, bench)
 		names[#names + 1] = name
 	end
 	if #names == 0 or #names > 40 then return end
-	if (bench and seen[sender]) or (not bench and not seen[sender]) then return end   -- the leader is present: among the present ones, never on the bench
+	local senderListed = false
+	for _, name in ipairs(names) do if isSender(name, sender) then senderListed = true end end
+	if (bench and senderListed) or (not bench and not senderListed) then return end   -- the leader is present: among the present ones, never on the bench
 	local ack = bench and "dkbk" or "dkk"
 	if unit then applyDelegation(f, sender, names, ledger, bench); return end
 
