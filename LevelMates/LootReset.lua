@@ -60,7 +60,6 @@ local function accept(dialog, book)
 	RS.Reset(book)
 	if ns.Board and ns.Board.Refresh then ns.Board.Refresh() end
 end
-StaticPopupDialogs = StaticPopupDialogs or {}
 StaticPopupDialogs.LEVELMATES_RESET_POINTS = {
 	text = "%s", button1 = OKAY, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true,
 	OnAccept = function(dialog, book) accept(dialog, book) end,

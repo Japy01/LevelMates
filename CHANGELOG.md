@@ -2,6 +2,7 @@
 
 ## 0.12.2
 
+- **Fixed: "LevelMates has been blocked from an action only available to the Blizzard UI" when pressing Escape** (0.12.1). The points reset's code reassigned the game's own table of confirmation dialogs (`StaticPopupDialogs = StaticPopupDialogs or {}`); although it left it the same, the game then counted the table as touched by the addon, and the Escape key's game menu (which first cancels a cast or a spell's targeting) was blocked and blamed on LevelMates. The line is gone, and the policy test now refuses any line that reassigns one of the game's global tables.
 - **The Standings say whose rules they are**: once the guild's rules have arrived, the Loot page's Standings name who saved them, the mode (EPGP, DKP, SK…) and the date ("Rules by Pruden Baldarra (EPGP), from 08/12/2026"), so a member can tell the officer's rules reached them; before, only their absence was said.
 
 ## 0.12.1

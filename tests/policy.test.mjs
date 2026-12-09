@@ -52,6 +52,10 @@ for (const f of luaFiles()) {
       if (!ok) { bad++; console.error(`${f}:${i + 1}: click-only action outside a click handler: ${line.trim()}`); }
     }
     if (/COMBAT_LOG_EVENT|UNIT_SPELLCAST|UNIT_AURA|C_UnitAuras|C_Spell\.GetSpellCooldown/.test(line)) { bad++; console.error(`${f}:${i + 1}: combat API: ${line.trim()}`); }
+    // Reassigning one of the game's own global tables from addon code taints it: every Blizzard read afterwards runs
+    // tainted, and pressing Escape (the game menu cancels a cast first) got "LevelMates has been blocked" in 0.12.1
+    // from `StaticPopupDialogs = StaticPopupDialogs or {}`. Add entries to them; never assign the table itself.
+    if (/^\s*(StaticPopupDialogs|UISpecialFrames|UIPanelWindows|SlashCmdList|ChatTypeInfo|ChatFrame_AddMessageEventFilter|GameTooltip|UIParent|_G)\s*=(?!=)/.test(line)) { bad++; console.error(`${f}:${i + 1}: reassigns a game global (taints it): ${line.trim()}`); }
     // the one written exception (spec 2026-12-01, README Privacy): the death recap, read once after dying, only in the
     // addon's own WarDeath.lua; any mention elsewhere (C_DeathRecap, DeathRecap_GetEvents, DeathRecapFrame…) fails
     if (/DeathRecap/.test(line) && f !== 'WarDeath.lua') { bad++; console.error(`${f}:${i + 1}: DeathRecap outside WarDeath.lua: ${line.trim()}`); }
