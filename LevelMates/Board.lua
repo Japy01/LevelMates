@@ -3449,7 +3449,14 @@ function B.Refresh()
 		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or B.lootView == "bench" and B.BenchSubtitle() or L.SUB_LOOT)
 	end
 	-- the guild's rules not here yet: said where the points would show, not a silent empty page
-	if B.tab == "loot" and (B.lootView or "standings") == "standings" and not ns.LootRaid.HasRules() then B.subtitle:SetText(ns.LootRaid.NoRulesText()) end
+	if B.tab == "loot" and (B.lootView or "standings") == "standings" then
+		local by = ns.LootRaid.RulesBy()
+		if not by then B.subtitle:SetText(ns.LootRaid.NoRulesText())
+		else   -- whose rules, which mode and since when: a member can tell the officer's rules have arrived
+			local mode = ns.LootRaid.Rules().mode
+			B.subtitle:SetText(string.format(L.SUB_LOOT_WITH_RULES, by.o, L["LC_MODE_" .. mode] or mode, date("%d/%m/%Y", by.v)))
+		end
+	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
 	if guildSub then   -- the sub-section buttons take the subtitle's line: the subtitle goes right of the heading, one line, cut if long

@@ -27,6 +27,8 @@ local text = LR.RulesSummary()
 assert(not text:find(L.LOOT_RULES_NONE, 1, true) and text:find(string.format(L.LOOT_RULES_BY, "Mario", date("%d/%m/%Y", f.v)), 1, true), "whose and when: " .. text)
 B.Refresh()
 assert(B.subtitle.text ~= L.LOOT_RULES_NONE, "the Standings as usual")
+-- and the Standings say whose rules, which mode and when (members could not tell whether the rules had arrived)
+assert(B.subtitle.text == string.format(L.SUB_LOOT_WITH_RULES, "Mario", L.LC_MODE_dkp, date("%d/%m/%Y", f.v)), "whose, mode, when: " .. tostring(B.subtitle.text))
 
 -- a guildmate hears an officer's hq: says hello within seconds, once in five minutes; a member's hq is ignored
 local n = #STUB.sent

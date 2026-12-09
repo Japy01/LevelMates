@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- **The Standings say whose rules they are**: once the guild's rules have arrived, the Loot page's Standings name who saved them, the mode (EPGP, DKP, SK…) and the date ("Rules by Pruden Baldarra (EPGP), from 08/12/2026"), so a member can tell the officer's rules reached them; before, only their absence was said.
+
 ## 0.12.1
 
 - **Loot records over the raid channel inside instances.** The game blocks guild addon messages inside instances, so everything written during a raid (boss and attendance points, awards, EPGP entries, SK moves, SR+ records, bench points, the rules) used to reach everyone only after the raid left the instance. Now each loot record written inside an instance also goes to the group at once over RAID/PARTY: raid members see their points and the history straight away; the rest of the guild still gets them when the writer leaves the instance, as before (once: the later guild copy is already known to the raid members and is ignored). Only the loot types go to the group (lk, la, lro, lr, lrl, lp, lru, lrx, le, lgp, lre, lgs, lrd, ldd, lsko, lsk, lsb, lsr, lrh, llk, lsu, lsw, lan), only from and to guildmates in the group, and only the sender's own records (a record naming another owner over the raid channel is dropped), with the same checks as a guild record (who may write each one). They share the send queue's allowance (a boss kill's dozens of entries go 10 at once, then one a second) and always leave room for the live loot session (its messages go first, and a throttled one is retried after a second instead of 30), wait out combat and boss encounters (a boss fight drops addon messages silently) and retry under a lockdown, for ten minutes at most; out of the instance the guild copy does it.
