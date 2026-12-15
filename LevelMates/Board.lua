@@ -30,18 +30,22 @@ B.CARD_COLS, B.CARD_GAP, B.CARD_H, B.ART_H = 5, 8, 104, 50   -- dungeon cards (r
 B.GRID_PAGE = 15   -- cards per page: three rows, the book's own height; more turn pages
 -- Tabs, in order; each key's label is L[TAB_LABELS[key]].
 B.TAB_KEYS = { "home", "mates", "lfg", "guild", "journal" }   -- the five main tabs
-B.GUILD_KEYS = { "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "war", "recruit" }   -- the Guild tab's sub-sections
-B.CONTENT_KEYS = { "home", "mates", "lfg", "journal", "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "war", "recruit" }   -- what a page shows
-local TAB_LABELS = { announcements = "TAB_ANNOUNCEMENTS", home = "TAB_HOME", guild = "TAB_GUILD", mates = "TAB_MATES", lfg = "TAB_LFG", journal = "TAB_JOURNAL", goals = "TAB_GOALS", wishes = "TAB_WISHES", crafts = "TAB_CRAFTS", class = "TAB_CLASS", feed = "TAB_FEED", recruit = "TAB_RECRUIT", members = "TAB_MEMBERS", bank = "TAB_BANK", loot = "TAB_LOOT", war = "TAB_WAR" }
+B.GUILD_KEYS = { "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "war", "recruit" }   -- the Guild tab's sub-sections
+B.CONTENT_KEYS = { "home", "mates", "lfg", "journal", "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "war", "recruit" }   -- what a page shows
+local TAB_LABELS = { announcements = "TAB_ANNOUNCEMENTS", home = "TAB_HOME", guild = "TAB_GUILD", mates = "TAB_MATES", lfg = "TAB_LFG", journal = "TAB_JOURNAL", goals = "TAB_GOALS", wishes = "TAB_WISHES", crafts = "TAB_CRAFTS", class = "TAB_CLASS", feed = "TAB_FEED", recruit = "TAB_RECRUIT", members = "TAB_MEMBERS", bank = "TAB_BANK", war = "TAB_WAR" }
 B.TAB_LABELS = TAB_LABELS
-local HEAD_KEY = { announcements = "ANNOUNCEMENTS", home = "HOME", mates = "MATES", lfg = "LFG", journal = "JOURNAL", goals = "GOALS", wishes = "WISHES", crafts = "CRAFTS", class = "CLASS", feed = "FEED", recruit = "RECRUIT", members = "MEMBERS", bank = "BANK", loot = "LOOT", war = "WAR" }
+local HEAD_KEY = { announcements = "ANNOUNCEMENTS", home = "HOME", mates = "MATES", lfg = "LFG", journal = "JOURNAL", goals = "GOALS", wishes = "WISHES", crafts = "CRAFTS", class = "CLASS", feed = "FEED", recruit = "RECRUIT", members = "MEMBERS", bank = "BANK", war = "WAR" }
 local TAB_ICON = { home = "Interface\\Icons\\INV_Misc_Book_09", mates = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
 	lfg = "Interface\\Icons\\INV_Misc_Key_03", guild = "banner", journal = "Interface\\Icons\\INV_Misc_Note_01" }
 local function KnownTab(key) for _, k in ipairs(B.CONTENT_KEYS) do if k == key then return key end end; return "home" end
 -- The main tab a page belongs to: the Guild tab's sub-sections belong to "guild".
 function B.MainOf(key) for _, k in ipairs(B.GUILD_KEYS) do if k == key then return "guild" end end; return key end
--- "guild" opens its last sub-section (the wall at first).
-local function Resolve(key) if key == "guild" then return ns.char.guildSub or "feed" end; return key end
+-- "guild" opens its last sub-section (the wall at first, or when the saved one is no longer there: "loot" before 0.13).
+local function Resolve(key)
+	if key ~= "guild" then return key end
+	local sub = ns.char.guildSub
+	return sub and B.MainOf(sub) == "guild" and sub or "feed"
+end
 B.TOP = 84                                  -- y of the column headers: heading, subtitle and divider sit above
 B.BOTTOM = 26                               -- height of the strip under the inset, where the buttons live
 B.CHROME = B.TOP + ROW_H + B.BOTTOM + 10       -- window height without the mate and help rows (recomputed from the inset in Build)
@@ -294,10 +298,6 @@ local function Build()
 				return
 			end
 			if B.tab == "bank" then return end
-			if B.tab == "loot" then
-				if self.lootEntry then B.OpenLootMenu(self.lootEntry) end
-				return
-			end
 			if B.tab == "crafts" then
 				if self.recipesHeader then B.recipesOf = nil; B.Refresh()   -- back to the professions
 				elseif self.crafter then B.OpenCraftMenu(self.crafter.name, self.entryItem)
@@ -438,66 +438,6 @@ local function Build()
 	help:SetSize(120, 20); help:SetPoint("BOTTOMLEFT", 12, 3); help:SetText(L.BTN_HELP)
 	help:SetScript("OnClick", function() ns.Fire("LM_HELP_BUTTON") end)
 	B.helpButton = help
-	-- Guild > Loot: the raid (officers), the rules (officers), the standings to copy
-	local lootRaid = ns.Skin.Button(f)
-	lootRaid:SetSize(120, 20); lootRaid:SetPoint("BOTTOMLEFT", 12, 3)
-	lootRaid:SetScript("OnClick", function()
-		if B.lootView == "reserves" then if ns.Loot.ReservesOpen() then ns.Loot.CloseReserves() else ns.Loot.OpenReserves() end
-		elseif ns.LootRaid.raid then ns.LootRaid.Stop() else ns.LootRaid.Start() end
-		B.Refresh()
-	end)
-	B.lootRaidButton = lootRaid
-	local lootRules = ns.Skin.Button(f)
-	lootRules:SetSize(90, 20); lootRules:SetPoint("LEFT", lootRaid, "RIGHT", 6, 0); lootRules:SetText(L.BTN_LOOT_RULES)
-	lootRules:SetScript("OnClick", function() B.lootView = "rules"; B.lootPage = 1; B.Refresh() end)
-	B.lootRulesButton = lootRules
-	local lootCopy = ns.Skin.Button(f)
-	lootCopy:SetSize(130, 20); lootCopy:SetPoint("LEFT", lootRules, "RIGHT", 6, 0); lootCopy:SetText(L.BTN_LOOT_COPY)
-	lootCopy:SetScript("OnClick", function() ns.DiscordCopy.OpenText(B.lootView == "history" and ns.Loot.NightText(ns.Loot.LastRaidId()) or B.lootView == "sk" and ns.SuicideKings.ListText(B.SkList())
-		or B.lootView == "bench" and ns.Standby.Text()
-		or B.LootEpgp() and ns.Epgp.StandingsText() or ns.Loot.StandingsText()) end)
-	B.lootCopyButton = lootCopy
-	local lootReserve = ns.Skin.Button(f)
-	lootReserve:SetSize(110, 20); lootReserve:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootReserve:SetText(L.BTN_LOOT_RESERVE)
-	lootReserve:SetScript("OnClick", function(self)
-		local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
-		if not officer then B.AskLootReserve(); return end
-		MenuUtil.CreateContextMenu(self, function(_, root)
-			root:CreateButton(L.LOOT_MENU_RESERVE_MINE, function() B.AskLootReserve() end)
-			root:CreateButton(L.LOOT_MENU_RESERVE_LIST, function() B.AskReserveList() end)
-		end)
-	end)
-	B.lootReserveButton = lootReserve
-	-- Guild > Loot > SK list (spec 2026-12-08): the officers' actions (add, reset) and, with two lists, which one is shown
-	local lootSk = ns.Skin.Button(f)
-	lootSk:SetSize(110, 20); lootSk:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootSk:SetText(L.BTN_SK_ACTIONS)
-	lootSk:SetScript("OnClick", function(self) B.OpenSkActions(self) end)
-	B.lootSkButton = lootSk
-	local lootSkList = ns.Skin.Button(f)
-	lootSkList:SetSize(170, 20); lootSkList:SetPoint("LEFT", lootSk, "RIGHT", 6, 0)
-	lootSkList:SetScript("OnClick", function() B.lootSkList = B.SkList() == "os" and "main" or "os"; B.lootPage = 1; B.Refresh() end)
-	B.lootSkListButton = lootSkList
-	lootSk:Hide(); lootSkList:Hide()
-	-- Guild > Loot > Bench (spec 2026-12-08, block 5): the officers' (and the raid leader's) actions: add, empty
-	local lootBench = ns.Skin.Button(f)
-	lootBench:SetSize(110, 20); lootBench:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0); lootBench:SetText(L.BTN_BENCH_ACTIONS)
-	lootBench:SetScript("OnClick", function(self) B.OpenBenchActions(self) end)
-	B.lootBenchButton = lootBench
-	lootBench:Hide()
-	-- the history's filter: everything, open awards, tonight
-	B.lootHistFilter = "all"
-	B.LOOT_HIST_FILTERS = { { value = "all", label = L.LOOT_HIST_ALL }, { value = "open", label = L.LOOT_HIST_OPEN }, { value = "night", label = L.LOOT_HIST_NIGHT } }
-	local lootHist = ns.Skin.Button(f)
-	lootHist:SetSize(130, 20); lootHist:SetPoint("LEFT", lootCopy, "RIGHT", 6, 0)
-	lootHist:SetScript("OnClick", function(self) W.PickMenu(self, L.BTN_SHOW_TITLE, B.LOOT_HIST_FILTERS, B.lootHistFilter, function(v) B.lootHistFilter = v; B.lootPage = 1; B.Refresh() end) end)
-	B.lootHistButton = lootHist
-	lootHist:Hide()
-	-- the live session: the master's window, or my card, while one runs
-	local lootLive = ns.Skin.Button(f)
-	lootLive:SetSize(130, 20); lootLive:SetPoint("RIGHT", lootView, "LEFT", -8, 0)
-	lootLive:SetScript("OnClick", function() if ns.LootSession.session then ns.LootWindow.Open() else ns.LootCard.Open() end end)
-	B.lootLiveButton = lootLive
-	lootRaid:Hide(); lootRules:Hide(); lootCopy:Hide(); lootReserve:Hide(); lootLive:Hide()
 
 	-- Dungeons tab: its own action button in the same spot as "Ask for help".
 	local lfg = ns.Skin.Button(f)
@@ -547,16 +487,6 @@ local function Build()
 	ach:SetSize(120, 20); ach:SetPoint("RIGHT", filter, "LEFT", -8, 0)
 	ach:SetScript("OnClick", function() B.journalView = B.journalView ~= "ach" and "ach" or nil; B.journalPage = 1; B.Refresh() end)
 	B.journalAchButton = ach
-	-- Loot: standings / history, and Back from someone's entries
-	local lootView = ns.Skin.Button(f)
-	lootView:SetSize(120, 20); lootView:SetPoint("RIGHT", filter, "LEFT", -8, 0)
-	B.LOOT_VIEWS = { { value = "standings", label = L.BTN_LOOT_STANDINGS }, { value = "history", label = L.BTN_LOOT_HISTORY }, { value = "reserves", label = L.BTN_LOOT_RESERVES }, { value = "sk", label = L.BTN_LOOT_SK },
-		{ value = "bench", label = L.BTN_LOOT_BENCH }, { value = "rules", label = L.BTN_LOOT_RULES_VIEW } }
-	lootView:SetScript("OnClick", function(self)
-		if B.lootView == "ledger" then B.lootView, B.lootPerson = "standings", nil; B.lootPage = 1; B.Refresh(); return end   -- Back
-		W.PickMenu(self, L.BTN_VIEW_TITLE, B.LOOT_VIEWS, B.lootView or "standings", function(v) B.lootView = v; B.lootPage = 1; B.Refresh() end)
-	end)
-	B.lootViewButton = lootView
 	local prev = ns.Skin.Button(f)
 	prev:SetSize(110, 20); prev:SetPoint("BOTTOM", -160, B.BOTTOM + 8); prev:SetText(L.BTN_J_PREV)
 	prev:SetScript("OnClick", function() B.TurnPage(-1) end)
@@ -703,369 +633,6 @@ local function Build()
 	classAsk:SetScript("OnClick", function() ns.Ask.OpenBox() end)
 	B.classAsk = classAsk
 
-	-- Guild > Loot > Rules: the rules as a page; officers edit, everyone reads the summary.
-	do
-		local rp = CreateFrame("Frame", nil, f)
-		rp:SetPoint("TOPLEFT", B.MARGIN, -B.TOP); rp:SetSize(B.WIDTH - 2 * B.MARGIN, 440); rp:Hide()   -- down to the bench section (y -420)
-		B.lootRulesPanel = rp
-		local P = {}
-		B.lootRules = P
-		P.labels, P.controls = {}, {}
-		local function label(text, x, y) local fs = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", x, y); fs:SetText(text); fs:SetJustifyH("LEFT"); table.insert(P.labels, fs); return fs end
-		local function box(x, y, w, letters) local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(w, 20); e:SetPoint("TOPLEFT", x, y); e:SetAutoFocus(false); e:SetMaxLetters(letters); if e.SetNumeric then e:SetNumeric(true) end; e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end); table.insert(P.controls, e); return e end
-		local function pick(x, y, w, fn) local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetScript("OnClick", fn); table.insert(P.controls, b); return b end
-		local W = ns.Widgets
-		P.draft = {}   -- what the dropdowns chose, until Save
-		label(L.LOOT_RULE_L_MODE, 4, -4)
-		P.mode = pick(150, 0, 130, function(self)
-			W.PickMenu(self, L.LOOT_RULE_L_MODE, { { value = "council", label = L.LC_MODE_council }, { value = "dkp", label = L.LC_MODE_dkp }, { value = "roll", label = L.LC_MODE_roll }, { value = "epgp", label = L.LC_MODE_epgp }, { value = "sk", label = L.LC_MODE_sk } }, P.draft.mode,
-				function(v) P.draft.mode = v; B.RefreshLootRules() end)
-		end)
-		P.rsLabel = label(L.LOOT_RULE_L_RESPONSES, 4, -30)
-		P.rs = {}
-		for i, w in ipairs(ns.LootRaid.RESPONSES) do
-			local chip = W.Chip(rp, L["LS_R_" .. w]); chip:SetPoint("TOPLEFT", 150 + (i - 1) * 76, -26); chip:SetWidth(72)
-			chip:SetScript("OnClick", function() P.draft.responses[w] = not P.draft.responses[w]; B.RefreshLootRules() end)
-			P.rs[w] = chip
-		end
-		label(L.LOOT_RULE_L_POINTS, 4, -56)
-		P.boss = box(150, -52, 60, 4); P.attLabel = label(L.LOOT_RULE_L_ATT, 220, -56); P.att = box(320, -52, 60, 4)
-		label(L.LOOT_RULE_L_QUALITY, 4, -82)
-		P.quality = pick(150, -78, 130, function(self)
-			local options = {}
-			for _, q in ipairs(ns.LootRaid.QUALITIES) do options[#options + 1] = { value = q, label = L["LOOT_QUALITY_" .. q] } end
-			W.PickMenu(self, L.LOOT_RULE_L_QUALITY, options, P.draft.quality, function(v) P.draft.quality = v; B.RefreshLootRules() end)
-		end)
-		P.minBidLabel = label(L.LOOT_RULE_L_MINBID, 4, -108); P.minBid = box(150, -104, 60, 5)
-		P.reservesLabel = label(L.LOOT_RULE_L_RESERVES, 220, -108); P.reserves = box(320, -104, 60, 2)
-		label(L.LOOT_RULE_L_TIMER, 4, -134)
-		P.timer = pick(150, -130, 130, function(self)
-			local options = {}
-			for _, t in ipairs(ns.LootRaid.TIMERS) do options[#options + 1] = { value = t, label = t == 0 and L.LOOT_TIMER_NONE or string.format(L.LOOT_TIMER_N, t) } end
-			W.PickMenu(self, L.LOOT_RULE_L_TIMER, options, P.draft.timer, function(v) P.draft.timer = v; B.RefreshLootRules() end)
-		end)
-		-- the leader's chat lines (0.12.1), beside the timer: where they go, or no
-		P.announceLabel = label(L.LOOT_RULE_L_ANNOUNCE, 290, -138)
-		P.announce = pick(360, -134, 100, function(self)
-			local options = {}
-			for _, c in ipairs(ns.LootAnnounce.CHANNELS) do options[#options + 1] = { value = c, label = L["LOOT_ANNOUNCE_" .. c] } end
-			W.PickMenu(self, L.LOOT_RULE_L_ANNOUNCE, options, P.draft.announce, function(v) P.draft.announce = v; B.RefreshLootRules() end)
-		end)
-		ns.Skin.Tip(P.announce, L.TIP_LOOT_ANNOUNCE)
-		-- officers: ask the guild to compare rules and points (once every 5 minutes), and the ranks that count as officers
-		P.resend = pick(320, -156, 140, function()
-			local ok, wait = ns.Sync.AskHellos()
-			ns.Say(ok and L.RESEND_DONE or string.format(L.RESEND_WAIT, math.ceil(wait or 0)))
-		end)
-		P.resend:SetText(L.BTN_RESEND_RULES); ns.Skin.Tip(P.resend, L.TIP_RESEND_RULES)
-		P.officerRanks = pick(320, -182, 140, function(self) B.OfficerRanksMenu(self) end)
-		-- officers: reset the points of a book to 0 (a menu, then the word to type)
-		P.resetPoints = pick(320, -78, 140, function(self) ns.LootReset.Menu(self) end)
-		P.resetPoints:SetText(L.BTN_RESET_POINTS); ns.Skin.Tip(P.resetPoints, L.TIP_RESET_POINTS)
-		P.officerRanks:SetText(L.BTN_OFFICER_RANKS); ns.Skin.Tip(P.officerRanks, L.TIP_OFFICER_RANKS)
-		label(L.LOOT_RULE_L_SCOPE, 4, -160)
-		P.scope = pick(150, -156, 160, function(self)
-			W.PickMenu(self, L.LOOT_RULE_L_SCOPE, { { value = "guild", label = L.LOOT_SCOPE_GUILD }, { value = "raid", label = L.LOOT_SCOPE_RAID } }, P.draft.scope, function(v) P.draft.scope = v; B.RefreshLootRules() end)
-		end)
-		P.votersLabel = label(L.LOOT_RULE_L_VOTERS, 4, -186)
-		P.voters = pick(150, -182, 160, function(self)
-			local options = {}
-			for _, v in ipairs(ns.LootRaid.VOTERS) do options[#options + 1] = { value = v, label = L["LOOT_VOTERS_" .. v] } end
-			W.PickMenu(self, L.LOOT_RULE_L_VOTERS, options, P.draft.voters, function(v) P.draft.voters = v; B.RefreshLootRules() end)
-		end)
-		P.save = ns.Skin.Button(rp)
-		P.save:SetSize(120, 22); P.save:SetPoint("TOPLEFT", 4, -216); P.save:SetText(L.LOOT_RULE_SAVE)
-		P.save:SetScript("OnClick", function()
-			-- the reset (day and hour) is EPGP's, written there from whichever column shows it; when it moves, the weeks
-			-- move: one more decay may fit this week
-			local EP = ns.Epgp
-			local function reset() local er = EP.Rules(); return er.weekday * 100 + er.resetHour end
-			local before = reset()
-			local function saveReset(row)
-				local wd, rh = B.DraftReset(row)
-				local er = EP.Rules()
-				if wd ~= er.weekday or rh ~= er.resetHour then EP.SetRules({ weekday = wd, resetHour = rh }) end
-			end
-			if P.draft.mode == "epgp" then
-				local wd, rh = B.DraftReset(P.ep.resetRow)
-				EP.SetRules({ decay = tonumber(P.ep.decay:GetText()), baseGP = tonumber(P.ep.base:GetText()), osPct = tonumber(P.ep.os:GetText()), minEP = tonumber(P.ep.minEP:GetText()), weekday = wd, resetHour = rh, on = true })
-			elseif P.draft.mode == "dkp" then   -- DKP's settings (spec 2026-12-07); the reset is EPGP's too
-				ns.DkpRules.SetRules({ pricing = P.draft.pricing, winner = P.draft.winner, osPct = tonumber(P.dk.os:GetText()), zeroSum = P.draft.zeroSum, zeroWho = P.draft.zeroWho, decay = tonumber(P.dk.decay:GetText()) })
-				saveReset(P.dk.resetRow)
-			elseif P.draft.mode == "council" or P.draft.mode == "roll" then   -- SR+'s settings (spec 2026-12-07, block 3); a week starts at EPGP's reset
-				ns.SrPlus.SetRules({ on = P.draft.srOn, bonus = tonumber(P.sr.bonus:GetText()), cap = tonumber(P.sr.cap:GetText()), per = P.draft.srPer, miss = P.draft.srMiss,
-					grace = tonumber(P.sr.grace:GetText()), spend = P.draft.srSpend, tie = P.draft.srTie })
-				if P.draft.srOn and P.draft.srPer == "week" then saveReset(P.sr.resetRow) end
-			elseif P.draft.mode == "sk" then   -- SK's settings (spec 2026-12-08); its switch is written below, with the mode
-				ns.SuicideKings.SetRules({ lists = P.draft.skLists, drop = P.draft.skDrop, newcomers = P.draft.skNew, auto = P.draft.skAuto })
-			end
-			if P.draft.mode == "epgp" or P.draft.mode == "dkp" then   -- the bench (spec 2026-12-08, block 5) goes with these two
-				ns.Standby.SetRules({ on = P.draft.sbOn, boss = tonumber(P.sb.boss:GetText()), att = tonumber(P.sb.att:GetText()), ledger = P.draft.sbLedger, online = P.draft.sbOnline })
-			end
-			-- only a choice changed here: another officer's since the page loaded is not undone by a stale draft
-			if P.draft.announce and P.draft.announce ~= P.draft.announceLoaded then ns.LootAnnounce.SetChannel(P.draft.announce) end
-			local dayChanged = before ~= reset()
-			ns.LootRaid.SetRules({ mode = P.draft.mode, quality = P.draft.quality, timer = P.draft.timer, scope = P.draft.scope, responses = P.draft.responses, voters = P.draft.voters,
-				boss = tonumber(P.boss:GetText()), att = tonumber(P.att:GetText()), minBid = tonumber(P.minBid:GetText()), reserves = tonumber(P.reserves:GetText()) })
-			P.draft.loaded = nil
-			ns.Say(dayChanged and L.EPGP_DAY_CHANGED or L.LOOT_RULE_SAVED)
-			B.Refresh()
-		end)
-		table.insert(P.controls, P.save)
-		-- !info (spec 2026-12-08, block 4): the officer's own reply by whisper, beside Save: no Save needed, nothing shared
-		P.infoLabel = label(L.INFO_L_ON, 134, -220)
-		P.info = W.Chip(rp, ""); P.info:SetPoint("TOPLEFT", 270, -216); P.info:SetWidth(56)
-		P.info:SetScript("OnClick", function() ns.Info.SetOn(not ns.Info.On()); B.RefreshLootRules() end)
-		table.insert(P.controls, P.info)
-		P.infoWords = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); P.infoWords:SetSize(130, 20); P.infoWords:SetPoint("TOPLEFT", 334, -216)
-		P.infoWords:SetAutoFocus(false); P.infoWords:SetMaxLetters(120)
-		local function saveWords(self)   -- once: Enter clears the focus, and losing it saves only what changed
-			if strtrim(self:GetText()) ~= ns.Info.WordsText() then ns.Info.SetWords(self:GetText()) end
-			self:SetText(ns.Info.WordsText())
-		end
-		P.infoWords:SetScript("OnEnterPressed", function(self) saveWords(self); self:ClearFocus() end); P.infoWords:SetScript("OnEditFocusLost", saveWords)
-		table.insert(P.controls, P.infoWords)
-		ns.Skin.Tip(P.info, L.TIP_INFO); ns.Skin.Tip(P.infoWords, L.TIP_INFO_WORDS)
-		-- !suplente (spec 2026-12-08, block 5): the same kind of switch, under !info's, its words beside it
-		P.benchLabel = label(L.BENCH_L_WHISPER, 134, -246)
-		P.bench = W.Chip(rp, ""); P.bench:SetPoint("TOPLEFT", 270, -242); P.bench:SetWidth(56)
-		P.bench:SetScript("OnClick", function() ns.Standby.SetOn(not ns.Standby.On()); B.RefreshLootRules() end)
-		table.insert(P.controls, P.bench)
-		P.benchWords = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); P.benchWords:SetSize(130, 20); P.benchWords:SetPoint("TOPLEFT", 334, -242)
-		P.benchWords:SetAutoFocus(false); P.benchWords:SetMaxLetters(120)
-		local function saveBenchWords(self)
-			if strtrim(self:GetText()) ~= ns.Standby.WordsText() then ns.Standby.SetWords(self:GetText()) end
-			self:SetText(ns.Standby.WordsText())
-		end
-		P.benchWords:SetScript("OnEnterPressed", function(self) saveBenchWords(self); self:ClearFocus() end); P.benchWords:SetScript("OnEditFocusLost", saveBenchWords)
-		table.insert(P.controls, P.benchWords)
-		ns.Skin.Tip(P.bench, L.TIP_BENCH_WHISPER); ns.Skin.Tip(P.benchWords, L.TIP_BENCH_WORDS)
-		P.summaryHead = rp:CreateFontString(nil, "OVERLAY", "GameFontNormal"); P.summaryHead:SetPoint("TOPLEFT", 4, -250); P.summaryHead:SetText(L.LOOT_RULE_SUMMARY)
-		P.summary = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		P.summary:SetPoint("TOPLEFT", 4, -270); P.summary:SetWidth(B.WIDTH - 2 * B.MARGIN - 8); P.summary:SetJustifyH("LEFT"); P.summary:SetWordWrap(true)
-		if P.summary.SetSpacing then P.summary:SetSpacing(2) end
-		-- EPGP (spec 2026-12-06): its own column on the right, shown to officers when the mode is EPGP
-		P.ep = { labels = {}, controls = {}, priceRows = {} }
-		local EPX, EPB = 470, 640
-		-- The reset (spec 2026-12-06, decision 5), one row in each column that has it: "Reset", a region preset (EU,
-		-- US), the day for a custom one and the hour (UTC). All three write the draft's weekday and resetHour; add puts
-		-- each piece in its column's lists (label or control).
-		local function resetRow(y, add)
-			local row = { all = {} }
-			local function put(x, isLabel) table.insert(row.all, x); add(x, isLabel); return x end
-			local function text(s, x)
-				local fs = rp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", x, y - 4); fs:SetText(s); fs:SetJustifyH("LEFT")
-				return put(fs, true)
-			end
-			local function button(w, x, fn) local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetScript("OnClick", fn); return put(b) end
-			row.label = text(L.EPGP_L_RESET, EPX)
-			row.preset = button(96, EPX + 70, function(self)
-				local options = {}
-				for _, k in ipairs(ns.Epgp.RESET_KEYS) do options[#options + 1] = { value = k, label = L["EPGP_RESET_" .. k] } end
-				W.PickMenu(self, L.EPGP_L_RESET, options, ns.Epgp.ResetPreset(P.draft.weekday, P.draft.resetHour), function(k)
-					local p = ns.Epgp.RESETS[k]
-					P.draft.weekday, P.draft.resetHour = p.wd, p.rh
-					row.hour:ClearFocus()   -- the box shows the preset's hour (Save reads the box)
-					B.RefreshLootRules()
-				end)
-			end)
-			row.day = button(110, EPB, function(self)
-				local options = {}
-				for d = 1, 7 do options[#options + 1] = { value = d, label = L["EPGP_DAY_" .. d] } end
-				W.PickMenu(self, L.EPGP_L_DAY, options, P.draft.weekday, function(v) P.draft.weekday = v; B.RefreshLootRules() end)
-			end)
-			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(28, 20); e:SetPoint("TOPLEFT", EPB + 118, y); e:SetAutoFocus(false); e:SetMaxLetters(2)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			e:SetScript("OnTextChanged", function(self, typed)   -- typed: the draft follows, so another column shows the same hour
-				local h = typed and tonumber(self:GetText())
-				if h and h >= 0 and h <= 23 then P.draft.resetHour = math.floor(h); row.preset:SetText(B.ResetPresetText(P.draft)) end
-			end)
-			row.hour = put(e)
-			text(L.EPGP_L_HOUR, EPB + 150)
-			return row
-		end
-		local function epLabel(text, y, font)
-			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
-			table.insert(P.ep.labels, fs); return fs
-		end
-		local function epBox(y, letters)
-			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			table.insert(P.ep.controls, e); return e
-		end
-		local function epButton(w, x, y, text, fn)
-			local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetText(text); b:SetScript("OnClick", fn)
-			table.insert(P.ep.controls, b); return b
-		end
-		epLabel(L.EPGP_RULES_HEAD, -4, "GameFontNormal")
-		epLabel(L.EPGP_L_DECAY, -30); P.ep.decay = epBox(-26, 3)
-		epLabel(L.EPGP_L_BASE, -56); P.ep.base = epBox(-52, 6)
-		epLabel(L.EPGP_L_OS, -82); P.ep.os = epBox(-78, 3)
-		epLabel(L.EPGP_L_MINEP, -108); P.ep.minEP = epBox(-104, 6)
-		P.ep.resetRow = resetRow(-130, function(x, isLabel) table.insert(isLabel and P.ep.labels or P.ep.controls, x) end)
-		P.ep.reset, P.ep.day, P.ep.hour = P.ep.resetRow.preset, P.ep.resetRow.day, P.ep.resetRow.hour
-		P.ep.decayNow = epButton(170, EPX, -160, L.EPGP_DECAY_NOW, function()
-			local ok, why = ns.Epgp.ApplyDecay()
-			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.Epgp.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
-			B.Refresh()
-		end)
-		P.ep.slots = epButton(150, EPX + 180, -160, L.EPGP_SLOTS_BTN, function() B.OpenEpgpSlots() end)
-		P.ep.decayState = epLabel("", -188)
-		P.ep.pricesHead = epLabel("", -210, "GameFontNormal")
-		P.ep.addPrice = epButton(90, EPX + 280, -206, L.EPGP_PRICE_ADD, function() B.AskEpgpPrice() end)
-		for i = 1, 5 do
-			local row = { text = epLabel("", -234 - (i - 1) * 18) }
-			row.remove = epButton(60, EPX + 310, -230 - (i - 1) * 18, L.EPGP_PRICE_REMOVE, function() if row.item then ns.Epgp.ClearPrice(row.item); B.Refresh() end end)
-			row.remove:SetHeight(16)
-			P.ep.priceRows[i] = row
-		end
-		-- DKP (spec 2026-12-07): its column in the same place, shown to officers when the mode is DKP
-		P.dk = { labels = {}, controls = {} }
-		local function dkLabel(text, y, font)
-			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
-			table.insert(P.dk.labels, fs); return fs
-		end
-		local function dkBox(y, letters)
-			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			table.insert(P.dk.controls, e); return e
-		end
-		local function dkButton(w, x, y, text, fn)
-			local b = ns.Skin.Button(rp); b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetText(text); b:SetScript("OnClick", fn)
-			table.insert(P.dk.controls, b); return b
-		end
-		local function dkPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
-			return dkButton(110, EPB, y, "", function(self)
-				local options = {}
-				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
-				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
-			end)
-		end
-		local DR = ns.DkpRules
-		dkLabel(L.DKP_RULES_HEAD, -4, "GameFontNormal")
-		dkLabel(L.DKP_L_PRICING, -30); P.dk.pricing = dkPick(-26, L.DKP_L_PRICING, "DKP_PRICING_", DR.PRICINGS, "pricing")
-		P.dk.winnerLabel = dkLabel(L.DKP_L_WINNER, -56); P.dk.winner = dkPick(-52, L.DKP_L_WINNER, "DKP_WINNER_", DR.WINNERS, "winner")
-		P.dk.osLabel = dkLabel(L.EPGP_L_OS, -82); P.dk.os = dkBox(-78, 3)
-		dkLabel(L.DKP_L_ZS, -108)
-		P.dk.zs = W.Chip(rp, ""); P.dk.zs:SetPoint("TOPLEFT", EPB, -104); P.dk.zs:SetWidth(60)
-		P.dk.zs:SetScript("OnClick", function() P.draft.zeroSum = not P.draft.zeroSum; B.RefreshLootRules() end)
-		table.insert(P.dk.controls, P.dk.zs)
-		P.dk.zwLabel = dkLabel(L.DKP_L_ZW, -134); P.dk.zw = dkPick(-130, L.DKP_L_ZW, "DKP_ZW_", DR.ZERO_WHO, "zeroWho")
-		dkLabel(L.EPGP_L_DECAY, -160); P.dk.decay = dkBox(-156, 3)
-		P.dk.resetRow = resetRow(-182, function(x, isLabel) table.insert(isLabel and P.dk.labels or P.dk.controls, x) end)
-		P.dk.reset, P.dk.day, P.dk.hour = P.dk.resetRow.preset, P.dk.resetRow.day, P.dk.resetRow.hour
-		P.dk.decayNow = dkButton(170, EPX, -212, L.EPGP_DECAY_NOW, function()
-			local ok, why = ns.DkpRules.ApplyDecay()
-			if ok then ns.Say(L.EPGP_DECAY_DONE, ns.DkpRules.Rules().decay) elseif why ~= "officer" then ns.Say(L["EPGP_DECAY_NO_" .. tostring(why)] or L.EPGP_DECAY_NO_bad) end
-			B.Refresh()
-		end)
-		P.dk.decayState = dkLabel("", -240)
-		-- SR+ (spec 2026-12-07, block 3): its column in the same place, shown to officers with a roll or the council; it
-		-- starts below the council's answer chips, which reach into it
-		P.sr = { labels = {}, controls = {}, detail = {} }
-		local function srLabel(text, y, font, detail)
-			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
-			table.insert(P.sr.labels, fs); if detail then table.insert(P.sr.detail, fs) end
-			return fs
-		end
-		local function srBox(y, letters)
-			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(60, 20); e:SetPoint("TOPLEFT", EPB, y); e:SetAutoFocus(false); e:SetMaxLetters(letters)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			table.insert(P.sr.controls, e); table.insert(P.sr.detail, e); return e
-		end
-		local function srPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
-			local b = ns.Skin.Button(rp); b:SetSize(110, 20); b:SetPoint("TOPLEFT", EPB, y)
-			b:SetScript("OnClick", function(self)
-				local options = {}
-				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
-				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
-			end)
-			table.insert(P.sr.controls, b); table.insert(P.sr.detail, b); return b
-		end
-		local SP = ns.SrPlus
-		srLabel(L.SRP_RULES_HEAD, -56, "GameFontNormal")
-		srLabel(L.SRP_L_ON, -82)
-		P.sr.on = W.Chip(rp, ""); P.sr.on:SetPoint("TOPLEFT", EPB, -78); P.sr.on:SetWidth(60)
-		P.sr.on:SetScript("OnClick", function() P.draft.srOn = not P.draft.srOn; B.RefreshLootRules() end)
-		table.insert(P.sr.controls, P.sr.on)
-		srLabel(L.SRP_L_BONUS, -108, nil, true); P.sr.bonus = srBox(-104, 3)
-		srLabel(L.SRP_L_CAP, -134, nil, true); P.sr.cap = srBox(-130, 3)
-		srLabel(L.SRP_L_PER, -160, nil, true); P.sr.per = srPick(-156, L.SRP_L_PER, "SRP_PER_", SP.PERIODS, "srPer")
-		P.sr.resetRow = resetRow(-182, function(x, isLabel) table.insert(isLabel and P.sr.labels or P.sr.controls, x); table.insert(P.sr.detail, x) end)
-		P.sr.reset, P.sr.day, P.sr.hour = P.sr.resetRow.preset, P.sr.resetRow.day, P.sr.resetRow.hour
-		srLabel(L.SRP_L_MISS, -212, nil, true); P.sr.miss = srPick(-208, L.SRP_L_MISS, "SRP_MISS_", SP.MISSES, "srMiss")
-		P.sr.graceLabel = srLabel(L.SRP_L_GRACE, -238, nil, true); P.sr.grace = srBox(-234, 2)
-		srLabel(L.SRP_L_SPEND, -264, nil, true)
-		P.sr.spend = W.Chip(rp, ""); P.sr.spend:SetPoint("TOPLEFT", EPB, -260); P.sr.spend:SetWidth(60)
-		P.sr.spend:SetScript("OnClick", function() P.draft.srSpend = not P.draft.srSpend; B.RefreshLootRules() end)
-		table.insert(P.sr.controls, P.sr.spend); table.insert(P.sr.detail, P.sr.spend)
-		srLabel(L.SRP_L_TIE, -290, nil, true); P.sr.tie = srPick(-286, L.SRP_L_TIE, "SRP_TIE_", SP.TIES, "srTie")
-		-- SK (spec 2026-12-08, block 4): its column in the same place, shown to officers when the mode is SK
-		P.sk = { labels = {}, controls = {} }
-		local function skLabel(text, y, font)
-			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", EPX, y); fs:SetText(text); fs:SetJustifyH("LEFT")
-			table.insert(P.sk.labels, fs); return fs
-		end
-		local function skPick(y, title, prefix, values, field)   -- a picker writing P.draft[field]; its options say L[prefix .. value]
-			local b = ns.Skin.Button(rp); b:SetSize(150, 20); b:SetPoint("TOPLEFT", EPB, y)
-			b:SetScript("OnClick", function(self)
-				local options = {}
-				for _, v in ipairs(values) do options[#options + 1] = { value = v, label = L[prefix .. v] } end
-				W.PickMenu(self, title, options, P.draft[field], function(v) P.draft[field] = v; B.RefreshLootRules() end)
-			end)
-			table.insert(P.sk.controls, b); return b
-		end
-		local K = ns.SuicideKings
-		skLabel(L.SK_RULES_HEAD, -4, "GameFontNormal")
-		skLabel(L.SK_L_LISTS, -30); P.sk.lists = skPick(-26, L.SK_L_LISTS, "SK_LISTS_", K.LISTS, "skLists")
-		skLabel(L.SK_L_DROP, -56); P.sk.drop = skPick(-52, L.SK_L_DROP, "SK_DROP_", K.DROPS, "skDrop")
-		skLabel(L.SK_L_NEW, -82); P.sk.newcomers = skPick(-78, L.SK_L_NEW, "SK_NEW_", K.NEWCOMERS, "skNew")
-		skLabel(L.SK_L_AUTO, -108)
-		P.sk.auto = W.Chip(rp, ""); P.sk.auto:SetPoint("TOPLEFT", EPB, -104); P.sk.auto:SetWidth(60)
-		P.sk.auto:SetScript("OnClick", function() P.draft.skAuto = not P.draft.skAuto; B.RefreshLootRules() end)
-		table.insert(P.sk.controls, P.sk.auto)
-		P.sk.note = skLabel(L.SK_RULES_NOTE, -136)
-		P.sk.note:SetWidth(B.WIDTH - 2 * B.MARGIN - EPX - 8); P.sk.note:SetWordWrap(true)
-		-- The bench (spec 2026-12-08, block 5): its section in the right column, below everything EPGP's and DKP's
-		-- columns hold (EPGP's price rows end near y -322), two settings a row; shown to officers in EPGP and DKP
-		P.sb = { all = {}, detail = {} }
-		local SBX, SBC, SBX2, SBC2 = EPX, EPX + 110, EPB, EPB + 120
-		local function sbPut(x, detail) table.insert(P.sb.all, x); if detail then table.insert(P.sb.detail, x) end; return x end
-		local function sbLabel(text, x, y, font, detail)
-			local fs = rp:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", x, y); fs:SetText(text); fs:SetJustifyH("LEFT")
-			return sbPut(fs, detail)
-		end
-		local function sbChip(x, y, field, detail)
-			local c = W.Chip(rp, ""); c:SetPoint("TOPLEFT", x, y); c:SetWidth(56)
-			c:SetScript("OnClick", function() P.draft[field] = not P.draft[field]; B.RefreshLootRules() end)
-			return sbPut(c, detail)
-		end
-		local function sbBox(x, y)
-			local e = CreateFrame("EditBox", nil, rp, "InputBoxTemplate"); e:SetSize(40, 20); e:SetPoint("TOPLEFT", x, y); e:SetAutoFocus(false); e:SetMaxLetters(3)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			return sbPut(e, true)
-		end
-		sbLabel(L.BENCH_RULES_HEAD, SBX, -326, "GameFontNormal")
-		sbLabel(L.BENCH_L_ON, SBX, -352); P.sb.on = sbChip(SBC, -348, "sbOn")
-		sbLabel(L.BENCH_L_ONLINE, SBX2, -352, nil, true); P.sb.online = sbChip(SBC2, -348, "sbOnline", true)
-		sbLabel(L.BENCH_L_BOSS, SBX, -378, nil, true); P.sb.boss = sbBox(SBC, -374)
-		sbLabel(L.BENCH_L_ATT, SBX2, -378, nil, true); P.sb.att = sbBox(SBC2, -374)
-		sbLabel(L.BENCH_L_LEDGER, SBX, -404, nil, true)
-		P.sb.ledger = ns.Skin.Button(rp); P.sb.ledger:SetSize(130, 20); P.sb.ledger:SetPoint("TOPLEFT", SBC, -400)
-		P.sb.ledger:SetScript("OnClick", function(self)
-			local options = {}
-			for _, v in ipairs(ns.Standby.LEDGERS) do options[#options + 1] = { value = v, label = L["BENCH_LEDGER_" .. v] } end
-			W.PickMenu(self, L.BENCH_L_LEDGER, options, P.draft.sbLedger, function(v) P.draft.sbLedger = v; B.RefreshLootRules() end)
-		end)
-		sbPut(P.sb.ledger, true)
-		ns.Skin.Tip(P.sb.on, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.ledger, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.boss, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.att, L.TIP_BENCH_RULES); ns.Skin.Tip(P.sb.online, L.TIP_BENCH_ONLINE)
-	end
-
 	-- Recruit tab (officers): three templates, which one, the channel, a preview, the status and Publish.
 	local rp = CreateFrame("Frame", nil, f)
 	rp:SetPoint("TOPLEFT", B.MARGIN, -B.TOP); rp:SetSize(B.WIDTH - 2 * B.MARGIN, 300); rp:Hide()
@@ -1155,6 +722,10 @@ local function Build()
 	view:SetSize(120, 20); view:SetPoint("BOTTOMLEFT", 12, 3); view:SetText(L.BTN_INACTIVE)
 	view:SetScript("OnClick", function() B.recruitView = B.recruitView ~= "inactive" and "inactive" or nil; B.recruitPage = 1; if B.recruitView then ns.Inactive.Scan() end; B.Refresh() end)
 	B.recruitViewButton = view
+	local ranks = ns.Skin.Button(f)
+	ranks:SetSize(140, 20); ranks:SetPoint("LEFT", view, "RIGHT", 6, 0); ranks:SetText(L.BTN_OFFICER_RANKS)
+	ranks:SetScript("OnClick", function(self) B.OfficerRanksMenu(self) end)
+	B.officerRanksButton = ranks
 	local days = ns.Skin.Button(f)
 	days:SetSize(120, 20); days:SetPoint("BOTTOMRIGHT", -12, 3)
 	B.INACTIVE_CHOICES = { 14, 30, 60, 90 }
@@ -1186,11 +757,10 @@ local function Build()
 	B.heading:SetTextColor(1, 0.82, 0); B.restedText:SetTextColor(0.6, 0.8, 1); B.subtitle:SetTextColor(0.8, 0.8, 0.8)
 	ns.Skin.InkPass()
 	-- what each button does, on hover
-	local TIPS = { discordButton = "TIP_DISCORD", helpButton = "TIP_HELP", lootRaidButton = "TIP_LOOT_RAID", lootRulesButton = "TIP_LOOT_RULES", lootCopyButton = "TIP_LOOT_COPY",
-		lootReserveButton = "TIP_LOOT_RESERVE", lootSkButton = "TIP_SK_ACTIONS", lootBenchButton = "TIP_BENCH_ACTIONS", lootSkListButton = "TIP_SK_LIST", lootLiveButton = "TIP_LOOT_LIVE", lootHistButton = "TIP_LOOT_HIST", lootViewButton = "TIP_VIEW", journalClear = "TIP_J_CLEAR",
+	local TIPS = { discordButton = "TIP_DISCORD", helpButton = "TIP_HELP", journalClear = "TIP_J_CLEAR",
 		journalFilterButton = "TIP_J_FILTER", journalAchButton = "TIP_ACH", togetherButton = "TIP_TOGETHER", questsButton = "TIP_QUESTS", questFilterButton = "TIP_SHOW",
 		questPostButton = "TIP_Q_POST", memberViewButton = "TIP_VIEW", memberFilterButton = "TIP_SHOW", classShare = "TIP_CLASS_SHARE", classAsk = "TIP_CLASS_ASK",
-		feedCemetery = "TIP_CEMETERY", recruitViewButton = "TIP_INACTIVE", recruitDaysButton = "TIP_DAYS", recruitEvery = "TIP_EVERY", recruitPost = "TIP_RECRUIT_POST",
+		feedCemetery = "TIP_CEMETERY", recruitViewButton = "TIP_INACTIVE", officerRanksButton = "TIP_OFFICER_RANKS", recruitDaysButton = "TIP_DAYS", recruitEvery = "TIP_EVERY", recruitPost = "TIP_RECRUIT_POST",
 		goalNew = "TIP_GOAL_NEW", myGoal = "TIP_MY_GOAL", wishAdd = "TIP_WISH_ADD", giftAdd = "TIP_GIFT_ADD", groupsButton = "TIP_GROUPS", catalogButton = "TIP_CATALOG" }
 	for key, tip in pairs(TIPS) do if B[key] then ns.Skin.Tip(B[key], L[tip]) end end
 end
@@ -1385,26 +955,6 @@ local function SetHeaders()
 	end
 	if B.tab == "class" then
 		B.headText[1]:SetText(""); B.headText[2]:SetText(""); B.headText[3]:SetText(""); B.headText[4]:SetText(L.COL_LEVEL); B.headText[5]:SetText("")
-		for i = 1, 5 do B.headText[i]:SetTextColor(1, 0.82, 0) end
-		return
-	end
-	if B.tab == "loot" then
-		if B.lootView == "rules" then for i = 1, 5 do B.headText[i]:SetText("") end; return
-		elseif B.lootView == "history" then
-			B.headText[1]:SetText(L.COL_ITEM); B.headText[2]:SetText(""); B.headText[3]:SetText(L.COL_FOR); B.headText[4]:SetText(L.COL_STATE); B.headText[5]:SetText(L.COL_WHEN)
-		elseif B.lootView == "sk" then
-			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_SK_POS); B.headText[3]:SetText(L.COL_SK_LAST); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
-		elseif B.lootView == "bench" then
-			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_BENCH_EARNED); B.headText[3]:SetText(L.COL_BENCH_SINCE); B.headText[4]:SetText(L.COL_BENCH_HOW); B.headText[5]:SetText(L.COL_WHEN)
-		elseif B.lootView == "reserves" then
-			B.headText[1]:SetText(L.COL_WHO); B.headText[2]:SetText(ns.SrPlus.Active() and L.SRP_COL or ""); B.headText[3]:SetText(L.COL_ITEM); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_WHEN)
-		elseif B.lootView == "ledger" then
-			B.headText[1]:SetText(L.COL_WHEN); B.headText[2]:SetText(B.LootEpgp() and L.COL_CHANGE or L.COL_POINTS); B.headText[3]:SetText(L.COL_REASON); B.headText[4]:SetText(L.COL_KIND); B.headText[5]:SetText(L.COL_BY)
-		elseif B.LootEpgp() then
-			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_PR); B.headText[3]:SetText(L.COL_EP_GP); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_LAST)
-		else
-			B.headText[1]:SetText(L.COL_NAME); B.headText[2]:SetText(L.COL_POINTS); B.headText[3]:SetText(L.COL_EARNED_SPENT); B.headText[4]:SetText(""); B.headText[5]:SetText(L.COL_LAST)
-		end
 		for i = 1, 5 do B.headText[i]:SetTextColor(1, 0.82, 0) end
 		return
 	end
@@ -2383,489 +1933,6 @@ local function FillBank(list)
 	end
 end
 
--- Is Guild > Loot showing the EPGP book (the mode is EPGP)?
-function B.LootEpgp() return ns.LootRaid.Rules().mode == "epgp" end
--- Guild > Loot: the standings, someone's entries, or the awards history (B.lootView); in EPGP, its own book.
-local function LootVisible()
-	local LT, out = ns.Loot, {}
-	if B.lootView == "rules" then return out
-	elseif B.lootView == "ledger" and B.lootPerson and B.LootEpgp() then
-		for _, e in ipairs(ns.Epgp.Ledger(B.lootPerson)) do out[#out + 1] = { epentry = e } end
-	elseif B.lootView == "ledger" and B.lootPerson then
-		for _, e in ipairs(LT.Ledger(B.lootPerson)) do out[#out + 1] = { entry = e } end
-	elseif B.lootView == "reserves" then
-		for _, r in ipairs(LT.Reserves()) do out[#out + 1] = { reserve = r } end
-	elseif B.lootView == "sk" then   -- the SK list shown (spec 2026-12-08): place, name, last item won
-		local K, q, which = ns.SuicideKings, (B.search or ""):lower(), B.SkList()
-		for i, n in ipairs(K.List(which)) do if q == "" or n:lower():find(q, 1, true) then out[#out + 1] = { sk = { pos = i, name = n, which = which, last = K.LastWin(n) } } end end
-	elseif B.lootView == "bench" then   -- the bench (spec 2026-12-08, block 5): the open raid's list, else the last raid's from the book
-		local q = (B.search or ""):lower()
-		for _, b in ipairs((ns.Standby.Rows())) do if q == "" or b.name:lower():find(q, 1, true) then out[#out + 1] = { bench = b } end end
-	elseif B.lootView == "history" then
-		local filter, night = B.lootHistFilter or "all", LT.LastRaidId()
-		for _, a in ipairs(LT.History(B.search)) do
-			if filter == "all" or (filter == "open" and a.s == "aw") or (filter == "night" and night and a.g == night) then out[#out + 1] = { award = a } end
-		end
-	else
-		local q = (B.search or ""):lower()
-		if B.LootEpgp() then
-			for _, s in ipairs(ns.Epgp.Standings()) do if q == "" or s.name:lower():find(q, 1, true) then out[#out + 1] = { epgp = s } end end
-		else
-			for _, s in ipairs(LT.Standings()) do if q == "" or s.name:lower():find(q, 1, true) then out[#out + 1] = { standing = s } end end
-		end
-	end
-	return out
-end
-local function ago(t) return t and t > 0 and string.format(L.FEED_AGO, ns.Journal.Short(math.max(0, GetServerTime() - t))) or "" end
-local function FillLoot(list)
-	for i = 1, ROWS do
-		local r, c = B.rows[i], list[i]
-		r.button.mate, r.button.adId = nil, nil
-		r.button.lootEntry = c
-		r.icon:Hide(); r.barBg:Hide(); r.barFill:Hide()
-		if c and c.standing then
-			local s = c.standing
-			r.name:SetText(s.name); r.name:SetTextColor(ClassColor(R.mates[s.name] and R.mates[s.name].class))
-			SetClassIcon(r.icon, R.mates[s.name] and R.mates[s.name].class)
-			r.level:SetText(s.total); r.level:SetTextColor(1, 0.82, 0)
-			r.zone:SetText(string.format(L.LOOT_EARNED_SPENT, s.earned, s.spent)); r.zone:SetTextColor(0.8, 0.8, 0.8)
-			r.group:SetText(""); r.xph:SetText(ago(s.last)); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.epgp then
-			local s, EP = c.epgp, ns.Epgp
-			r.name:SetText(s.name); r.name:SetTextColor(ClassColor(R.mates[s.name] and R.mates[s.name].class))
-			SetClassIcon(r.icon, R.mates[s.name] and R.mates[s.name].class)
-			r.level:SetText(EP.FmtPR(s.pr)); r.level:SetTextColor(unpack(s.ep >= EP.Rules().minEP and { 1, 0.82, 0 } or { 0.6, 0.6, 0.6 }))   -- grey: under the minimum EP
-			r.zone:SetText(string.format(L.EPGP_EP_GP, EP.Fmt(s.ep), EP.Fmt(s.gp))); r.zone:SetTextColor(0.8, 0.8, 0.8)
-			r.group:SetText(""); r.xph:SetText(ago(s.last)); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.epentry then
-			local e, EP = c.epentry, ns.Epgp
-			r.name:SetText(ago(e.v)); r.name:SetTextColor(0.7, 0.7, 0.7)
-			local change, up
-			if e.k == "decay" then change, up = "-" .. e.x .. "%", false
-			else
-				local parts = {}
-				if e.e then parts[#parts + 1] = (e.e > 0 and "+" or "") .. e.e .. " EP" end
-				if e.p then parts[#parts + 1] = (e.p > 0 and "+" or "") .. e.p .. " GP" end
-				change, up = table.concat(parts, " "), (e.e or 0) > 0 or (e.p or 0) < 0   -- green: good for the person
-			end
-			r.level:SetText(change); r.level:SetTextColor(unpack(up and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }))
-			r.zone:SetText((e.i and (ns.Recipes.Link(e.i) .. "  ·  ") or "") .. (e.r or "") .. string.format(L.EPGP_AFTER, EP.Fmt(e.ep), EP.Fmt(e.gp))); r.zone:SetTextColor(1, 1, 1)
-			r.group:SetText(L["EPGP_KIND_" .. e.k] or e.k); r.group:SetTextColor(0.8, 0.8, 0.8)
-			r.xph:SetText(e.by or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.entry then
-			local e = c.entry
-			r.name:SetText(ago(e.v)); r.name:SetTextColor(0.7, 0.7, 0.7)
-			r.level:SetText((e.p > 0 and "+" or "") .. e.p); r.level:SetTextColor(unpack(e.p > 0 and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }))
-			r.zone:SetText(e.i and (ns.Recipes.Link(e.i) .. "  ·  " .. e.r) or e.r); r.zone:SetTextColor(1, 1, 1)
-			r.group:SetText(L["LOOT_KIND_" .. e.k] or e.k); r.group:SetTextColor(0.8, 0.8, 0.8)
-			r.xph:SetText(e.by or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.sk then
-			local k = c.sk
-			r.name:SetText(k.name); r.name:SetTextColor(ClassColor(R.mates[k.name] and R.mates[k.name].class))
-			SetClassIcon(r.icon, R.mates[k.name] and R.mates[k.name].class)
-			r.level:SetText("#" .. k.pos); r.level:SetTextColor(1, 0.82, 0)
-			local name, link = ns.ItemInfo(k.last and k.last.i)
-			r.zone:SetText(k.last and (link or name or ("#" .. k.last.i)) or ""); r.zone:SetTextColor(1, 1, 1)   -- not known yet: "#id"
-			r.group:SetText(k.name == ns.Me() and L.LOOT_MINE or ""); r.group:SetTextColor(0.8, 0.8, 0.8)
-			r.xph:SetText(k.last and ago(k.last.at) or ""); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.bench then
-			local b = c.bench
-			r.name:SetText(b.name); r.name:SetTextColor(ClassColor(R.mates[b.name] and R.mates[b.name].class))
-			SetClassIcon(r.icon, R.mates[b.name] and R.mates[b.name].class)
-			r.level:SetText(ns.Standby.EarnedText(b)); r.level:SetTextColor(0.4, 1, 0.4)
-			r.zone:SetText(b.since and string.format(L.BENCH_SINCE, date("%H:%M", b.since)) or ""); r.zone:SetTextColor(0.9, 0.9, 0.9)
-			r.group:SetText(b.by and L["BENCH_BY_" .. b.by] or ""); r.group:SetTextColor(0.8, 0.8, 0.8)
-			r.xph:SetText(ago(b.since)); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.reserve then
-			local v = c.reserve
-			r.name:SetText(v.name); r.name:SetTextColor(ClassColor(R.mates[v.name] and R.mates[v.name].class))
-			-- SR+ (spec 2026-12-07, block 3): what this reserve adds to the roll; none past the lock or the limit
-			local bonus = ns.SrPlus.Active() and ns.SrPlus.Counts(v) and ns.SrPlus.Bonus(v.name, v.i) or 0
-			r.level:SetText(bonus > 0 and ("+" .. bonus) or ""); r.level:SetTextColor(0.4, 1, 0.4)
-			r.zone:SetText(ns.Recipes.Link(v.i) .. (v.b and ("  ·  " .. v.b) or "")); r.zone:SetTextColor(1, 1, 1)
-			r.group:SetText(v.disputed and L.LOOT_DISPUTED or v.over and L.LOOT_OVER_LIMIT or v.name == ns.Me() and L.LOOT_MINE or "")
-			r.group:SetTextColor(unpack(v.disputed and { 1, 0.4, 0.4 } or v.over and { 1, 0.6, 0.2 } or { 0.8, 0.8, 0.8 }))
-			r.xph:SetText(ago(v.t)); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		elseif c and c.award then
-			local a = c.award
-			r.name:SetText(ns.Recipes.Link(a.i)); r.name:SetTextColor(1, 1, 1)
-			r.level:SetText("")
-			r.zone:SetText(a.to .. (a.b and ("  ·  " .. a.b) or "") .. ((a.c or 0) > 0 and ("  ·  " .. a.c .. " " .. (ns.Epgp.IsEntry(a.k) and L.EPGP_GP or L.LOOT_PTS)) or "")); r.zone:SetTextColor(0.9, 0.9, 0.9)
-			r.group:SetText((L["LOOT_STATE_" .. a.s] or a.s) .. (a.pf and L["LOOT_PROOF_" .. a.pf] and (" · " .. L["LOOT_PROOF_" .. a.pf]) or "")); r.group:SetTextColor(unpack(a.s == "x" or a.s == "c" and { 0.6, 0.6, 0.6 } or a.s == "aw" and { 1, 0.82, 0 } or { 0.4, 1, 0.4 }))
-			r.xph:SetText(ago(a.at)); r.xph:SetTextColor(0.7, 0.7, 0.7)
-			r.button:Show(); RowBg(r, i, false)
-		else
-			ClearRow(r)
-		end
-	end
-end
--- "10 Lucifron" / "-15 Casco": the points and the reason, or nil.
-function B.ParseLootEntry(text)
-	local p, reason = strtrim(tostring(text or "")):match("^([%+%-]?%d+)%s+(.+)$")
-	p = tonumber(p)
-	if not p or p == 0 or not reason or strtrim(reason) == "" then return nil end
-	return p, strtrim(reason)
-end
--- The box for an officer's entry: points and reason in one line.
-function B.AskLootEntry(name)
-	StaticPopupDialogs["LEVELMATES_LOOT_ENTRY"] = StaticPopupDialogs["LEVELMATES_LOOT_ENTRY"] or {
-		text = L.LOOT_ADD_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 90, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self, data)
-			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
-			local p, reason = B.ParseLootEntry(eb and eb:GetText())
-			if p then ns.Loot.Post(data, p, "adj", reason) else ns.Say(L.LOOT_ADD_BAD) end
-		end,
-		EditBoxOnEnterPressed = function(self)
-			local dialog = self:GetParent()
-			local p, reason = B.ParseLootEntry(self:GetText())
-			if p then ns.Loot.Post(dialog.data, p, "adj", reason) else ns.Say(L.LOOT_ADD_BAD) end
-			dialog:Hide()
-		end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_ENTRY", name, nil, name)
-end
--- The +1 adjustment box: "+1 cambio de main" / "-1 error".
-function B.AskPlusOne(name)
-	StaticPopupDialogs["LEVELMATES_LOOT_PLUS"] = StaticPopupDialogs["LEVELMATES_LOOT_PLUS"] or {
-		text = L.LOOT_PLUS_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 90, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self, data) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; local p, reason = B.ParseLootEntry(eb and eb:GetText()); if p then ns.Loot.AdjustPlusOne(data, p, reason) else ns.Say(L.LOOT_ADD_BAD) end end,
-		EditBoxOnEnterPressed = function(self) local dialog = self:GetParent(); local p, reason = B.ParseLootEntry(self:GetText()); if p then ns.Loot.AdjustPlusOne(dialog.data, p, reason) else ns.Say(L.LOOT_ADD_BAD) end; dialog:Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_PLUS", name, nil, name)
-end
--- The officer's reserve list box: "Name: item, item" per line.
-function B.AskReserveList()
-	StaticPopupDialogs["LEVELMATES_LOOT_RLIST"] = StaticPopupDialogs["LEVELMATES_LOOT_RLIST"] or {
-		text = L.LOOT_RLIST_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 1000, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; ns.Say(L.LOOT_RLIST_DONE, ns.Loot.SetReserveList(eb and eb:GetText())) end,
-		EditBoxOnEnterPressed = function(self) ns.Say(L.LOOT_RLIST_DONE, ns.Loot.SetReserveList(self:GetText())); self:GetParent():Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_RLIST")
-end
--- Reassign an award to someone else: the old one is corrected, its cost comes back, the new receiver pays.
-function B.ReassignLoot(id, name)
-	name = strtrim(tostring(name or ""))
-	if name == "" then return false end
-	local n = ns.Loot.Correct(id, ns.ShortName(name), L.LOOT_REASSIGNED)
-	if n then ns.Say(L.LOOT_REASSIGNED_TO, name) end
-	return n and true or false
-end
-function B.AskLootReassign(id)
-	StaticPopupDialogs["LEVELMATES_LOOT_REASSIGN"] = StaticPopupDialogs["LEVELMATES_LOOT_REASSIGN"] or {
-		text = L.LOOT_REASSIGN_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self, data) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; B.ReassignLoot(data, eb and eb:GetText()) end,
-		EditBoxOnEnterPressed = function(self) local dialog = self:GetParent(); B.ReassignLoot(dialog.data, self:GetText()); dialog:Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_REASSIGN", nil, nil, id)
-end
--- Points to everyone present in the raid (the open one's list, else my group), with a reason.
-function B.PostLootAll(points, reason)
-	local names = {}
-	local raid = ns.LootRaid.raid
-	if raid and raid.present and next(raid.present) then for n in pairs(raid.present) do names[#names + 1] = n end
-	else for _, n in ipairs(ns.LootRaid.GroupNames()) do names[#names + 1] = n end end
-	table.sort(names)
-	return ns.Loot.PostAll(names, points, "adj", reason)
-end
-function B.AskLootEntryAll()
-	StaticPopupDialogs["LEVELMATES_LOOT_ENTRY_ALL"] = StaticPopupDialogs["LEVELMATES_LOOT_ENTRY_ALL"] or {
-		text = L.LOOT_ADD_ALL_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 90, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self)
-			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
-			local p, reason = B.ParseLootEntry(eb and eb:GetText())
-			if p then ns.Say(L.LOOT_ADD_ALL_DONE, B.PostLootAll(p, reason)) else ns.Say(L.LOOT_ADD_BAD) end
-		end,
-		EditBoxOnEnterPressed = function(self)
-			local p, reason = B.ParseLootEntry(self:GetText())
-			if p then ns.Say(L.LOOT_ADD_ALL_DONE, B.PostLootAll(p, reason)) else ns.Say(L.LOOT_ADD_BAD) end
-			self:GetParent():Hide()
-		end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_ENTRY_ALL")
-end
--- An officer's EPGP entry in one line: "+10 ep reason" or "-28 gp reason". Returns ep, gp, reason, or nil.
-function B.ParseEpgpEntry(text)
-	local n, axis, reason = strtrim(tostring(text or "")):match("^([%+%-]?%d+)%s*([EeGg][Pp])%s+(.+)$")
-	n = tonumber(n)
-	if not n or n == 0 or not reason or strtrim(reason) == "" then return nil end
-	if axis:lower() == "ep" then return n, 0, strtrim(reason) end
-	return 0, n, strtrim(reason)
-end
-local function epgpEntryDialog(which, prompt, post)
-	StaticPopupDialogs[which] = StaticPopupDialogs[which] or {
-		text = prompt, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 90, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self, data)
-			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
-			local ep, gp, reason = B.ParseEpgpEntry(eb and eb:GetText())
-			if ep then post(data, ep, gp, reason) else ns.Say(L.EPGP_ADD_BAD) end
-		end,
-		EditBoxOnEnterPressed = function(self)
-			local dialog = self:GetParent()
-			local ep, gp, reason = B.ParseEpgpEntry(self:GetText())
-			if ep then post(dialog.data, ep, gp, reason) else ns.Say(L.EPGP_ADD_BAD) end
-			dialog:Hide()
-		end,
-	}
-end
-function B.AskEpgpEntry(name)
-	epgpEntryDialog("LEVELMATES_EPGP_ENTRY", L.EPGP_ADD_PROMPT, function(who, ep, gp, reason) if not ns.Epgp.Post(who, ep, gp, "adj", reason) then ns.Say(L.EPGP_ADD_BAD) end end)
-	StaticPopup_Show("LEVELMATES_EPGP_ENTRY", name, nil, name)
-end
--- The same EPGP entry to everyone of tonight's raid (or my group, without one).
-function B.PostEpgpAll(ep, gp, reason)
-	local names = {}
-	local raid = ns.LootRaid.raid
-	if raid and raid.present and next(raid.present) then for n in pairs(raid.present) do names[#names + 1] = n end
-	else for _, n in ipairs(ns.LootRaid.GroupNames()) do names[#names + 1] = n end end
-	table.sort(names)
-	return ns.Epgp.PostAll(names, ep, gp, "adj", reason)
-end
-function B.AskEpgpEntryAll()
-	epgpEntryDialog("LEVELMATES_EPGP_ENTRY_ALL", L.EPGP_ADD_ALL_PROMPT, function(_, ep, gp, reason) ns.Say(L.LOOT_ADD_ALL_DONE, B.PostEpgpAll(ep, gp, reason)) end)
-	StaticPopup_Show("LEVELMATES_EPGP_ENTRY_ALL")
-end
--- The special price box: an item (shift-click or its number) and its GP. Returns the item and the GP, or nil.
-function B.ParseEpgpPrice(text)
-	text = tostring(text or "")
-	local item = tonumber(text:match("item:(%d+)"))
-	local tail
-	if item then tail = text:match("([%-%d%.]+)%s*$")
-	else item, tail = text:match("^%s*(%d+)%s+([%-%d%.]+)%s*$"); item = tonumber(item) end
-	local gp = tonumber(tail)
-	if not (item and gp and gp >= 0 and gp == math.floor(gp)) then return nil end
-	return item, gp
-end
-function B.AskEpgpPrice()
-	local function save(text)
-		local item, gp = B.ParseEpgpPrice(text)
-		if item and ns.Epgp.SetPrice(item, gp) then B.Refresh() else ns.Say(L.EPGP_PRICE_BAD) end
-	end
-	StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] = StaticPopupDialogs["LEVELMATES_EPGP_PRICE"] or {
-		text = L.EPGP_PRICE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 200, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; save(eb and eb:GetText()) end,
-		EditBoxOnEnterPressed = function(self) save(self:GetText()); self:GetParent():Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_EPGP_PRICE")
-end
--- The slot factors' editor (spec 2026-12-06, decision 4), from the Rules page's EPGP column (officers): one box per
--- slot group, in whole percent; "Defaults" refills the boxes, Save writes them all (a box left empty keeps its factor).
-function B.OpenEpgpSlots()
-	local E = B.epgpSlots
-	if not E then
-		E = { boxes = {} }
-		B.epgpSlots = E
-		local f = ns.Skin.Window("LevelMatesEpgpSlots", UIParent)
-		E.frame = f
-		f:SetSize(330, 330); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
-		f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true); f:RegisterForDrag("LeftButton")
-		f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-		if f.TitleText then f.TitleText:SetText(L.EPGP_SLOTS_TITLE) end
-		tinsert(UISpecialFrames, "LevelMatesEpgpSlots")
-		local help = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); help:SetPoint("TOPLEFT", 20, -32); help:SetText(L.EPGP_SLOTS_HELP); help:SetJustifyH("LEFT")
-		for i, k in ipairs(ns.Epgp.SLOT_KEYS) do
-			local y = -52 - (i - 1) * 26
-			local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("TOPLEFT", 20, y - 4); fs:SetText(L["EPGP_SLOT_" .. k]); fs:SetJustifyH("LEFT")
-			local e = CreateFrame("EditBox", nil, f, "InputBoxTemplate"); e:SetSize(50, 20); e:SetPoint("TOPLEFT", 250, y); e:SetAutoFocus(false); e:SetMaxLetters(4)
-			if e.SetNumeric then e:SetNumeric(true) end
-			e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-			E.boxes[k] = e
-		end
-		local function button(w, point, x, text, fn) local b = ns.Skin.Button(f); b:SetSize(w, 22); b:SetPoint(point, x, 14); b:SetText(text); b:SetScript("OnClick", fn); return b end
-		E.save = button(90, "BOTTOMLEFT", 16, L.EPGP_SLOTS_SAVE, function()
-			local w = {}
-			for k, e in pairs(E.boxes) do w[k] = tonumber(e:GetText()) end
-			if ns.Epgp.SetSlotWeights(w) then ns.Say(L.EPGP_SLOTS_SAVED); f:Hide(); B.Refresh() end
-		end)
-		E.defaults = button(100, "BOTTOM", 0, L.EPGP_SLOTS_DEFAULTS, function()
-			for k, e in pairs(E.boxes) do e:SetText(tostring(ns.Epgp.SLOT_DEFAULT[k])) end
-		end)
-		button(90, "BOTTOMRIGHT", -16, L.LFG_CLOSE, function() f:Hide() end)
-	end
-	local w = ns.Epgp.SlotWeights()
-	for k, e in pairs(E.boxes) do e:SetText(tostring(w[k])) end
-	E.frame:Show()
-end
--- The reserve box: an item link or number.
-function B.AskLootReserve()
-	StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] = StaticPopupDialogs["LEVELMATES_LOOT_RESERVE"] or {
-		text = L.LOOT_RESERVE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 200, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self)
-			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
-			local id = ns.Wishlist.ItemId(eb and eb:GetText())
-			if id then ns.Loot.Reserve(id) else ns.Say(L.WISH_NOT_ITEM) end
-		end,
-		EditBoxOnEnterPressed = function(self)
-			local id = ns.Wishlist.ItemId(self:GetText())
-			if id then ns.Loot.Reserve(id) else ns.Say(L.WISH_NOT_ITEM) end
-			self:GetParent():Hide()
-		end,
-	}
-	StaticPopup_Show("LEVELMATES_LOOT_RESERVE")
-end
--- The rules box: "<boss> <attendance> [quality]" in one line.
-function B.AskLootRules()
-	StaticPopupDialogs["LEVELMATES_LOOT_RULES"] = StaticPopupDialogs["LEVELMATES_LOOT_RULES"] or {
-		text = L.LOOT_RULES_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 20, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self)
-			local eb = self.GetEditBox and self:GetEditBox() or self.EditBox
-			local b, a, q = tostring(eb and eb:GetText() or ""):match("^%s*(%d+)%s+(%d+)%s*(%d*)")
-			if b then ns.LootRaid.SetRules({ boss = b, att = a, quality = q ~= "" and q or nil }) else ns.Say(L.LOOT_RULES_BAD) end
-		end,
-		EditBoxOnEnterPressed = function(self)
-			local b, a, q = tostring(self:GetText() or ""):match("^%s*(%d+)%s+(%d+)%s*(%d*)")
-			if b then ns.LootRaid.SetRules({ boss = b, att = a, quality = q ~= "" and q or nil }) else ns.Say(L.LOOT_RULES_BAD) end
-			self:GetParent():Hide()
-		end,
-	}
-	local r = ns.LootRaid.Rules()
-	StaticPopup_Show("LEVELMATES_LOOT_RULES", r.boss, r.att)
-end
--- The Bench view's subtitle: the open raid's list (and, in a raid I do not lead, that only the leader's pays), else
--- the last raid's from the book.
-function B.BenchSubtitle()
-	local r = ns.LootRaid.raid
-	if not r then return L.SUB_LOOT_BENCH_LAST end
-	local okR, inRaid = pcall(IsInRaid)
-	if okR and ns.Plain(inRaid) == true and not ns.LootRaid.IsRaidLeader() then return string.format(L.SUB_LOOT_BENCH_NOT_LEADER, r.name or "?") end
-	return string.format(L.SUB_LOOT_BENCH, r.name or "?")
-end
--- The SK list Guild > Loot shows: the off-spec one when chosen and there are two, else the main one.
-function B.SkList() return (B.lootSkList == "os" and ns.SuicideKings.Rules().lists == "two") and "os" or "main" end
--- An officer's SK actions (the button): add someone by name, reset the list alphabetically, at random or as it stands
--- (a book a year long starts afresh from there), each reset after a confirmation.
-function B.OpenSkActions(owner)
-	local K = ns.SuicideKings
-	MenuUtil.CreateContextMenu(owner, function(_, root)
-		root:CreateTitle(L.BTN_SK_ACTIONS)
-		root:CreateButton(L.SK_MENU_ADD, function() B.AskSkAdd() end)
-		for _, how in ipairs(K.RESETS) do
-			root:CreateButton(L["SK_MENU_RESET_" .. how], function() ns.Confirm(L["SK_RESET_CONFIRM_" .. how], function() if K.Reset(how) then ns.Say(L.SK_RESET_DONE) end; B.Refresh() end) end)
-		end
-	end)
-end
-local function skAdd(text)
-	local name = strtrim(tostring(text or ""))
-	if name == "" then return end
-	if ns.SuicideKings.Add(name) then ns.Say(L.SK_ADDED, name) else ns.Say(L.SK_ADD_BAD, name) end
-	B.Refresh()
-end
-function B.AskSkAdd()
-	StaticPopupDialogs["LEVELMATES_SK_ADD"] = StaticPopupDialogs["LEVELMATES_SK_ADD"] or {
-		text = L.SK_ADD_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; skAdd(eb and eb:GetText()) end,
-		EditBoxOnEnterPressed = function(self) skAdd(self:GetText()); self:GetParent():Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_SK_ADD")
-end
-local function skMove(data, text)
-	local pos = tonumber(strtrim(tostring(text or "")))
-	if not (data and pos) then ns.Say(L.SK_MOVE_BAD); return end
-	ns.SuicideKings.Move(data.name, data.which, pos)
-	B.Refresh()
-end
--- Someone to a place: the number typed is the confirmation.
-function B.AskSkMove(name, which)
-	StaticPopupDialogs["LEVELMATES_SK_MOVE"] = StaticPopupDialogs["LEVELMATES_SK_MOVE"] or {
-		text = L.SK_MOVE_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 4, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self, data) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; skMove(data, eb and eb:GetText()) end,
-		EditBoxOnEnterPressed = function(self) local dialog = self:GetParent(); skMove(dialog.data, self:GetText()); dialog:Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_SK_MOVE", name, nil, { name = name, which = which })
-end
--- The bench's actions (the button): add someone by name, empty the list after a confirmation.
-function B.OpenBenchActions(owner)
-	local SB = ns.Standby
-	MenuUtil.CreateContextMenu(owner, function(_, root)
-		root:CreateTitle(L.BTN_BENCH_ACTIONS)
-		root:CreateButton(L.BENCH_MENU_ADD, function() B.AskBenchAdd() end)
-		local n = SB.Count()
-		if n > 0 then root:CreateButton(L.BENCH_MENU_CLEAR, function() ns.Confirm(string.format(L.BENCH_CLEAR_CONFIRM, n), function() SB.Clear(); ns.Say(L.BENCH_CLEARED); B.Refresh() end) end) end
-	end)
-end
-local function benchAdd(text)
-	local typed = strtrim(tostring(text or ""))
-	if typed == "" then return end
-	local name, why = ns.Standby.Add(typed)
-	if name then ns.Say(L.BENCH_ADDED, name) else ns.Say(L["BENCH_ADD_BAD_" .. tostring(why)] or L.BENCH_ADD_BAD_name, typed) end
-	B.Refresh()
-end
--- A name box: the guild's spelling, or the start of one guildmate's name.
-function B.AskBenchAdd()
-	StaticPopupDialogs["LEVELMATES_BENCH_ADD"] = StaticPopupDialogs["LEVELMATES_BENCH_ADD"] or {
-		text = L.BENCH_ADD_PROMPT, button1 = OKAY, button2 = CANCEL, hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
-		OnAccept = function(self) local eb = self.GetEditBox and self:GetEditBox() or self.EditBox; benchAdd(eb and eb:GetText()) end,
-		EditBoxOnEnterPressed = function(self) benchAdd(self:GetText()); self:GetParent():Hide() end,
-	}
-	StaticPopup_Show("LEVELMATES_BENCH_ADD")
-end
--- A row's click: someone's entries (and, for officers, an entry); an award's hand-over or cancel (officers).
-function B.OpenLootMenu(c)
-	local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
-	MenuUtil.CreateContextMenu(B.frame, function(_, root)
-		if c.standing then
-			root:CreateTitle(c.standing.name)
-			root:CreateButton(L.LOOT_MENU_LEDGER, function() B.lootView, B.lootPerson, B.lootPage = "ledger", c.standing.name, 1; B.Refresh() end)
-			if officer then root:CreateButton(L.LOOT_MENU_ADD, function() B.AskLootEntry(c.standing.name) end) end
-			if officer then root:CreateButton(L.LOOT_MENU_ADD_ALL, function() B.AskLootEntryAll() end) end
-			if officer then root:CreateButton(L.LOOT_MENU_PLUS, function() B.AskPlusOne(c.standing.name) end) end
-			if R.mates[c.standing.name] or c.standing.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(c.standing.name) end) end
-		elseif c.epgp then
-			local name = c.epgp.name
-			root:CreateTitle(name)
-			root:CreateButton(L.LOOT_MENU_LEDGER, function() B.lootView, B.lootPerson, B.lootPage = "ledger", name, 1; B.Refresh() end)
-			if officer then root:CreateButton(L.EPGP_MENU_ADD, function() B.AskEpgpEntry(name) end) end
-			if officer then root:CreateButton(L.EPGP_MENU_ADD_ALL, function() B.AskEpgpEntryAll() end) end
-			if officer then root:CreateButton(L.LOOT_MENU_PLUS, function() B.AskPlusOne(name) end) end
-			if R.mates[name] or name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(name) end) end
-		elseif c.epentry then
-			local e = c.epentry
-			root:CreateTitle(e.r or "")
-			if officer and e.k ~= "refund" and e.k ~= "decay" then
-				root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.EPGP_REFUND_CONFIRM, B.lootPerson or "?"), function() ns.Epgp.Refund(e.id, L.LOOT_REFUND) end) end)
-			end
-		elseif c.entry then
-			root:CreateTitle(c.entry.r)
-			if officer and c.entry.k ~= "refund" then root:CreateButton(L.LOOT_MENU_REFUND, function() ns.Confirm(string.format(L.LOOT_REFUND_CONFIRM, c.entry.p, B.lootPerson or "?"), function() ns.Loot.Refund(c.entry.id, L.LOOT_REFUND) end) end) end
-		elseif c.bench then   -- the bench (spec 2026-12-08, block 5): off the live list, after a confirmation
-			local b = c.bench
-			root:CreateTitle(b.name)
-			if b.live and ns.Standby.CanEdit() then
-				root:CreateButton(L.BENCH_MENU_REMOVE, function() ns.Confirm(string.format(L.BENCH_REMOVE_CONFIRM, b.name), function() ns.Standby.Remove(b.name); B.Refresh() end) end)
-			end
-			if R.mates[b.name] or b.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(b.name) end) end
-		elseif c.sk then   -- SK (spec 2026-12-08): officers move people, always after a confirmation
-			local k, K = c.sk, ns.SuicideKings
-			root:CreateTitle(string.format(L.SK_MENU_TITLE, k.pos, k.name))
-			if officer then
-				local last = #K.List(k.which)
-				if k.pos > 1 then root:CreateButton(L.SK_MENU_UP, function() ns.Confirm(string.format(L.SK_MOVE_CONFIRM, k.name, k.pos - 1), function() K.Up(k.name, k.which); B.Refresh() end) end) end
-				if k.pos < last then root:CreateButton(L.SK_MENU_DOWN, function() ns.Confirm(string.format(L.SK_MOVE_CONFIRM, k.name, k.pos + 1), function() K.Down(k.name, k.which); B.Refresh() end) end) end
-				root:CreateButton(L.SK_MENU_MOVE, function() B.AskSkMove(k.name, k.which) end)
-				root:CreateButton(L.SK_MENU_REMOVE, function() ns.Confirm(string.format(L.SK_REMOVE_CONFIRM, k.name), function() K.Remove(k.name); B.Refresh() end) end)
-			end
-			if R.mates[k.name] or k.name == ns.Me() then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(k.name) end) end
-		elseif c.reserve then
-			root:CreateTitle(ns.ItemInfo(c.reserve.i) or ("#" .. c.reserve.i))
-			if c.reserve.name == ns.Me() then root:CreateButton(L.LOOT_MENU_UNRESERVE, function() ns.Loot.Unreserve(c.reserve.i) end) end
-			if R.mates[c.reserve.name] then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(c.reserve.name) end) end
-		elseif c.award then
-			local a = c.award
-			root:CreateTitle((ns.ItemInfo(a.i) or ("#" .. a.i)) .. " → " .. a.to)
-			if officer and (a.s == "aw") then root:CreateButton(L.LOOT_MENU_CONFIRM, function() ns.Loot.Confirm(a.id, "manual") end) end
-			if officer and (a.s == "aw" or a.s == "rc") then root:CreateButton(L.LOOT_MENU_CANCEL, function() ns.Confirm(L.LOOT_CANCEL_CONFIRM, function() ns.Loot.Cancel(a.id, L.LOOT_CANCELLED) end) end) end
-			if officer and (a.s == "aw" or a.s == "rc") then root:CreateButton(L.LOOT_MENU_REASSIGN, function() B.AskLootReassign(a.id) end) end
-			if R.mates[a.to] then root:CreateButton(L.MEMBER_CARD, function() ns.MateCard.Show(a.to) end) end
-		end
-	end)
-end
-
 -- Who goes in a group, by role (a card's click).
 function B.OpenGroupMembers(g)
 	MenuUtil.CreateContextMenu(B.frame, function(_, root)
@@ -3058,7 +2125,7 @@ function B.OpenShareMacroMenu(owner)
 end
 
 -- Pages of ROWS for the long tabs (journal, goals, wishes, a long Mates list…); the pager sits in the help-rows area.
-local PAGE_KEY = { announcements = "announcementPage", journal = "journalPage", goals = "goalPage", wishes = "wishPage", crafts = "craftPage", class = "classPage", recruit = "recruitPage", home = "homePage", feed = "feedPage", mates = "matePage", members = "memberPage", bank = "bankPage", loot = "lootPage", war = "warPage" }
+local PAGE_KEY = { announcements = "announcementPage", journal = "journalPage", goals = "goalPage", wishes = "wishPage", crafts = "craftPage", class = "classPage", recruit = "recruitPage", home = "homePage", feed = "feedPage", mates = "matePage", members = "memberPage", bank = "bankPage", war = "warPage" }
 local function PageKey() if B.tab == "lfg" then return B.lfgCalendar and "calendarPage" or B.lfgTogether and "togetherPage" or B.lfgQuests and "questsPage" or nil end; return PAGE_KEY[B.tab] end
 local function Page(all)
 	local key = PageKey()
@@ -3076,62 +2143,7 @@ function B.TurnPage(step)
 	if key then B[key] = (B[key] or 1) + step; B.Refresh() end
 end
 
--- The reset row of a Rules page column (spec 2026-12-06, decision 5): the draft's day and hour (the hour not while
--- it is being typed) and the region preset they are, else "Custom".
-function B.ResetPresetText(d)
-	local k = ns.Epgp.ResetPreset(d.weekday, d.resetHour)
-	return k and L["EPGP_RESET_SHORT_" .. k] or L.EPGP_RESET_CUSTOM
-end
-function B.RefreshResetRow(row, d, er)
-	row.day:SetText(L["EPGP_DAY_" .. (d.weekday or er.weekday)])
-	if not row.hour:HasFocus() then row.hour:SetText(tostring(d.resetHour or er.resetHour)) end
-	row.preset:SetText(B.ResetPresetText(d))
-end
--- The day and hour to save from a row: the hour as typed in its box (0-23), else the draft's.
-function B.DraftReset(row)
-	local d = B.lootRules.draft
-	local h = tonumber(row.hour:GetText())
-	if h and h >= 0 and h <= 23 then d.resetHour = math.floor(h) end
-	return d.weekday, d.resetHour
-end
--- The Rules page's DKP column (spec 2026-12-07): the draft's choices; who wins and the off-spec percent only at a
--- fixed price, between whom only with zero-sum on; the decay's button and state follow the saved mode and rules (a
--- week marked with entries missing says how many and the button completes it).
-function B.RefreshDkpRules(P, d, r, er)
-	local DR = ns.DkpRules
-	local dr = DR.Rules()
-	P.dk.pricing:SetText(L["DKP_PRICING_" .. d.pricing])
-	P.dk.winner:SetText(L["DKP_WINNER_" .. d.winner])
-	P.dk.zs:SetChecked(d.zeroSum); P.dk.zs:SetText(d.zeroSum and L.DKP_ON or L.DKP_OFF)
-	P.dk.zw:SetText(L["DKP_ZW_" .. d.zeroWho])
-	B.RefreshResetRow(P.dk.resetRow, d, er)
-	local fixed = d.pricing == "fixed"
-	P.dk.winnerLabel:SetShown(fixed); P.dk.winner:SetShown(fixed); P.dk.osLabel:SetShown(fixed); P.dk.os:SetShown(fixed)
-	P.dk.zwLabel:SetShown(d.zeroSum); P.dk.zw:SetShown(d.zeroSum)
-	local saved = r.mode == "dkp"
-	local week = ns.Epgp.WeekStart()
-	local dec = DR.DecayOf(week)
-	local missing = (saved and dec) and #DR.DecayPending(week) or 0   -- a click that stopped half-way: the button completes it
-	P.dk.decayNow:SetShown(saved); P.dk.decayState:SetShown(saved)
-	if dec and missing > 0 then P.dk.decayState:SetText(string.format(L.DKP_DECAY_STATE_PART, dec.o or "?", date("%d/%m %H:%M", dec.v or 0), missing))
-	else P.dk.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or dr.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF) end
-	P.dk.decayNow:SetEnabled(saved and dr.decay > 0 and (not dec or missing > 0))
-end
--- The Rules page's SR+ column (spec 2026-12-07, block 3): the draft's choices; the rest only with SR+ on, the reset
--- (day, hour, preset) only when a time is a week, the absences allowed only when something breaks the count.
-function B.RefreshSrRules(P, d, er)
-	P.sr.on:SetChecked(d.srOn); P.sr.on:SetText(d.srOn and L.DKP_ON or L.DKP_OFF)
-	P.sr.per:SetText(L["SRP_PER_" .. d.srPer]); P.sr.miss:SetText(L["SRP_MISS_" .. d.srMiss])
-	P.sr.spend:SetChecked(d.srSpend); P.sr.spend:SetText(d.srSpend and L.DKP_ON or L.DKP_OFF)
-	P.sr.tie:SetText(L["SRP_TIE_" .. d.srTie])
-	B.RefreshResetRow(P.sr.resetRow, d, er)
-	for _, x in ipairs(P.sr.detail) do x:SetShown(d.srOn) end
-	local week = d.srOn and d.srPer == "week"
-	for _, x in ipairs(P.sr.resetRow.all) do x:SetShown(week) end
-	local grace = d.srOn and d.srMiss ~= "keep"
-	P.sr.graceLabel:SetShown(grace); P.sr.grace:SetShown(grace)
-end
--- The ranks that count as officers in the addon (Officers.lua), from the Rules page: the guild's ranks below the guild
+-- The ranks that count as officers in the addon (Officers.lua), from the Recruit tab: the guild's ranks below the guild
 -- master (who always counts), ticked when listed. Those the game gives officer permissions are labelled so, and can be
 -- listed too: another client may not read the game's rank flags (the list counts on every client).
 function B.OfficerRanksMenu(owner)
@@ -3152,111 +2164,11 @@ function B.OfficerRanksMenu(owner)
 					for _, o in ipairs(R.OfficerRanks()) do if o ~= i then list[#list + 1] = o end end
 					if not R.RankListed(i) then list[#list + 1] = i end
 					R.SetOfficerRanks(list)
-					B.RefreshLootRules()
 				end)
 			end
 		end
 	end)
 end
--- The rules page: the controls from the record (a draft keeps what was chosen until Save), the summary for all.
-function B.RefreshLootRules()
-	local P, LR = B.lootRules, ns.LootRaid
-	if not P then return end
-	local officer = R.IAmOfficer() or R.IsOfficer(ns.Me())
-	local r = LR.Rules()
-	local EP = ns.Epgp
-	local er = EP.Rules()
-	if not P.draft.loaded then
-		P.draft = { loaded = true, mode = r.mode, quality = r.quality, timer = r.timer, scope = r.scope, voters = r.voters, announce = ns.LootAnnounce.Channel(), announceLoaded = ns.LootAnnounce.Channel(), weekday = er.weekday, resetHour = er.resetHour, responses = { bis = r.responses.bis, main = r.responses.main, minor = r.responses.minor, os = r.responses.os, tm = r.responses.tm } }
-		P.boss:SetText(tostring(r.boss)); P.att:SetText(tostring(r.att)); P.minBid:SetText(tostring(r.minBid)); P.reserves:SetText(tostring(r.reserves))
-		P.ep.decay:SetText(tostring(er.decay)); P.ep.base:SetText(tostring(er.baseGP)); P.ep.os:SetText(tostring(er.osPct)); P.ep.minEP:SetText(tostring(er.minEP))
-		local dr = ns.DkpRules.Rules()
-		P.draft.pricing, P.draft.winner, P.draft.zeroSum, P.draft.zeroWho = dr.pricing, dr.winner, dr.zeroSum, dr.zeroWho
-		P.dk.os:SetText(tostring(dr.osPct)); P.dk.decay:SetText(tostring(dr.decay))
-		local sr = ns.SrPlus.Rules()
-		P.draft.srOn, P.draft.srPer, P.draft.srMiss, P.draft.srSpend, P.draft.srTie = sr.on, sr.per, sr.miss, sr.spend, sr.tie
-		P.sr.bonus:SetText(tostring(sr.bonus)); P.sr.cap:SetText(tostring(sr.cap)); P.sr.grace:SetText(tostring(sr.grace))
-		local sk = ns.SuicideKings.Rules()
-		P.draft.skLists, P.draft.skDrop, P.draft.skNew, P.draft.skAuto = sk.lists, sk.drop, sk.newcomers, sk.auto
-		local sb = ns.Standby.Rules()
-		P.draft.sbOn, P.draft.sbLedger, P.draft.sbOnline = sb.on, sb.ledger, sb.online
-		P.sb.boss:SetText(tostring(sb.boss)); P.sb.att:SetText(tostring(sb.att))
-	end
-	local d = P.draft
-	P.mode:SetText(L["LC_MODE_" .. d.mode] or d.mode)
-	P.quality:SetText(L["LOOT_QUALITY_" .. d.quality] or tostring(d.quality))
-	P.timer:SetText(d.timer == 0 and L.LOOT_TIMER_NONE or string.format(L.LOOT_TIMER_N, d.timer))
-	P.scope:SetText(d.scope == "raid" and L.LOOT_SCOPE_RAID or L.LOOT_SCOPE_GUILD)
-	P.announce:SetText(L["LOOT_ANNOUNCE_" .. (d.announce or "raid")] or "")
-	P.voters:SetText(L["LOOT_VOTERS_" .. (d.voters or "officers")] or "")
-	for _, c in ipairs(P.controls) do c:SetShown(officer) end
-	for _, fs in ipairs(P.labels) do fs:SetShown(officer) end
-	-- rows only one mode uses, after the loops above (which show every control and label): the council's answers and
-	-- who votes in council, the minimum bid in DKP with a sealed bid, reserves per person with a roll or the council
-	local council, sealed = officer and d.mode == "council", officer and d.mode == "dkp" and d.pricing ~= "fixed"
-	local reserves = officer and (d.mode == "council" or d.mode == "roll")
-	for w, chip in pairs(P.rs) do chip:SetChecked(d.responses[w] == true); chip:SetShown(council) end
-	P.rsLabel:SetShown(council); P.votersLabel:SetShown(council); P.voters:SetShown(council)
-	P.minBidLabel:SetShown(sealed); P.minBid:SetShown(sealed)
-	P.reservesLabel:SetShown(reserves); P.reserves:SetShown(reserves)
-	P.save:SetShown(officer)
-	P.info:SetChecked(ns.Info.On()); P.info:SetText(ns.Info.On() and L.DKP_ON or L.DKP_OFF)
-	if not P.infoWords:HasFocus() then P.infoWords:SetText(ns.Info.WordsText()) end
-	P.bench:SetChecked(ns.Standby.On()); P.bench:SetText(ns.Standby.On() and L.DKP_ON or L.DKP_OFF)
-	if not P.benchWords:HasFocus() then P.benchWords:SetText(ns.Standby.WordsText()) end
-	P.summary:SetText(LR.RulesSummary())
-	if officer then P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -276); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -296)
-	else P.summaryHead:ClearAllPoints(); P.summaryHead:SetPoint("TOPLEFT", 4, -4); P.summary:ClearAllPoints(); P.summary:SetPoint("TOPLEFT", 4, -24) end
-	-- EPGP's column and DKP's, in the same place: officers, the mode chosen, never both; the summary keeps to the
-	-- left column beside them
-	local showEp, showDk = officer and d.mode == "epgp", officer and d.mode == "dkp"
-	local showSr = officer and (d.mode == "council" or d.mode == "roll")   -- SR+ goes with these two
-	local showSk = officer and d.mode == "sk"
-	for _, fs in ipairs(P.ep.labels) do fs:SetShown(showEp) end
-	for _, c in ipairs(P.ep.controls) do c:SetShown(showEp) end
-	for _, fs in ipairs(P.dk.labels) do fs:SetShown(showDk) end
-	for _, c in ipairs(P.dk.controls) do c:SetShown(showDk) end
-	for _, fs in ipairs(P.sr.labels) do fs:SetShown(showSr) end
-	for _, c in ipairs(P.sr.controls) do c:SetShown(showSr) end
-	for _, fs in ipairs(P.sk.labels) do fs:SetShown(showSk) end
-	for _, c in ipairs(P.sk.controls) do c:SetShown(showSk) end
-	if showSk then
-		P.sk.lists:SetText(L["SK_LISTS_" .. d.skLists]); P.sk.drop:SetText(L["SK_DROP_" .. d.skDrop]); P.sk.newcomers:SetText(L["SK_NEW_" .. d.skNew])
-		P.sk.auto:SetChecked(d.skAuto); P.sk.auto:SetText(d.skAuto and L.DKP_ON or L.DKP_OFF)
-	end
-	-- the bench's section (spec 2026-12-08, block 5): with EPGP's or DKP's column; the details only while it is on
-	local showSb = showEp or showDk
-	for _, x in ipairs(P.sb.all) do x:SetShown(showSb) end
-	if showSb then
-		P.sb.on:SetChecked(d.sbOn); P.sb.on:SetText(d.sbOn and L.DKP_ON or L.DKP_OFF)
-		P.sb.online:SetChecked(d.sbOnline); P.sb.online:SetText(d.sbOnline and L.DKP_ON or L.DKP_OFF)
-		P.sb.ledger:SetText(L["BENCH_LEDGER_" .. d.sbLedger])
-		for _, x in ipairs(P.sb.detail) do x:SetShown(d.sbOn) end
-	end
-	P.summary:SetWidth((showEp or showDk or showSr or showSk) and 440 or (B.WIDTH - 2 * B.MARGIN - 8))
-	if showDk then B.RefreshDkpRules(P, d, r, er) end
-	if showSr then B.RefreshSrRules(P, d, er) end
-	if not showEp then return end
-	B.RefreshResetRow(P.ep.resetRow, d, er)
-	local dec = EP.DecayOf(EP.WeekStart())
-	local saved = r.mode == "epgp"   -- the decay uses the saved rules
-	P.ep.decayNow:SetShown(saved); P.ep.decayState:SetShown(saved)
-	P.ep.decayState:SetText(dec and string.format(L.EPGP_DECAY_STATE_DONE, dec.o or "?", date("%d/%m %H:%M", dec.v or 0)) or er.decay > 0 and L.EPGP_DECAY_STATE_DUE or L.EPGP_DECAY_STATE_OFF)
-	P.ep.decayNow:SetEnabled(saved and not dec and er.decay > 0)
-	local prices = EP.SpecialPrices()
-	P.ep.pricesHead:SetText(string.format(L.EPGP_PRICES_HEAD, #prices))
-	for i, row in ipairs(P.ep.priceRows) do
-		local p = prices[i]
-		row.item = p and p.i
-		if p then
-			local formula = EP.FormulaPrice(p.i)
-			row.text:SetWidth(300); row.text:SetWordWrap(false)
-			row.text:SetText(string.format(L.EPGP_PRICE_ROW, ns.Recipes.Link(p.i), p.p, formula and tostring(formula) or "?"))
-		else row.text:SetText("") end
-		row.text:SetShown(p ~= nil); row.remove:SetShown(p ~= nil)
-	end
-end
-
 local function RefreshRecruit()
 	local RC, t = ns.Recruit, ns.Recruit.Templates()
 	RC.RequestLinks()   -- the community's invite link, for {enlace}
@@ -3327,35 +2239,6 @@ local function RefreshTabs()
 	B.lfgButton:SetText(ns.LFG.mine and L.BTN_LFG_CANCEL or L.BTN_LFG)
 	B.journalClear:SetShown(journal and B.journalView ~= "ach"); B.journalFilterButton:SetShown(journal and B.journalView ~= "ach")
 	B.journalAchButton:SetShown(journal); B.journalAchButton:SetText(B.journalView == "ach" and L.BTN_JOURNAL or L.BTN_ACH)
-	B.lootViewButton:SetShown(B.tab == "loot")
-	local lootOfficer = B.tab == "loot" and (R.IAmOfficer() or R.IsOfficer(ns.Me()))
-	-- the raid's leader who is not an officer opens and closes their raid too (spec 2026-12-08, block 5), never the round
-	local lootLeader = B.tab == "loot" and not lootOfficer and B.lootView ~= "reserves" and ns.LootRaid.IsRaidLeader()
-	B.lootRaidButton:SetShown(lootOfficer or lootLeader)
-	if B.lootView == "reserves" then B.lootRaidButton:SetText(ns.Loot.ReservesOpen() and L.BTN_LOOT_ROUND_CLOSE or L.BTN_LOOT_ROUND_OPEN)
-	else B.lootRaidButton:SetText(ns.LootRaid.raid and L.BTN_LOOT_RAID_CLOSE or L.BTN_LOOT_RAID_OPEN) end
-	B.lootReserveButton:SetShown(B.tab == "loot" and B.lootView == "reserves" and ns.Loot.ReservesOpen())
-	B.lootRulesButton:SetShown(lootOfficer); B.lootCopyButton:SetShown(B.tab == "loot")
-	B.lootHistButton:SetShown(B.tab == "loot" and B.lootView == "history")
-	B.lootBenchButton:SetShown(B.tab == "loot" and B.lootView == "bench" and ns.Standby.CanEdit() and true or false)
-	local skView = B.tab == "loot" and B.lootView == "sk"
-	B.lootSkButton:SetShown(skView and lootOfficer and true or false)
-	B.lootSkListButton:SetShown(skView and ns.SuicideKings.Rules().lists == "two")
-	if skView then
-		B.lootSkListButton:SetText(string.format(L.BTN_SHOW_FMT, L["SK_LIST_" .. B.SkList()]))
-		B.lootSkListButton:ClearAllPoints(); B.lootSkListButton:SetPoint("LEFT", lootOfficer and B.lootSkButton or B.lootCopyButton, "RIGHT", 6, 0)
-	end
-	if B.tab == "loot" then
-		local labels = {}
-		for _, o in ipairs(B.LOOT_HIST_FILTERS) do labels[o.value] = o.label end
-		B.lootHistButton:SetText(string.format(L.BTN_SHOW_FMT, labels[B.lootHistFilter or "all"] or ""))
-		B.lootCopyButton:SetText(B.lootView == "history" and L.BTN_LOOT_COPY_NIGHT or L.BTN_LOOT_COPY)
-	end
-	local live = B.tab == "loot" and (ns.LootSession.session or ns.LootSession.offer)
-	B.lootLiveButton:SetShown(live and true or false)
-	if live then B.lootLiveButton:SetText(ns.LootSession.session and L.BTN_LOOT_SESSION or L.BTN_LOOT_CARD) end
-	if B.tab == "loot" then B.lootCopyButton:ClearAllPoints(); if lootOfficer then B.lootCopyButton:SetPoint("LEFT", B.lootRulesButton, "RIGHT", 6, 0) elseif lootLeader then B.lootCopyButton:SetPoint("LEFT", B.lootRaidButton, "RIGHT", 6, 0) else B.lootCopyButton:SetPoint("BOTTOMLEFT", 12, 3) end end
-	B.lootViewButton:SetText(B.lootView == "ledger" and L.BTN_LOOT_BACK or string.format(L.BTN_VIEW_FMT, B.lootView == "history" and L.BTN_LOOT_HISTORY or B.lootView == "reserves" and L.BTN_LOOT_RESERVES or B.lootView == "sk" and L.BTN_LOOT_SK or B.lootView == "bench" and L.BTN_LOOT_BENCH or B.lootView == "rules" and L.BTN_LOOT_RULES_VIEW or L.BTN_LOOT_STANDINGS))
 	B.journalPrev:SetShown(journal); B.journalNext:SetShown(journal); B.journalPageText:SetShown(journal)
 	B.goalNew:SetShown(goals and R.IAmOfficer())
 	B.myGoal:SetShown(goals)
@@ -3368,17 +2251,13 @@ local function RefreshTabs()
 	B.feedCemetery:SetText(B.feedDeaths and L.BTN_WALL_ALL or L.BTN_CEMETERY)
 	B.giftAdd:SetShown(wishes)
 	B.recruitViewButton:SetShown(recruit)
+	B.officerRanksButton:SetShown(recruit)
 	B.recruitViewButton:SetText(B.recruitView == "inactive" and L.BTN_TEMPLATES or L.BTN_INACTIVE)
 	B.recruitDaysButton:SetShown(recruit and B.recruitView == "inactive")
 	B.recruitDaysButton:SetText(string.format(L.INACTIVE_DAYS, ns.char.inactiveDays or 14))
 	ns.WarView.RefreshButtons(B.tab == "war")
 end
 
--- The subtitle of someone's EPGP entries: their EP, GP and PR.
-local function epgpLedgerSubtitle()
-	local ep, gp, pr = ns.Epgp.Of(B.lootPerson or "")
-	return string.format(L.SUB_EPGP_LEDGER, B.lootPerson or "?", ns.Epgp.Fmt(ep), ns.Epgp.Fmt(gp), ns.Epgp.FmtPR(pr))
-end
 function B.Refresh()
 	if not B.frame or not B.frame:IsShown() then return end
 	if B.tab == "recruit" and not R.IAmOfficer() then B.tab = "feed"; ns.char.boardTab = "feed"; ns.char.guildSub = "feed" end   -- members: the wall, never stuck
@@ -3413,8 +2292,6 @@ function B.Refresh()
 		list, pages = Page(MembersVisible())
 	elseif B.tab == "bank" then
 		list, pages = Page(BankVisible())
-	elseif B.tab == "loot" then
-		list, pages = Page(LootVisible())
 	elseif crafts then
 		list = {}   -- the crafts view draws it
 	elseif wishes then
@@ -3445,18 +2322,6 @@ function B.Refresh()
 		B.subtitle:SetText(snap and string.format(L.SUB_BANK_SEEN, snap.by, ns.Journal.Duration(math.max(0, GetServerTime() - snap.t)), ns.Gifts.Money(snap.m)) or L.SUB_BANK)
 	end
 	if recruit and B.recruitView == "inactive" then B.heading:SetText(L.HEAD_INACTIVE); B.subtitle:SetText(L.SUB_INACTIVE) end
-	if B.tab == "loot" then   -- whose entries, with their balance
-		B.subtitle:SetText(B.lootView == "ledger" and B.LootEpgp() and epgpLedgerSubtitle() or B.lootView == "ledger" and string.format(L.SUB_LOOT_LEDGER, B.lootPerson or "?", ns.Loot.Balance(B.lootPerson or "")) or B.lootView == "history" and L.SUB_LOOT_HISTORY or B.lootView == "reserves" and string.format(L.SUB_LOOT_RESERVES, ns.LootRaid.Rules().reserves) or B.lootView == "rules" and L.SUB_LOOT_RULES or B.lootView == "sk" and string.format(L.SUB_LOOT_SK, L["SK_LIST_" .. (ns.SuicideKings.Rules().lists == "two" and B.SkList() or "one")]) or B.lootView == "bench" and B.BenchSubtitle() or L.SUB_LOOT)
-	end
-	-- the guild's rules not here yet: said where the points would show, not a silent empty page
-	if B.tab == "loot" and (B.lootView or "standings") == "standings" then
-		local by = ns.LootRaid.RulesBy()
-		if not by then B.subtitle:SetText(ns.LootRaid.NoRulesText())
-		else   -- whose rules, which mode and since when: a member can tell the officer's rules have arrived
-			local mode = ns.LootRaid.Rules().mode
-			B.subtitle:SetText(string.format(L.SUB_LOOT_WITH_RULES, by.o, L["LC_MODE_" .. mode] or mode, date("%d/%m/%Y", by.v)))
-		end
-	end
 	local guildSub = B.MainOf(B.tab) == "guild"
 	B.subtitle:ClearAllPoints()
 	if guildSub then   -- the sub-section buttons take the subtitle's line: the subtitle goes right of the heading, one line, cut if long
@@ -3466,7 +2331,7 @@ function B.Refresh()
 		B.subtitle:SetPoint("TOPLEFT", B.MARGIN, -(B.SUBTITLE_Y or 58)); B.subtitle:SetWordWrap(true)
 		B.subtitle:SetWidth(B.tab == "mates" and B.SUB_NARROW or B.WIDTH - 2 * B.MARGIN)
 	end
-	B.subtitle:SetShown(not guildSub or B.tab == "bank" or B.tab == "loot")   -- the bank says whose look it shows; the loot, which view
+	B.subtitle:SetShown(not guildSub or B.tab == "bank")   -- the bank says whose look it shows
 	B.divider:SetShown(B.MainOf(B.tab) ~= "guild")
 	if home then B.heading:SetText(GetGuildInfo("player") or L.HEAD_HOME) end   -- the partner box sits there only on Guildmates
 	if B.searchBox and B.searchBox.Instructions then B.searchBox.Instructions:SetText(L["SEARCH_" .. hk]) end
@@ -3501,7 +2366,7 @@ function B.Refresh()
 			end
 		end
 	elseif B.tab == "war" then ns.WarView.Fill(B.rows, list)
-	elseif feed then FillFeed(list) elseif crafts then FillCrafts(list) elseif B.tab == "members" then FillMembers(list) elseif B.tab == "bank" then FillBank(list) elseif B.tab == "loot" then FillLoot(list) elseif wishes then FillWishes(list) elseif goals then FillGoals(list) elseif lfg then if B.lfgCalendar then FillCalendar(list) elseif B.lfgTogether then FillTogether(list) elseif B.lfgQuests then FillQuests(list) else FillGrid(list) end else FillMates(list) end
+	elseif feed then FillFeed(list) elseif crafts then FillCrafts(list) elseif B.tab == "members" then FillMembers(list) elseif B.tab == "bank" then FillBank(list) elseif wishes then FillWishes(list) elseif goals then FillGoals(list) elseif lfg then if B.lfgCalendar then FillCalendar(list) elseif B.lfgTogether then FillTogether(list) elseif B.lfgQuests then FillQuests(list) else FillGrid(list) end else FillMates(list) end
 	if not lfg or B.lfgCalendar or B.lfgTogether or B.lfgQuests then for _, c in ipairs(B.cards) do c:Hide() end end
 	local catalogShown = lfg and not B.lfgCalendar and not B.lfgTogether and not B.lfgQuests
 	if not crafts and not home then for _, r in ipairs(B.rows) do r.barBg:Hide(); r.barFill:Hide() end end
@@ -3515,9 +2380,6 @@ function B.Refresh()
 	if extra > B.HEAD_ROOM then B.frame:SetHeight(B.CHROME + (rows + HELP_ROWS) * ROW_H + extra) end   -- only a page of many headers grows
 	B.recruitPanel:SetShown(recruit and B.recruitView ~= "inactive")
 	if recruit and B.recruitView ~= "inactive" then RefreshRecruit() end
-	local rulesPage = B.tab == "loot" and B.lootView == "rules"
-	B.lootRulesPanel:SetShown(rulesPage)
-	if rulesPage then B.RefreshLootRules() else if B.lootRules then B.lootRules.draft.loaded = nil end end
 	local emptyText = ""
 	local onlyMe = B.tab == "mates" and #list == 1 and list[1] == ns.Me()   -- my row alone: still say why nobody else shows, under it
 	B.frame.empty:ClearAllPoints(); B.frame.empty:SetPoint("TOP", 0, -(B.TOP + 40 + (onlyMe and ROW_H or 0)))
@@ -3528,8 +2390,6 @@ function B.Refresh()
 		elseif B.tab == "war" then emptyText = ns.WarView.EmptyText()
 		elseif feed then emptyText = L.FEED_EMPTY
 		elseif crafts then emptyText = #ns.Professions.List() > 0 and L.EMPTY_FILTERED or L.CRAFTS_EMPTY
-		elseif B.tab == "loot" and B.lootView == "rules" then emptyText = ""
-		elseif B.tab == "loot" then emptyText = B.lootView == "history" and L.LOOT_HISTORY_EMPTY or B.lootView == "ledger" and L.LOOT_LEDGER_EMPTY or B.lootView == "reserves" and (ns.Loot.ReservesOpen() and L.LOOT_RESERVES_EMPTY or L.LOOT_NO_ROUND_YET) or B.lootView == "sk" and L.SK_EMPTY or B.lootView == "bench" and (ns.LootRaid.raid and L.BENCH_EMPTY or L.BENCH_NO_RAID) or L.LOOT_EMPTY
 		elseif wishes then emptyText = L.WISH_EMPTY
 		elseif not IsInGuild() then emptyText = L.NOT_IN_GUILD
 		elseif lfg then emptyText = B.lfgCalendar and L.CAL_EMPTY or B.lfgTogether and L.TOGETHER_EMPTY or B.lfgQuests and L.QH_EMPTY or L.EMPTY_FILTERED   -- every dungeon has a card: empty only when the search hides them all
@@ -3551,10 +2411,10 @@ function B.Refresh()
 	RefreshTabs()
 	ns.Skin.InkPass()   -- what this page wrote, in ink
 	local paged = pages and pages > 1
-	if (goals or wishes or crafts or feed or class or recruit or home or B.tab == "mates" or lfg or B.tab == "members" or B.tab == "bank" or B.tab == "loot" or B.tab == "war") and paged then   -- the pager only when there is more than one page
+	if (goals or wishes or crafts or feed or class or recruit or home or B.tab == "mates" or lfg or B.tab == "members" or B.tab == "bank" or B.tab == "war") and paged then   -- the pager only when there is more than one page
 		B.journalPrev:Show(); B.journalNext:Show(); B.journalPageText:Show()
 	end
-	if journal or goals or wishes or crafts or feed or recruit or class or home or B.tab == "members" or B.tab == "bank" or B.tab == "loot" or B.tab == "war" then
+	if journal or goals or wishes or crafts or feed or recruit or class or home or B.tab == "members" or B.tab == "bank" or B.tab == "war" then
 		for _, hr in ipairs(B.helpRows) do hr.text:Hide(); hr.button:Hide() end   -- the pager uses this area
 	else
 		RefreshHelp(paged and 1 or 0)   -- a long list: its pager at the foot, the requests above it
@@ -3752,5 +2612,4 @@ homeFrame:SetScript("OnEvent", function(_, event)
 end)
 ns.Slash("clase", function() B.ShowTab("class") end)
 ns.Slash("class", function() B.ShowTab("class") end)
-ns.On("LM_LOOT_CHANGED", function() ns.Dirty("board") end)
-ns.On("LM_BENCH", function() ns.Dirty("board") end)
+ns.On("LM_OFFICERS_CHANGED", function() ns.Dirty("board") end)

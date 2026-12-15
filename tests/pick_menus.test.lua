@@ -1,4 +1,4 @@
--- The buttons that used to rotate through their values (loot view, quest filter, members view and filter, inactive
+-- The buttons that used to rotate through their values (quest filter, members view and filter, inactive
 -- days, journal filter) open a dropdown with a radio mark on the current value; the button reads "View: x" /
 -- "Show: x" with the current value, never the next one
 STUB.Fire("ADDON_LOADED", "LevelMates")
@@ -47,19 +47,6 @@ B.memberFilterButton.scripts.OnClick(B.memberFilterButton)
 assert(selected() == L.MEMBERS_FILTER_ALL, "the filter menu")
 entry(L.MEMBERS_FILTER_ONLINE).cb()
 assert(B.memberFilter == "online" and B.memberFilterButton.text == string.format(L.BTN_SHOW_FMT, L.MEMBERS_FILTER_ONLINE), "online filter")
-
--- loot view: a menu of the three views; in someone's ledger the button is Back and goes straight to standings
-B.ShowTab("loot")
-assert(B.lootViewButton.text == string.format(L.BTN_VIEW_FMT, L.BTN_LOOT_STANDINGS), "the current view on the button: " .. tostring(B.lootViewButton.text))
-B.lootViewButton.scripts.OnClick(B.lootViewButton)
-assert(selected() == L.BTN_LOOT_STANDINGS and entry(L.BTN_LOOT_HISTORY) and entry(L.BTN_LOOT_RESERVES), "the loot views")
-entry(L.BTN_LOOT_RESERVES).cb()
-assert(B.lootView == "reserves", "reserves")
-B.lootView, B.lootPerson = "ledger", "Luis"; B.Refresh()
-assert(B.lootViewButton.text == L.BTN_LOOT_BACK, "Back")
-menu = nil
-B.lootViewButton.scripts.OnClick(B.lootViewButton)
-assert(menu == nil and B.lootView == "standings", "Back: no menu, straight to standings")
 
 -- inactive days: 14, 30, 60, 90
 STUB.guildRoles = { Tester = 1 }; ns.Roster.InvalidateGuildRoster()

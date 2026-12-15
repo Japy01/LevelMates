@@ -5,10 +5,10 @@
 // dropped unsent (and meanwhile Ana reclaimed Cris's hellos for it, so nobody else answered). Now the catch-ups of the
 // normal types take turns, one record each, as the queue drains (urgent ones still first, in order), and a catch-up
 // goes stale only when nothing at all could go out for 10 minutes. Ben still gets the whole ledger.
-import { Net } from '../tools/lua-net.mjs';
+import { Net, BULK } from '../tools/lua-net.mjs';
 const names = ['Ana', 'Ben', 'Cris', 'Dan'];
 const net = new Net(names);
-names.forEach((n, ci) => net.run(n, `local _, ns = ...
+names.forEach((n, ci) => net.run(n, BULK + `local _, ns = ...
 math.randomseed(${ci} + 11)
 STUB.memberInfo = { Ana = { presence = 1 }, Ben = { presence = 1 }, Cris = { presence = 1 }, Dan = { presence = 1 } }
 STUB.guildRoles = { Ana = 1 }

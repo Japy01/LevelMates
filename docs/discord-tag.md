@@ -62,7 +62,7 @@ The tag is `[LM1` followed by `key=value` pairs separated by spaces, and closes 
 **Who sends it:** a guild master or officer, from a click on **Announce in Discord**: on a new bounty (its wanted poster or its row in Guild > War > Bounties), on a claim they accepted, or when they withdraw a bounty (**Withdraw and tell Discord**). Each line comes from that officer's own Discord account (the game's link), to the guild's linked channel. Nothing is sent on its own: an expired bounty sends nothing (the bot ends it by `ex`).
 
 ```
-[LMB1 id=1a2b3c4d ev=new t=p n=Malo_Feo g=Los_Rojos c=ROGUE go=500 dk=20 by=Santo_Fiämbre rp=each ex=29333333] [Forever Guild] WANTED: Malo Feo · 500 gold + 20 DKP, each head (3 a day at most), until 08/12
+[LMB1 id=1a2b3c4d ev=new t=p n=Malo_Feo g=Los_Rojos c=ROGUE go=500 by=Santo_Fiämbre rp=each ex=29333333] [Forever Guild] WANTED: Malo Feo · 500 gold, each head (3 a day at most), until 08/12
 ```
 
 **Where the tag sits:** first, as in LM1; the whole line is at most 236 bytes and what follows the tag is for people (it may be cut).
@@ -80,7 +80,7 @@ The tag is `[LMB1` followed by `key=value` pairs separated by spaces, and closes
 | `g` | The player's guild, when the war list knows it (`t=p` only). |
 | `c` | The player's class token (`ROGUE`, `MAGE`…), when known. |
 | `go` | Gold paid (whole gold), when the bounty pays gold. |
-| `dk` | DKP paid, when the bounty pays DKP. |
+| `dk` | DKP paid. Only on bounties posted with 0.12 or older: since 0.13 bounties pay gold only. |
 | `by` | The officer: who posted it (`new`), accepted the claim (`claim`) or withdrew it (`end`). |
 | `k` | The hunter whose claim was accepted (`claim` only). |
 | `cl` | The claim's id, at most 24 characters (`claim` only): the same claim announced twice has the same `cl`, so show it once. |

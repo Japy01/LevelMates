@@ -35,10 +35,8 @@ function S.OwnerRecordId(owner)
 	return string.format("%08x%08x", a, b)
 end
 
--- A loot record's change is also told to whoever listens (LootNotice: my points and items), with the record.
 local function fire(spec, rec, old, how)
 	if spec.onChange then spec.onChange(rec, old, how) end
-	if spec.group and how ~= "expired" then ns.Fire("LM_LOOT_RECORD", rec, old, how) end
 end
 
 -- On the wire a record is a message of its own type: its data fields plus id, o (only when the owner is not the
@@ -49,7 +47,8 @@ local function wire(rec, target)
 	for k, v in pairs(rec.d or {}) do f[k] = v end
 	return f
 end
--- A loot record of mine (spec.group) written inside an instance also goes to my group at once (0.12.1): the game
+-- A record of mine of a group type (spec.group; none since the loot book went, 0.13) written inside an instance also
+-- goes to my group at once (0.12.1): the game
 -- closes the guild channel there (11), so the guild copy waits for the exit, while the raid channel is open. Once per
 -- record (a /reload inside forgets it: what is still pending waits for the exit, as before). Receivers take it as any
 -- live record (Comm lets only these kinds in from a guildmate in the group; S.Receive's checks are the same); the guild
@@ -99,7 +98,7 @@ S.Send = send
 --         digest = "relayed": the hello summary covers what a catch-up hands over (see S.Digest; the default is the
 --                  0.11.0 summary, which old clients still send),
 --         writerOwns = true: the last writer becomes the owner (shared notes: whoever may edit),
---         group = true: a loot record: inside an instance mine also go to my group at once (see toGroup) }
+--         group = true: inside an instance mine also go to my group at once (see toGroup) }
 function S.Define(t, spec)
 	spec.class = spec.class or "board"
 	spec.may = spec.may or function(rec, who) return rec.o == who end
@@ -492,8 +491,8 @@ local function batch(t, to)
 	end
 	return startJob(t, to, list)
 end
--- Inside an instance a guildmate in my group who reloaded or came in asks the group for the loot records it lacks
--- (LootRaid.lua: the leader answers). I whisper them my copies of the group types' records that keep(r) picks,
+-- Inside an instance a guildmate in my group who reloaded or came in may lack records of the group types (spec.group; no
+-- type is one since the loot book went, 0.13). I whisper them my copies of the group types' records that keep(r) picks,
 -- newest first, in slices as any catch-up, by whispers that go inside. How many records are on their way.
 function S.GroupCatchup(to, keep)
 	local n = 0

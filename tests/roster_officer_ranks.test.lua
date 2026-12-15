@@ -13,22 +13,21 @@ STUB.memberInfo = { Jefe = { rank = 1 }, Mario = { rank = 3 }, Ana = { rank = 5 
 STUB.rankNames = { "Maestro", "Oficial", "Veterano", "Miembro", "Recluta" }
 STUB.rankFlags = { [1] = { [4] = true, [12] = true }, [2] = { [4] = true, [12] = true } }   -- readable: rank 3 (Veterano) has none
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
-local R, C, S, L, EP, LR = ns.Roster, ns.Comm, ns.Sync, ns.L, ns.Epgp, ns.LootRaid
+local R, C, S, L = ns.Roster, ns.Comm, ns.Sync, ns.L
 R.InvalidateGuildRoster()
-local function lre(on) return C.Encode("lre", STUB.Rec({ id = "rules", on = on })) end
+local function motd(text) return C.Encode("gmo", STUB.Rec{ id = "motd", n = text }) end   -- a record only officers may write
+local function said() local r = S.Get("gmo", "motd"); return r and r.d.n or nil end
 
--- Mario (role "member", rank Veterano without officer flags): not an officer; his rules are refused
+-- Mario (role "member", rank Veterano without officer flags): not an officer; his notes to the guild are refused
 assert(not R.IsOfficer("Mario"), "no officer flags, not listed: not an officer")
-STUB.Receive("LVLM2", lre(1), "GUILD", "Mario-Testrealm")
-assert(not EP.Rules().on, "his EPGP switch refused")
+STUB.Receive("LVLM2", motd("Raid el viernes"), "GUILD", "Mario-Testrealm")
+assert(not said(), "his message of the day refused")
 -- his rank gets officer permissions: now he is, and his records are taken
 STUB.rankFlags[3] = { [4] = true }
 R.InvalidateGuildRoster()
 assert(R.IsOfficer("Mario"), "officer chat permission: an officer")
-STUB.Receive("LVLM2", lre(1), "GUILD", "Mario-Testrealm")
-assert(EP.Rules().on, "his EPGP switch taken")
-STUB.Receive("LVLM2", C.Encode("le", STUB.Rec({ w = "Ana", k = "ep", ep = 10, r = "Lucifron" })), "GUILD", "Mario-Testrealm")
-assert(EP.Of("Ana") == 10, "his EP entry taken")
+STUB.Receive("LVLM2", motd("Raid el viernes"), "GUILD", "Mario-Testrealm")
+assert(said() == "Raid el viernes", "his message of the day taken")
 -- I have the same rank: my own check agrees, whatever the game's officer flag says
 assert(R.IAmOfficer() and R.IsOfficer("Tester"), "I am one too, by the same rule")
 STUB.rankFlags[3] = nil
@@ -65,8 +64,4 @@ assert(R.IsOfficer("Mario"), "unchanged")
 STUB.memberInfo.Tester = { rank = 4 }
 R.InvalidateGuildRoster()
 assert(not R.IAmOfficer() and R.SetOfficerRanks({ 3, 4 }) == false, "a member cannot edit")
--- the summary says who counts
-STUB.memberInfo.Tester = { rank = 3 }
-R.InvalidateGuildRoster()
-assert(LR.RulesSummary():find(string.format(L.LOOT_RULE_OFFICERS, R.OfficersText()), 1, true), "the rules summary names the ranks")
 print("ok")

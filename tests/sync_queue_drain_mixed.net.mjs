@@ -11,7 +11,7 @@
 // client), so the new queues are not empty all the time: they must empty between those answers (each new client's
 // queue is empty at some point of the last 15 minutes). What the old clients cost is printed, not asserted. With
 // every client on this version, tests/sync_queue_drain.net.mjs checks the queues stay empty.
-import { Net } from '../tools/lua-net.mjs';
+import { Net, BULK } from '../tools/lua-net.mjs';
 import { oldRelease } from '../tools/old-release.mjs';
 const names = ['Santo', 'Ana', 'Ben', 'Cris', 'Dani', 'Eva', 'Fede'];
 const OLD = ['Eva', 'Fede'], NEW = names.filter(n => !OLD.includes(n));
@@ -32,7 +32,7 @@ while (pool.length < 600) {
   pool.push({ id, o, t, a, v: t * 60 + Math.floor(rnd() * 59) });
 }
 names.forEach((n, ci) => {
-  const parts = [`local _, ns = ...
+  const parts = [(OLD.includes(n) ? '' : BULK) + `local _, ns = ...
 for _, m in ipairs({ ${mates.map(m => JSON.stringify(m)).join(',')} }) do STUB.guildMembers[m] = true end
 STUB.memberInfo = {}
 for _, m in ipairs({ ${names.map(m => JSON.stringify(m)).join(',')} }) do STUB.memberInfo[m] = { presence = 1 } end

@@ -6,9 +6,9 @@
 //  - a run (an urgent type) is not kept waiting behind it: the newcomer sees it at once;
 //  - the other holder does not start the same catch-up a second time: not when the newcomer looks for a better copy
 //    while the first one is still coming, nor on the newcomer's next hello (the one handing it over claims again).
-import { Net } from '../tools/lua-net.mjs';
+import { Net, BULK } from '../tools/lua-net.mjs';
 const net = new Net(['Ana', 'Ben', 'Cris']);
-for (const n of ['Ana', 'Ben', 'Cris']) net.run(n, `local _, ns = ...
+for (const n of ['Ana', 'Ben', 'Cris']) net.run(n, BULK + `local _, ns = ...
 STUB.memberInfo = { Ana = { presence = 1 }, Ben = { presence = 1 }, Cris = { presence = 1 } }
 STUB.guildRoles = { Ana = 1 }
 STUB.guildMembers.Dora = true

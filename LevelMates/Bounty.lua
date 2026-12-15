@@ -1,9 +1,9 @@
 -- Bounty.lua: bounties on the war list (spec 2026-12-01-levelmates-war-list-design, phase 2, decisions 6, 7 and 9).
--- Three records: wb a bounty (officers only: on a guild killer or a guild at war; gold and/or DKP; once or each head,
+-- Three records: wb a bounty (officers only: on a guild killer or a guild at war; gold; once or each head,
 -- with a daily cap per hunter; an explicit expiry), wc a claim (the hunter's own, one per kill) and wa an officer's
--- decision on a claim (accepted or rejected, gold paid, the DKP entry, who accepted). The addon never moves gold: accepted gold is
--- "owed" until an officer marks it paid by hand; accepted DKP goes to the loot book once (LT.Post with the claim's id
--- as its operation).
+-- decision on a claim (accepted or rejected, gold paid, who accepted). The addon never moves gold: accepted gold is
+-- "owed" until an officer marks it paid by hand. DKP (dk, lk) came with the loot book, gone since 0.13: bounties posted by
+-- an older client still show theirs, and whoever accepts such a claim is told to note the DKP by hand.
 local _, ns = ...
 local BT = {}
 ns.Bounty = BT
@@ -154,8 +154,8 @@ function BT.Post(info)
 		if not atWar then ns.Say(L.BTY_NOT_AT_WAR, n); return false, "listed" end
 		n = atWar
 	end
-	local go, dk = whole(info.go, BT.GOLD_MAX), whole(info.dk, BT.DKP_MAX)
-	if not go or not dk or go + dk <= 0 then ns.Say(L.BTY_BAD_AMOUNT, BT.GOLD_MAX, BT.DKP_MAX); return false, "amount" end
+	local go = whole(info.go, BT.GOLD_MAX)
+	if not go or go <= 0 then ns.Say(L.BTY_BAD_AMOUNT, BT.GOLD_MAX); return false, "amount" end
 	for _, b in ipairs(BT.List()) do
 		if b.t == t and b.n:lower() == n:lower() then ns.Say(L.BTY_TAKEN, n); return false, "taken" end
 	end
@@ -164,7 +164,7 @@ function BT.Post(info)
 	local ex = tonumber(info.ex) or BT.EXPIRY_DEFAULT
 	ex = ex <= 0 and BT.YEAR or math.min(28 * 86400, math.max(86400, ex))
 	local id = newId()
-	if not S.Put("wb", id, { t = t, n = n, go = go > 0 and go or nil, dk = dk > 0 and dk or nil, rp = rp, cap = cap,
+	if not S.Put("wb", id, { t = t, n = n, go = go, rp = rp, cap = cap,
 		nt = War.Clean(info.nt, War.NOTE), _exp = GetServerTime() + ex }) then return false, "bad" end
 	ns.Feed.Share("bty", 0, ns.CutUtf8(t == "g" and ("<" .. n .. ">") or n, 60))
 	return id
@@ -320,10 +320,9 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 ev:SetScript("OnEvent", function() if ns.db then BT.Watch() end end)
 ------------------------------------------------------------------ decisions
--- From an officer's click: the claim is accepted. DKP goes to the loot book with the claim's id as the entry's
--- operation (never twice, whoever accepts again); gold is owed to the hunter until an officer marks it paid. A "once"
--- bounty ends with it. True, or false and why ("officer", "gone", "paid", "cap", "dkp"); true and "done" when it was
--- accepted already.
+-- From an officer's click: the claim is accepted. Gold is owed to the hunter until an officer marks it
+-- paid; DKP (an older client's bounty) is only said, to be noted by hand. A "once" bounty ends with it. True, or false and
+-- why ("officer", "gone", "paid", "cap"); true and "done" when it was accepted already.
 function BT.Accept(claimId)
 	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false, "officer" end
 	local c = claimId and S.Get("wc", claimId)
@@ -335,25 +334,19 @@ function BT.Accept(claimId)
 	local at = amount(c.d.at)
 	if b.rp == "once" and BT.Accepted(b.id, nil, nil, claimId) > 0 then ns.Say(L.BTY_BLOCKED_PAID); return false, "paid" end
 	if b.rp == "each" and BT.Accepted(b.id, c.o, at, claimId) >= b.cap then ns.Say(L.BTY_BLOCKED_CAP); return false, "cap" end
-	local lk
-	if b.dk > 0 then
-		lk = ns.Loot.Post(c.o, b.dk, "adj", ns.CutUtf8(string.format(L.BTY_DKP_REASON, c.d.n), 80), { operation = claimId })
-		if not lk then return false, "dkp" end
-	end
-	S.Put("wa", claimId, { s = "ok", pd = b.go > 0 and 0 or nil, lk = lk, k = c.o, n = c.d.n, go = b.go > 0 and b.go or nil, dk = b.dk > 0 and b.dk or nil, at = at,
+	S.Put("wa", claimId, { s = "ok", pd = b.go > 0 and 0 or nil, k = c.o, n = c.d.n, go = b.go > 0 and b.go or nil, dk = b.dk > 0 and b.dk or nil, at = at,
 		ab = me(), t = b.t, g = b.t == "g" and b.n or nil })
+	if b.dk > 0 then ns.Say(L.BTY_DKP_BY_HAND, b.dk, c.o) end
 	if b.rp == "once" and S.Remove("wb", b.id) then ended[b.id] = b end
 	return true
 end
--- From an officer's click: the claim is rejected (an accepted one stays: its DKP is refunded in the loot book). Its DKP
--- entry already here means an officer accepted it (their decision may still be on its way): not rejected either.
+-- From an officer's click: the claim is rejected (an accepted one stays).
 function BT.Reject(claimId)
 	if not officer(me()) then ns.Say(L.BTY_NOT_OFFICER); return false, "officer" end
 	local c = claimId and S.Get("wc", claimId)
 	if not c then return false, "gone" end
 	local old = BT.Decision(claimId)
 	if old and old.s == "ok" then ns.Say(L.BTY_ALREADY_OK); return false, "done" end
-	if S.Get("lk", ns.Loot.OperationId(claimId, c.o)) then ns.Say(L.BTY_ALREADY_DKP); return false, "dkp" end
 	local b = BT.Get(c.d.b)
 	local t = b and b.t or (old and old.t)
 	return S.Put("wa", claimId, { s = "no", k = c.o, n = c.d.n, at = amount(c.d.at), t = t,

@@ -29,6 +29,12 @@ function load(L, file, src, nsIndex) {
   return v;
 }
 
+// A record type of the tests' own, as big as the loot ledger was (gone in 0.13): run in each client before filling it.
+export const BULK = `do local _, ns = ...; local C, S = ns.Comm, ns.Sync
+S.Define("lk", { class = "board", life = 365 * 86400, relayMax = 5000,
+  fields = { w = C.V.text(48), p = C.V.int(-100000, 100000), k = C.V.oneOf("att", "adj"), r = C.V.text(80) }, required = { "w", "p", "k", "r" } }) end
+`;
+
 // opts.dirs: { Name: '<addon folder>' } runs that client on another copy of the addon (an older release, to test
 // mixed versions); the rest run this checkout.
 export class Net {

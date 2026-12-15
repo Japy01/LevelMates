@@ -261,13 +261,11 @@ function C.QueueKinds()
 	return counts
 end
 C.MAX_QUEUE, C.HOLD_URGENT, C.HOLD_NORMAL, C.HOLD_LONG, C.HOLD_RAID = 300, 600, 3600, 4 * 3600, 600
-C.LONG_HOLD = { lk = true, la = true }   -- the loot book: a raid night is longer than an hour
+C.LONG_HOLD = {}   -- kinds kept for a whole raid night (none since the loot book went, 0.13)
 -- Kinds that go ahead of everything else: help and groups are about now.
 C.URGENT = { help = true, helpok = true, helpgo = true, lfg = true, lfgx = true, lfj = true, lfjx = true }
 local allowance, lastTick = 10, 0   -- per-prefix: 10 burst, +1/s
--- What another sender on the same prefix spent (the live loot session's own queue): the server counts it too.
-function C.Spend(n) allowance = math.max(0, allowance - (n or 1)) end
--- The tokens the raid channel's copies and inside catch-ups leave for the live loot session (it answers bids now).
+-- The tokens the raid channel's copies and inside catch-ups leave for everything else.
 C.RAID_SPARE = 4
 local active = "none"
 local channelId
@@ -426,14 +424,12 @@ local function pump()
 	-- (spike). SendAddonMessage returns 11 under a real lockdown and the loop below keeps the queue.
 	local i = 1
 	local fight = fighting()
-	local LS = ns.LootSession
-	local sessionWaits = LS and LS.Busy and LS.Busy()
 	while i <= #queue and allowance >= 1 do
 		local item = queue[i]
 		if (item.raid and fight) or (inside and not INSTANCE_OK[item.kind] and not item.raid) then
 			item.heldAt = item.heldAt or now
 			i = i + 1
-		elseif item.raid and (allowance < C.RAID_SPARE or sessionWaits) then   -- the live session first: these wait a moment
+		elseif item.raid and allowance < C.RAID_SPARE then   -- everything else first: these wait a moment
 			i = i + 1
 		else
 		table.remove(queue, i)
@@ -542,9 +538,9 @@ local meKeys = {}
 local function isMe(sender, name)
 	return meKeys[norm(sender)] or meKeys[norm(name)] or false
 end
--- What may come over my group's channel (RAID/PARTY): the kinds listed here (the loot records, which the record layer
--- marks, and their tombstones), blob chunks carrying one of them, and nothing else. The live loot session hears its
--- own kinds on that channel by itself (LootSession.lua).
+-- What may come over my group's channel (RAID/PARTY): the kinds of the records marked group = true (Sync.lua) and their
+-- tombstones, blob chunks carrying one of them, and nothing else. None since the loot book went (0.13): what older
+-- clients in the raid still send there (loot records, live sessions) is ignored.
 C.GROUP_KINDS = {}
 local function groupKind(kind, fields)
 	if kind == "bl" then return true end
@@ -554,9 +550,12 @@ end
 local function isGroupChannel(channel) return channel == "PARTY" or channel == "RAID" end
 -- Is this guildmate in my group now (by the short name, as the group's names are read).
 local function inMyGroup(name)
-	local LR = ns.LootRaid
-	if not (LR and LR.GroupNames) then return false end
-	for _, n in ipairs(LR.GroupNames()) do if n == name then return true end end
+	local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
+	for i = 1, ns.Plain(GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+		local ok, unit = pcall(UnitName, prefix .. i)
+		unit = ok and ns.Plain(unit) or nil
+		if type(unit) == "string" and ns.ShortName(unit) == name then return true end
+	end
 	return false
 end
 local function deliver(kind, fields, name, sender, channel)
@@ -671,8 +670,7 @@ local function onAddonMessage(prefix, text, channel, sender)
 	if channel == "CHANNEL" and active ~= "channel" then return end
 	local name = ns.ShortName(sender)
 	if isMe(sender, name) then return end
-	-- The group's channel carries the live loot session too (its own listener): only what is listed for it here,
-	-- quietly, and only from a guildmate in my group (checked below, with the rest).
+	-- The group's channel: only what is listed for it here, quietly, and only from a guildmate in my group (checked below, with the rest).
 	if group then
 		local k, f = C.Decode(text)
 		if not k or not groupKind(k, f) or active == "none" then return end

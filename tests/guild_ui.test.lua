@@ -20,9 +20,14 @@ STUB.Fire("GUILD_ROSTER_UPDATE"); STUB.Advance(3)
 B.Toggle()
 -- The Guild navigation keeps its existing pages and adds Announcements before Wall.
 assert(B.GUILD_KEYS[1] == "announcements" and B.GUILD_KEYS[2] == "feed")
-for _, key in ipairs({ "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "loot", "recruit" }) do
+for _, key in ipairs({ "announcements", "feed", "goals", "wishes", "crafts", "class", "members", "bank", "war", "recruit" }) do
 	assert(B.subs[key], "missing subsection " .. key)
 end
+-- The loot page is gone (0.13): a client that had it open last goes to the wall, not away from the Guild tab.
+assert(not B.subs.loot, "no loot subsection")
+ns.char.guildSub = "loot"
+B.ShowTab("guild")
+assert(B.tab == "feed", "the guild tab opens on the wall: " .. tostring(B.tab))
 local width = 2 * B.MARGIN
 for i, key in ipairs(B.GUILD_KEYS) do width = width + B.subs[key]:GetWidth() + (i > 1 and 4 or 0) end
 assert(width <= B.frame:GetWidth(), "subsections fit in the book")

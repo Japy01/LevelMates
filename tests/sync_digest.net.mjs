@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { Net } from '../tools/lua-net.mjs';
+import { Net, BULK } from '../tools/lua-net.mjs';
 
 const net = new Net(['Ana', 'Ben']);
 for (const [player, reversed] of [['Ana', false], ['Ben', true]]) {
-  net.run(player, `local _,ns=...
+  net.run(player, BULK + `local _,ns=...
     local t = ns.Sync.Store("lk")
     local now = GetServerTime()
     t.first = {id="first", o="Ana", v=now + ${reversed ? 20 : 10}, e=now+100, d={}}

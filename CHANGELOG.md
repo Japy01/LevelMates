@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0
+
+- **Raid loot is gone from the addon.** No Loot page in the Guild tab, no master looter's window, no loot cards, no live sessions, no points books (DKP, EPGP), no Suicide Kings lists, no reserves or SR+, no bench points, no loot announcements in chat and no `!info` / `!suplente` whisper replies. Their options and commands went too (`/lm banda`, `botinreglas`, `botinmodo`, `tarjeta`, `raidexport`, `info`, `suplente`). The wall's rare loot, the wishlist's loot alerts and the raid requirements stay.
+- **Nothing already written is deleted.** The points, awards and rules each client holds stay in its saved data, unused: going back to 0.12.2 shows them again (what that client missed meanwhile comes from guildmates still on 0.12; records that expired are gone).
+- **Mixed versions**: a client on 0.13 ignores the loot records and sessions of older clients, so it sees no card and takes no points. An officer on 0.13 no longer writes the points of a raid.
+- **War bounties pay gold only**: the form has no DKP box. A bounty posted by an older version still shows its DKP; whoever accepts a claim on it is told to note them by hand.
+- **Officer ranks** (the ranks that count as officers in the addon) moved from the loot rules to Guild > Recruit, for officers.
+- Whoever had the Loot page open last finds the Guild tab on the wall.
+
 ## 0.12.2
 
 - **Fixed: "LevelMates has been blocked from an action only available to the Blizzard UI" when pressing Escape** (0.12.1). The points reset's code reassigned the game's own table of confirmation dialogs (`StaticPopupDialogs = StaticPopupDialogs or {}`); although it left it the same, the game then counted the table as touched by the addon, and the Escape key's game menu (which first cancels a cast or a spell's targeting) was blocked and blamed on LevelMates. The line is gone, and the policy test now refuses any line that reassigns one of the game's global tables.

@@ -9,7 +9,7 @@ STUB.guildRoles = { Luis = 2 }; ns.Roster.InvalidateGuildRoster()
 War.AddKiller("Malo Feo", { c = "ROGUE", g = "Los Rojos", k = 4 })
 War.Seen("Malo Feo", "Bosque")
 STUB.iAmOfficer = true
-local id = BT.Post({ t = "p", n = "Malo Feo", go = 500, dk = 20, rp = "each", cap = 3, nt = "campea el cruce" })
+local id = BT.Post({ t = "p", n = "Malo Feo", go = 500, rp = "each", cap = 3, nt = "campea el cruce" })
 local b = BT.Get(id)
 
 -- guild chat: who, reward and terms, what we know, the note
@@ -34,7 +34,7 @@ local tag = line:match("^(%[LMB1 [^%]]*%])")
 assert(tag, "the tag first: " .. line)
 local kv = {}
 for k, v in tag:sub(7, -2):gmatch("(%w+)=(%S+)") do kv[k] = v end
-assert(kv.id == id and kv.ev == "new" and kv.t == "p" and kv.n == "Malo_Feo" and kv.g == "Los_Rojos" and kv.c == "ROGUE" and kv.go == "500" and kv.dk == "20"
+assert(kv.id == id and kv.ev == "new" and kv.t == "p" and kv.n == "Malo_Feo" and kv.g == "Los_Rojos" and kv.c == "ROGUE" and kv.go == "500" and not kv.dk
 	and kv.by == "Tester" and kv.rp == "each" and kv.ex == tostring(math.floor(b.e / 60)) and not kv.k and not kv.cl, "the new line's keys: " .. tag)
 assert(#line <= 236 and line:find(string.format(L.BTY_DC_NEW, "Malo Feo", BT.RewardText(b), BT.TermsText(b), BT.UntilText(b)), 1, true), "and the text: " .. line)
 STUB.chats = {}

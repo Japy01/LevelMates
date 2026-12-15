@@ -1,11 +1,11 @@
--- Smaller holes: a claim whose DKP is already in the loot book is not rejected; only officers announce (also when the
+-- Smaller holes: only officers announce (also when the
 -- announce is called after they stopped being one); guild chat blocked as a protected action is said and opens the
 -- copy window, never "announced"; an accepted claim whose claim record is gone still shows in the claims list
 -- (spec 2026-12-01-levelmates-war-list-design, decisions 7-9 and "Qué puede fallar")
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
-local BT, BV, WP, War, C, S, L, LT = ns.Bounty, ns.BountyView, ns.WantedPoster, ns.War, ns.Comm, ns.Sync, ns.L, ns.Loot
+local BT, BV, WP, War, C, S, L = ns.Bounty, ns.BountyView, ns.WantedPoster, ns.War, ns.Comm, ns.Sync, ns.L
 STUB.guildRoles = { Luis = 2 }; ns.Roster.InvalidateGuildRoster()
 local function send(kind, f, by) STUB.Receive("LVLM2", C.Encode(kind, f), "GUILD", by .. "-Testrealm") end
 local function said(text) for _, l in ipairs(STUB.printed) do if l:find(text, 1, true) then return true end end; return false end
@@ -13,17 +13,8 @@ War.AddKiller("Malo Feo", { c = "ROGUE", g = "Los Rojos", k = 2 })
 send("wb", STUB.Rec{ id = "b0000001", t = "p", n = "Malo Feo", go = 100, dk = 10, rp = "each", cap = 5 }, "Luis")
 ns.WantedPoster.frame:Hide()
 
--- (1) Luis accepted (the DKP entry reached me) but his decision did not: I cannot reject it
+-- (1) a claim is rejected
 STUB.iAmOfficer = true
-local cid = "b0000001." .. ns.NameKey("Mario") .. ".1"
-send("wc", STUB.Rec{ id = cid, b = "b0000001", n = "Malo Feo", z = "Durotar", at = time() }, "Mario")
-assert(LT.OperationId(cid, "Mario") == "ka" .. S.OwnerRecordId(cid .. ":Mario"), "the entry's id for a claim")
-send("lk", STUB.Rec{ id = LT.OperationId(cid, "Mario"), w = "Mario", p = 10, k = "adj", r = string.format(L.BTY_DKP_REASON, "Malo Feo") }, "Luis")
-STUB.printed = {}
-local ok, why = BT.Reject(cid)
-assert(ok == false and why == "dkp" and not BT.Decision(cid), "its DKP is paid: not rejected: " .. tostring(why))
-assert(said(L.BTY_ALREADY_DKP), "said why")
--- a claim without an entry is rejected as before
 local cid2 = "b0000001." .. ns.NameKey("Ana") .. ".2"
 send("wc", STUB.Rec{ id = cid2, b = "b0000001", n = "Malo Feo", z = "Durotar", at = time() }, "Ana")
 assert(BT.Reject(cid2) and BT.Decision(cid2).s == "no", "rejected")

@@ -1,5 +1,5 @@
--- Bounties (wb): only the guild master and officers post them, on a guild killer or a guild at war, with gold and/or
--- DKP, once or each head (a daily cap), an explicit expiry (none = a year); one per target; the wall says it; members
+-- Bounties (wb): only the guild master and officers post them, on a guild killer or a guild at war, with gold,
+-- once or each head (a daily cap), an explicit expiry (none = a year); one per target; the wall says it; members
 -- cannot post, relay or remove one, and claims (wc) and decisions (wa) keep to their owners (spec
 -- 2026-12-01-levelmates-war-list-design, decision 6 and Datos)
 STUB.Fire("ADDON_LOADED", "LevelMates")
@@ -18,13 +18,14 @@ assert(select(2, BT.Post({ t = "g", n = "Los Azules", go = 500 })) == "listed", 
 assert(select(2, BT.Post({ t = "p", n = "Malo Feo" })) == "amount", "nothing to pay: no")
 assert(select(2, BT.Post({ t = "p", n = "Malo Feo", go = "mucho" })) == "amount", "not a number: no")
 assert(select(2, BT.Post({ t = "p", n = "Malo Feo", go = 100001 })) == "amount", "over the cap: no")
--- a killer, 500 gold and 20 DKP, each head 2 a day, a week
+assert(select(2, BT.Post({ t = "p", n = "Malo Feo", dk = 20 })) == "amount", "DKP only (the loot book is gone, 0.13): nothing to pay")
+-- a killer, 500 gold, each head 2 a day, a week
 local id = BT.Post({ t = "p", n = "malo feo", go = "500", dk = 20, rp = "each", cap = 2, ex = 7 * 86400, nt = "campea el cruce" })
 assert(type(id) == "string" and #id == 8, "posted: an 8-character id")
 local b = BT.Get(id)
-assert(b.n == "Malo Feo" and b.go == 500 and b.dk == 20 and b.rp == "each" and b.cap == 2 and b.nt == "campea el cruce" and b.by == "Tester", "the list's spelling, the amounts and terms")
+assert(b.n == "Malo Feo" and b.go == 500 and b.dk == 0 and b.rp == "each" and b.cap == 2 and b.nt == "campea el cruce" and b.by == "Tester", "the list's spelling, the amounts and terms")
 assert(b.e == GetServerTime() + 7 * 86400 and not BT.NoDate(b) and BT.UntilText(b) == string.format(L.BTY_UNTIL, date("%d/%m", b.e)), "an explicit expiry")
-assert(BT.RewardText(b) == string.format(L.BTY_GOLD, 500) .. " + " .. string.format(L.BTY_DKP, 20) and BT.TermsText(b) == string.format(L.BTY_EACH, 2), "its texts")
+assert(BT.RewardText(b) == string.format(L.BTY_GOLD, 500) and BT.TermsText(b) == string.format(L.BTY_EACH, 2), "its texts")
 assert(select(2, BT.Post({ t = "p", n = "Malo Feo", go = 1 })) == "taken", "one bounty per target")
 assert(BT.For("Malo") and BT.For("Malo").id == id, "found by the first name too")
 local wall = ns.Feed.List()[1]
@@ -32,9 +33,9 @@ assert(wall and wall.k == "bty" and wall.b == "Malo Feo" and wall.who == "Tester
 -- a guild at war: no date (a year), once
 STUB.Advance(1)
 War.Declare("Los Rojos")
-local gid = BT.Post({ t = "g", n = "los rojos", dk = 50, ex = 0 })
+local gid = BT.Post({ t = "g", n = "los rojos", go = 50, ex = 0 })
 local g = BT.Get(gid)
-assert(g.t == "g" and g.n == "Los Rojos" and g.rp == "once" and g.go == 0 and BT.NoDate(g) and BT.UntilText(g) == L.BTY_NO_DATE, "a guild, once, no date")
+assert(g.t == "g" and g.n == "Los Rojos" and g.rp == "once" and g.go == 50 and BT.NoDate(g) and BT.UntilText(g) == L.BTY_NO_DATE, "a guild, once, no date")
 assert(BT.For("Otro Rojo", "Los Rojos").id == gid and BT.For("Malo Feo", "Los Rojos").id == id, "a member of the guild; a player's own bounty first")
 assert(#BT.List() == 2 and BT.List()[1].id == gid, "newest first")
 -- withdrawn

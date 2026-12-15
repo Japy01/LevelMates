@@ -6,6 +6,9 @@ STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
 local S, C = ns.Sync, ns.Comm
+-- a type of the test's own, as big as the loot ledger was (gone in 0.13): thousands of records, also over the group
+S.Define("lk", { class = "board", group = true, life = 365 * 86400, relayMax = 5000,
+	fields = { w = C.V.text(48), p = C.V.int(-100000, 100000), k = C.V.oneOf("att", "adj"), r = C.V.text(80) }, required = { "w", "p", "k" } })
 STUB.memberInfo = { Mario = { presence = 1 }, Luis = { presence = 1 }, Ana = { presence = 1 }, Zoe = { presence = 1 } }
 STUB.guildMembers.Zoe = true
 STUB.guildRoles = { Tester = 1, Ana = 1 }

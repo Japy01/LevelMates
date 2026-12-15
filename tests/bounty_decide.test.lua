@@ -1,10 +1,9 @@
--- Officers decide claims: accepted DKP goes to the loot book once (the claim's id is the entry's operation); accepted
--- gold is owed until marked paid (the addon moves no gold); a "once" bounty ends when paid; the daily cap; rejected;
+-- Officers decide claims: accepted gold is owed until marked paid (the addon moves no gold); a "once" bounty ends when paid; the daily cap; rejected;
 -- the hunter hears it once and the wall says the head (spec 2026-12-01-levelmates-war-list-design, decisions 7 and 9)
 STUB.Fire("ADDON_LOADED", "LevelMates")
 local _, ns = ...
 STUB.Fire("PLAYER_ENTERING_WORLD", true, false); STUB.Advance(30)
-local BT, War, C, S, L, LT = ns.Bounty, ns.War, ns.Comm, ns.Sync, ns.L, ns.Loot
+local BT, War, C, S, L = ns.Bounty, ns.War, ns.Comm, ns.Sync, ns.L
 STUB.guildRoles = { Luis = 2 }; ns.Roster.InvalidateGuildRoster()
 local function send(kind, f, by) STUB.Receive("LVLM2", C.Encode(kind, f), "GUILD", by .. "-Testrealm") end
 local function claim(bounty, hunter, enemy, at)
@@ -14,23 +13,22 @@ local function claim(bounty, hunter, enemy, at)
 end
 War.AddKiller("Malo Feo"); War.AddKiller("Otro Feo")
 STUB.iAmOfficer = true
-local once = BT.Post({ t = "p", n = "Malo Feo", go = 500, dk = 20 })
-local each = BT.Post({ t = "p", n = "Otro Feo", dk = 10, rp = "each", cap = 1 })
+local once = BT.Post({ t = "p", n = "Malo Feo", go = 500 })
+local each = BT.Post({ t = "p", n = "Otro Feo", go = 10, rp = "each", cap = 1 })
 STUB.iAmOfficer = false
 local c1 = claim(once, "Mario", "Malo Feo", time())
 assert(BT.Accept(c1) == false, "a member cannot accept")
 STUB.iAmOfficer = true
 
--- accepted: 20 DKP once, 500 gold owed, the "once" bounty ends
+-- accepted: 500 gold owed, the "once" bounty ends
 assert(BT.Accept(c1) == true, "accepted")
 local d = BT.Decision(c1)
-assert(d.s == "ok" and d.k == "Mario" and d.n == "Malo Feo" and d.go == 500 and d.dk == 20 and d.pd == 0 and d.lk, "the decision keeps what is owed")
-assert(LT.Balance("Mario") == 20 and S.Get("lk", d.lk).d.k == "adj" and S.Get("lk", d.lk).d.r == string.format(L.BTY_DKP_REASON, "Malo Feo"), "20 DKP in the loot book")
+assert(d.s == "ok" and d.k == "Mario" and d.n == "Malo Feo" and d.go == 500 and not d.dk and d.pd == 0 and not d.lk, "the decision keeps what is owed")
 assert(not BT.Get(once), "a once bounty ends when paid")
-assert(select(2, BT.Accept(c1)) == "done" and LT.Balance("Mario") == 20, "accepted again: nothing twice")
+assert(select(2, BT.Accept(c1)) == "done" and #BT.Owed() == 1, "accepted again: nothing twice")
 S.Put("wa", c1, { s = "no", k = "Mario", n = "Malo Feo", at = time() })   -- another officer rejected meanwhile (the last word wins)...
 STUB.Advance(1)
-assert(BT.Accept(c1) == false and LT.Balance("Mario") == 20, "...and accepting again cannot pay twice: the bounty is over, the entry exists")
+assert(BT.Accept(c1) == false and #BT.Owed() == 0, "...and accepting again cannot pay twice: the bounty is over")
 S.Put("wa", c1, d)
 -- gold owed until an officer marks it paid
 local owed = BT.Owed()
@@ -45,7 +43,7 @@ assert(BT.Accept(c2) and BT.Get(each), "each head: the bounty stays")
 assert(select(2, BT.Accept(c3)) == "cap" and not BT.Decision(c3), "a second head the same day: over the cap")
 assert(BT.Reject(c3) and BT.Decision(c3).s == "no", "rejected")
 assert(select(2, BT.Reject(c2)) == "done" and BT.Decision(c2).s == "ok", "an accepted claim is not rejected")
-assert(LT.Balance("Ana") == 10 and not BT.Decision(c2).go and #BT.Owed() == 0, "DKP only: nothing owed")
+assert(#BT.Owed() == 1 and BT.Owed()[1].k == "Ana" and BT.Owed()[1].go == 10, "one head owed to Ana")
 -- a claim of a bounty that is gone can only be rejected
 local c4 = claim(once, "Luis", "Malo Feo", time())
 assert(select(2, BT.Accept(c4)) == "gone", "the bounty is over")
@@ -71,3 +69,17 @@ send("wa", STUB.Rec{ id = mine, s = "ok", k = "Tester", n = "Otro Feo", dk = 10,
 assert(said() == 1, "said once: " .. said())
 local wall = ns.Feed.List()[1]
 assert(wall.k == "bhd" and wall.who == "Tester" and wall.b == "Otro Feo", "the wall: my head")
+
+-- an older client's bounty still says its DKP: accepted, the officer is told to note them by hand, only the gold is owed
+STUB.iAmOfficer = true
+local owedBefore = #BT.Owed()
+War.AddKiller("Viejo Feo")
+send("wb", STUB.Rec{ id = "0ld00001", t = "p", n = "Viejo Feo", go = 5, dk = 25, rp = "once" }, "Luis")
+assert(BT.Get("0ld00001") and BT.RewardText(BT.Get("0ld00001")):find(string.format(L.BTY_DKP, 25), 1, true), "its DKP shows")
+local c0 = claim("0ld00001", "Mario", "Viejo Feo", time())
+STUB.printed = {}
+assert(BT.Accept(c0) == true and BT.Decision(c0).dk == 25 and not BT.Decision(c0).lk and #BT.Owed() == owedBefore + 1, "accepted, no entry anywhere")
+local told = false
+for _, l in ipairs(STUB.printed) do if l:find(string.format(L.BTY_DKP_BY_HAND, 25, "Mario"), 1, true) then told = true end end
+assert(told, "told to note the DKP by hand")
+STUB.iAmOfficer = false

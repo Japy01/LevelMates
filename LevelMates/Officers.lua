@@ -21,7 +21,7 @@ S.Define("lof", { class = "board", life = 365 * 86400, writerOwns = true, lane =
 	onChange = function(_, _, how)
 		R.InvalidateGuildRoster()
 		if how == "live" or how == "catchup" then helloSoon() end
-		ns.Fire("LM_LOOT_CHANGED")
+		ns.Fire("LM_OFFICERS_CHANGED")
 	end })
 -- Before it expires (a year), an officer's client saves the same list again: less than 30 days left, outside an
 -- instance, not while it is still arriving. Whoever does it shows as its last author.
@@ -65,7 +65,7 @@ function R.RankNames()
 end
 -- Set the list (rank orders). Officers only; refused when nobody but the guild master would count as an officer.
 function R.SetOfficerRanks(orders)
-	if not R.IAmOfficer() then ns.Say(L.LOOT_NOT_OFFICER); return false end
+	if not R.IAmOfficer() then ns.Say(L.OFFICERS_NOT_OFFICER); return false end
 	local set, list = {}, {}
 	for _, o in ipairs(orders or {}) do
 		o = tonumber(o)

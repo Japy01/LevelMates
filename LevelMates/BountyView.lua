@@ -214,7 +214,7 @@ end
 ns.On("LM_BOUNTY_KILL", BV.AskClaim)
 ------------------------------------------------------------------ the bounty form
 -- Officers: "Put a price on their head". The target (a guild killer or a guild at war, written in when it comes from
--- their row), gold and DKP, once or each head (with the daily cap), when it ends and a note.
+-- their row), gold, once or each head (with the daily cap), when it ends and a note.
 BV.EXPIRY_LABELS = { [86400] = "BTY_EX_1D", [3 * 86400] = "BTY_EX_3D", [7 * 86400] = "BTY_EX_1W", [14 * 86400] = "BTY_EX_2W", [28 * 86400] = "BTY_EX_4W", [0] = "BTY_EX_NONE" }
 local form
 local function box(f, label, x, y, w, max)
@@ -252,7 +252,6 @@ local function buildForm()
 	end)
 	f.name = box(f, L.BTY_FORM_NAME, 136, -32, 200, War.NAME)
 	f.gold = box(f, L.BTY_FORM_GOLD, 16, -80, 90, 6)
-	f.dkp = box(f, L.BTY_FORM_DKP, 126, -80, 70, 5)
 	f.repeats = picker(f, L.BTY_FORM_REPEAT, 16, -128, 150)
 	f.repeats:SetScript("OnClick", function(self)
 		ns.Widgets.PickMenu(self, L.BTY_FORM_REPEAT, { { value = "once", label = L.BTY_RP_ONCE }, { value = "each", label = L.BTY_RP_EACH } }, f.rp,
@@ -281,13 +280,13 @@ function BV.AskPost(target)
 	if not form then buildForm() end
 	target = target or {}
 	form.t, form.rp, form.ex = target.t == "g" and "g" or "p", "once", BT.EXPIRY_DEFAULT
-	form.name:SetText(target.n or ""); form.gold:SetText(""); form.dkp:SetText(""); form.cap:SetText(tostring(BT.CAP)); form.note:SetText("")
+	form.name:SetText(target.n or ""); form.gold:SetText(""); form.cap:SetText(tostring(BT.CAP)); form.note:SetText("")
 	BV.FormRefresh()
 	form:Show()
 end
 -- The form's "Post": the bounty goes out (its poster opens) and the form closes; a refusal says why and stays.
 function BV.PostFromForm()
-	local id = BT.Post({ t = form.t, n = form.name:GetText(), go = form.gold:GetText(), dk = form.dkp:GetText(), rp = form.rp,
+	local id = BT.Post({ t = form.t, n = form.name:GetText(), go = form.gold:GetText(), rp = form.rp,
 		cap = form.cap:GetText(), ex = form.ex, nt = form.note:GetText() })
 	if id then form:Hide() end
 	return id

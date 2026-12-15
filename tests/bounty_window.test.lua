@@ -15,7 +15,7 @@ local function claim(bounty, hunter, enemy, at)
 end
 War.AddKiller("Otro Feo")
 STUB.iAmOfficer = true
-local each = BT.Post({ t = "p", n = "Otro Feo", dk = 10, rp = "each", cap = 1, ex = 28 * 86400 })
+local each = BT.Post({ t = "p", n = "Otro Feo", go = 10, rp = "each", cap = 1, ex = 28 * 86400 })
 local t0 = time()
 
 -- accepting: today's kill first, then one from three days ago: both (a different day)
